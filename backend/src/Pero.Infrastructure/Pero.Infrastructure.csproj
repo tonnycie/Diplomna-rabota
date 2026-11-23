@@ -1,0 +1,9 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Pero.Application\Pero.Application.csproj" />
+  </ItemGroup>
+
+  
+
+</Project>
