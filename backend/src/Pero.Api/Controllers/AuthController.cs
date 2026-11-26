@@ -6,9 +6,8 @@ using Pero.Domain.Common;
 
 namespace Pero.Api.Controllers;
 
-[ApiController]
 [Route("api/auth")]
-public class AuthController : ControllerBase
+public class AuthController : ApiControllerBase
 {
     private const string RefreshCookieName = "pero_refresh";
 
@@ -116,18 +115,7 @@ public class AuthController : ControllerBase
         Expires = expiresAt,
     };
 
-    private ObjectResult Fail(int statusCode, string? code, string? message)
-    {
-        var problem = new ProblemDetails
-        {
-            Status = statusCode,
-            Title = message,
-        };
 
-        problem.Extensions["code"] = code;
-
-        return StatusCode(statusCode, problem);
-    }
 
     private string? ClientIp() => HttpContext.Connection.RemoteIpAddress?.ToString();
 }

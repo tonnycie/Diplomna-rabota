@@ -497,3 +497,6 @@ appsettings.Local.json
 
 # качени и генерирани изображения
 backend/src/Pero.Api/wwwroot/media/
+
+# логове на Serilog
+logs/
