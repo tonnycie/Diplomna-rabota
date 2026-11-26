@@ -1,0 +1,14 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pero.Application.Auth;
+
+namespace Pero.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddPeroApplication(this IServiceCollection services)
+    {
+        services.AddScoped<IAuthService, AuthService>();
+
+        return services;
+    }
+}

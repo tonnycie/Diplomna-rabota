@@ -1,18 +1,51 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Pero.Api.Services;
+using Pero.Application;
+using Pero.Application.Common.Interfaces;
 using Pero.Infrastructure;
+using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Persistence.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("PeroDb");
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    throw new InvalidOperationException(
-        "Липсва връзка към базата. Сложи я с: dotnet user-secrets set \"ConnectionStrings:PeroDb\" \"...\"");
-}
-
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
-builder.Services.AddPeroInfrastructure(connectionString);
+builder.Services.AddHttpContextAccessor();
+
+builder.Services.AddPeroApplication();
+builder.Services.AddPeroInfrastructure(builder.Configuration);
+
+builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
+
+var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
+    ?? throw new InvalidOperationException("Липсва секция Jwt в конфигурацията.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // Без преобразуване на имената на claim-овете — „sub“ си остава „sub“,
+        // а не се превръща в дългия URI на Microsoft.
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = "sub",
+            RoleClaimType = "role",
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
@@ -32,9 +65,12 @@ if (app.Environment.IsDevelopment())
         app.Configuration["Seed:AdminEmail"] ?? "admin@pero.bg",
         adminPassword);
 }
+else
+{
+    app.UseHttpsRedirection();
+}
 
-app.UseHttpsRedirection();
-
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

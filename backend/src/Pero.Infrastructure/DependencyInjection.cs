@@ -1,8 +1,11 @@
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Identity;
+using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Persistence;
 using Pero.Infrastructure.Services;
 
@@ -12,8 +15,15 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddPeroInfrastructure(
         this IServiceCollection services,
-        string connectionString)
+        IConfiguration configuration)
     {
+        var connectionString = configuration.GetConnectionString("PeroDb");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Липсва ConnectionStrings:PeroDb. Сложи я с: dotnet user-secrets set \"ConnectionStrings:PeroDb\" \"...\"");
+        }
+
         services.AddSingleton<IDateTime, DateTimeService>();
 
         services.AddDbContext<PeroDbContext>(options => options.UseSqlServer(connectionString));
@@ -40,6 +50,18 @@ public static class DependencyInjection
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<PeroDbContext>()
             .AddDefaultTokenProviders();
+
+        // Приложението не тръгва без ключ за подписване. По-добре ясна грешка
+        // при стартиране, отколкото токени, подписани с празен низ.
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.Key)
+                    && Encoding.UTF8.GetByteCount(options.Key) >= 32,
+                "Jwt:Key липсва или е по-кратък от 32 байта. Сложи го в user-secrets.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IJwtTokenService, JwtTokenService>();
 
         return services;
     }
