@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +13,7 @@ using Pero.Application;
 using Pero.Application.Common.Interfaces;
 using Pero.Infrastructure;
 using Pero.Infrastructure.Identity;
+using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Persistence;
 using Pero.Infrastructure.Persistence.Seed;
 using Serilog;
@@ -184,6 +186,12 @@ else
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.UseHangfireDashboard("/hangfire", new DashboardOptions
+{
+    DashboardTitle = "Перо — фонови задачи",
+    Authorization = [new HangfireAdminFilter()],
+});
+
 app.MapControllers();
 
 app.MapHealthChecks("/health", new HealthCheckOptions
@@ -205,5 +213,12 @@ app.MapHealthChecks("/health", new HealthCheckOptions
         });
     },
 });
+
+// Повтаряща се задача, за да има какво да се види в панела и да се докаже, че
+// работникът наистина върви.
+app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<HealthPingJob>(
+    "proverka-na-bazata",
+    job => job.RunAsync(CancellationToken.None),
+    Cron.Hourly);
 
 app.Run();

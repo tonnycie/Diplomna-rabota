@@ -1,4 +1,6 @@
 using System.Text;
+using Hangfire;
+using Hangfire.SqlServer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -6,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Identity;
 using Pero.Infrastructure.Identity;
+using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Persistence;
 using Pero.Infrastructure.Services;
 
@@ -62,6 +65,33 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+
+        // Таблиците на Hangfire живеят в отделна схема, за да не се смесват с
+        // домейна. Създават се сами при първо стартиране.
+        services.AddHangfire(hangfire => hangfire
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
+            {
+                SchemaName = "hangfire",
+                PrepareSchemaIfNecessary = true,
+                QueuePollInterval = TimeSpan.FromSeconds(15),
+                SlidingInvisibilityTimeout = TimeSpan.FromMinutes(5),
+                CommandBatchMaxTimeout = TimeSpan.FromMinutes(5),
+                UseRecommendedIsolationLevel = true,
+                DisableGlobalLocks = true,
+            }));
+
+        services.AddHangfireServer(options =>
+        {
+            options.WorkerCount = Math.Min(Environment.ProcessorCount * 2, 10);
+
+            // Отделни опашки: бавните фийдове да не бавят имейлите.
+            options.Queues = ["default", "emails", "feeds"];
+        });
+
+        services.AddScoped<HealthPingJob>();
 
         return services;
     }
