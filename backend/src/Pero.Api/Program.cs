@@ -2,7 +2,10 @@ using System.Diagnostics;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using Pero.Api.Filters;
 using Pero.Api.Middleware;
 using Pero.Api.Services;
 using Pero.Application;
@@ -21,9 +24,75 @@ builder.Services.AddSerilog((services, loggerConfiguration) => loggerConfigurati
     .ReadFrom.Services(services)
     .Enrich.FromLogContext());
 
-builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+builder.Services.AddControllers(options => options.Filters.Add<ValidationFilter>());
+
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    // Грешките от самото свързване на модела (счупен JSON, грешен тип) да
+    // излизат в същия формат като всички останали.
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var errors = context.ModelState
+            .Where(entry => entry.Value is not null && entry.Value.Errors.Count > 0)
+            .ToDictionary(
+                entry => entry.Key,
+                entry => entry.Value!.Errors.Select(error => error.ErrorMessage).ToArray());
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "Данните не са валидни.",
+            Instance = $"{context.HttpContext.Request.Method} {context.HttpContext.Request.Path}",
+        };
+
+        problem.Extensions["code"] = "validation_failed";
+        problem.Extensions["errors"] = errors;
+        problem.Extensions["traceId"] = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
+
+        return new ObjectResult(problem) { StatusCode = StatusCodes.Status400BadRequest };
+    };
+});
+
+builder.Services.AddOpenApi(options =>
+{
+    // Вграденият генератор не знае за JWT — схемата се добавя ръчно, иначе
+    // Swagger UI няма бутон „Authorize“.
+    options.AddDocumentTransformer((document, context, cancellationToken) =>
+    {
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+
+        document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+            Description = "Сложи само токена — Swagger UI сам добавя „Bearer “.",
+        };
+
+        document.Security ??= new List<OpenApiSecurityRequirement>();
+        document.Security.Add(new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>(),
+        });
+
+        return Task.CompletedTask;
+    });
+});
+
 builder.Services.AddHttpContextAccessor();
+
+var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy => policy
+        .WithOrigins(corsOrigins)
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials());
+});
 
 builder.Services.AddProblemDetails(options =>
 {
@@ -78,10 +147,18 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging();
+app.UseCors();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "Перо API v1");
+        options.RoutePrefix = "swagger";
+        options.DocumentTitle = "Перо — API";
+    });
 
     // Нарочна грешка, за да се провери обработчикът. Само в разработка.
     app.MapGet("/dev/boom", void () =>

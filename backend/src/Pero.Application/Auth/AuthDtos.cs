@@ -4,11 +4,8 @@ namespace Pero.Application.Auth;
 
 public class LoginRequest
 {
-    [Required(ErrorMessage = "Имейлът е задължителен.")]
-    [EmailAddress(ErrorMessage = "Имейлът не е валиден.")]
     public string Email { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Паролата е задължителна.")]
     public string Password { get; set; } = string.Empty;
 }
 
