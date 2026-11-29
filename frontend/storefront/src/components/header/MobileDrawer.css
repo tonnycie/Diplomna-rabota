@@ -1,0 +1,209 @@
+/* Странично меню — под 860px. Два таба, както в макета: „Категории“ и
+   „Профил“. Профилът получава тук пълноценно място, вместо да е трета
+   иконка вдясно, която би изместила логото от центъра. */
+
+.drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 20, 19, 0.45);
+}
+
+.panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(88vw, 370px);
+  display: flex;
+  flex-direction: column;
+  background: var(--white);
+  box-shadow: 0 0 40px rgba(20, 20, 19, 0.25);
+}
+
+.panel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--bg);
+}
+
+.panel-logo {
+  font-family: var(--font-head);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.panel-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.dtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--bg);
+}
+
+.dtab {
+  padding: 14px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dtab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.dbody {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.dcat {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--card2);
+}
+
+.dcat > a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 18px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.dcat > a[aria-current='page'] {
+  font-weight: 700;
+}
+
+.dcat > a .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  flex: 0 0 auto;
+}
+
+.dcat > button {
+  width: 54px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--card2);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dcat > button svg {
+  transition: transform 0.18s ease;
+}
+
+.dcat > button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.dsub {
+  padding: 4px 18px 14px;
+  border-bottom: 1px solid var(--bg);
+  background: var(--card2);
+}
+
+.dsub h4 {
+  margin: 14px 0 6px;
+  font-family: var(--font-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+.dsub a {
+  display: block;
+  padding: 9px 0;
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.dsub a.all {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.dacc {
+  padding: 6px 18px 24px;
+}
+
+.dacc h4 {
+  margin: 18px 0 4px;
+  font-family: var(--font-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+.dacc a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--card2);
+  font-size: 15px;
+}
+
+.dacc a.dbtn {
+  justify-content: center;
+  margin: 16px 0 8px;
+  padding: 14px 18px;
+  border-bottom: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dacc a.dbtn.ghost {
+  margin-top: 0;
+  border: 1.5px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dcat > button svg {
+    transition: none;
+  }
+}

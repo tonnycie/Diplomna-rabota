@@ -1,4 +1,6 @@
 import { useSiteSettings } from './api/settings';
+import { Footer } from './components/footer/Footer';
+import { Header } from './components/header/Header';
 
 export function App() {
   const { data, isPending, error } = useSiteSettings();
@@ -8,6 +10,8 @@ export function App() {
       <a className="skip-link" href="#sadarzhanie">
         Към съдържанието
       </a>
+
+      <Header />
 
       <main className="proverka wrap" id="sadarzhanie">
         <h1 className="proverka__title">{data?.name ?? 'Перо'}</h1>
@@ -34,6 +38,8 @@ export function App() {
           </dl>
         )}
       </main>
+
+      <Footer />
     </>
   );
 }
