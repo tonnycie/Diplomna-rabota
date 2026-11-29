@@ -17,6 +17,9 @@ using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Persistence;
 using Pero.Infrastructure.Persistence.Seed;
 using Serilog;
+using Pero.Api.Seo;
+using System.Text.Encodings.Web;
+using System.Text.Unicode;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,7 +29,12 @@ builder.Services.AddSerilog((services, loggerConfiguration) => loggerConfigurati
     .ReadFrom.Services(services)
     .Enrich.FromLogContext());
 
-builder.Services.AddControllers(options => options.Filters.Add<ValidationFilter>());
+builder.Services.AddControllersWithViews(options => options.Filters.Add<ValidationFilter>());
+// Кирилицата се допуска изрично, за да не се утроява размерът на всеки
+// български текст. Ъгловите скоби, кавичките и амперсандът продължават да
+// се екранират, тоест защитата срещу вмъкване остава.
+builder.Services.AddSingleton<HtmlEncoder>(
+    HtmlEncoder.Create(UnicodeRanges.BasicLatin, UnicodeRanges.Cyrillic));
 
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
@@ -114,6 +122,7 @@ builder.Services.AddPeroApplication();
 builder.Services.AddPeroInfrastructure(builder.Configuration);
 
 builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
+builder.Services.AddScoped<SeoPageFactory>();
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<PeroDbContext>("baza");

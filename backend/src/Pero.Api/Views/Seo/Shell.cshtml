@@ -1,0 +1,42 @@
+@model Pero.Api.Seo.SeoPage
+<!DOCTYPE html>
+<html lang="bg">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>@Model.Title</title>
+    <meta name="description" content="@Model.Description" />
+    <link rel="canonical" href="@Model.CanonicalUrl" />
+    @if (Model.NoIndex)
+    {
+        <meta name="robots" content="noindex, follow" />
+    }
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="@Model.SiteName" />
+    <meta property="og:title" content="@Model.Title" />
+    <meta property="og:description" content="@Model.Description" />
+    <meta property="og:url" content="@Model.CanonicalUrl" />
+
+    @foreach (var block in Model.JsonLd)
+    {
+        <script type="application/ld+json">@Html.Raw(block)</script>
+    }
+</head>
+
+<body>
+    <a class="skip-link" href="#sadarzhanie">Към съдържанието</a>
+
+    <div id="root">
+        <main id="sadarzhanie">
+            <h1>@Model.Heading</h1>
+            <p>@Model.Intro</p>
+        </main>
+    </div>
+
+    @* В 0.7 тук влиза бандълът на React, който поема #root. *@
+</body>
+
+</html>
