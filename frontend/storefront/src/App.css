@@ -1,0 +1,45 @@
+.proverka {
+  padding: 56px var(--gutter) 96px;
+}
+
+.proverka__title {
+  font-size: 40px;
+  letter-spacing: -0.01em;
+}
+
+.proverka__lead {
+  margin: 10px 0 28px;
+  color: var(--ink2);
+  font-size: 15px;
+}
+
+.proverka__state,
+.proverka__error {
+  font-size: 14px;
+}
+
+.proverka__state {
+  color: var(--mute);
+}
+
+.proverka__error {
+  color: var(--error);
+}
+
+.proverka__list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 24px;
+  margin: 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--line2);
+  font-size: 14px;
+}
+
+.proverka__list dt {
+  color: var(--mute);
+}
+
+.proverka__list dd {
+  margin: 0;
+}

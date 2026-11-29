@@ -1,0 +1,98 @@
+/* Основа, пренесена от макетите: нулиране, типография, фокус, помощни
+   класове. Всичко останало живее в компонентите. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  font-family: var(--font-text);
+  color: var(--ink);
+}
+
+/* страницата не скролва, докато страничното меню е отворено */
+body.drawer-open {
+  overflow: hidden;
+}
+
+a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-head);
+  font-weight: 400;
+  margin: 0;
+}
+
+button {
+  font-family: var(--font-text);
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+.wrap {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* само за екранни четци */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* видим фокус 2,5 px — изискване от макетите */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* всяка тап-зона ≥ 24×24 px — WCAG 2.5.8 */
+.tap {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 99;
+  background: var(--ink);
+  color: var(--white);
+  padding: 12px 20px;
+  border-radius: 0 0 10px 0;
+  font-size: 13px;
+}
+
+.skip-link:focus {
+  left: 0;
+}
