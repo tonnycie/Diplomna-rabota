@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Pero.Api/Pero.Api.csproj" />
+    <Project Path="src/Pero.Application/Pero.Application.csproj" />
+    <Project Path="src/Pero.Domain/Pero.Domain.csproj" />
+    <Project Path="src/Pero.Infrastructure/Pero.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Pero.IntegrationTests/Pero.IntegrationTests.csproj" />
+    <Project Path="tests/Pero.UnitTests/Pero.UnitTests.csproj" />
+  </Folder>
+</Solution>

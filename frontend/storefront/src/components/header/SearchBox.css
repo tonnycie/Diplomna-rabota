@@ -1,0 +1,125 @@
+/* Панел с живи резултати под полето. Основните стилове на .search живеят
+   в Header.css; тук е само падащият панел. */
+
+.sdrop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 70;
+  max-height: min(430px, 70vh);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--white);
+  box-shadow: 0 16px 36px rgba(20, 20, 19, 0.13);
+}
+
+.sdrop ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sitem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  color: var(--ink);
+}
+
+.sitem:hover,
+.sitem:focus-visible {
+  background: var(--bg);
+}
+
+.sthumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.sthumb svg {
+  width: 26px;
+  height: 26px;
+}
+
+.sname {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.sname small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--mute);
+}
+
+.sprice {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sall {
+  display: block;
+  margin-top: 5px;
+  padding: 11px 10px 8px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12.8px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sempty {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--mute);
+  font-size: 13px;
+  text-align: center;
+}
+
+.sspin {
+  display: none;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: sspin 0.7s linear infinite;
+}
+
+.search.loading .sspin {
+  display: block;
+}
+
+@keyframes sspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 860px) {
+  .hdr.srch-open .search .sdrop {
+    left: var(--gutter);
+    right: var(--gutter);
+  }
+}

@@ -1,0 +1,444 @@
+/* Хедър — пренесен от „Хедър – десктоп.html“. Точки на пречупване:
+   1280 · 1180 · 860 · 420 px, както в макета. */
+
+.hdr {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--white);
+  border-bottom: 1px solid var(--bg);
+}
+
+/* ═══════════ РЕД 1 · СЛУЖЕБНА ЛЕНТА ═══════════ */
+.topstrip {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  padding: 9px var(--gutter);
+  font-size: 12.5px;
+}
+
+.msg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.msg strong {
+  font-weight: 600;
+}
+
+.sep {
+  color: var(--ink2);
+}
+
+/* ═══════════ РЕД 2 · ЛОГО | ТЪРСАЧКА | ДЕЙСТВИЯ ═══════════
+   Двете странични колони са РАВНИ, затова търсачката между тях е
+   оптически центрирана и заема цялото свободно място. */
+.midrow {
+  display: grid;
+  grid-template-columns: var(--sidecol) minmax(0, 1fr) var(--sidecol);
+  grid-template-areas: 'logo search acts';
+  column-gap: var(--midgap);
+  align-items: center;
+  padding: 16px var(--gutter);
+}
+
+.burgerbtn {
+  grid-area: burger;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.logozone {
+  grid-area: logo;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.logo {
+  font-family: var(--font-head);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.search {
+  grid-area: search;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 20px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--mute);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-text);
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+
+.search input::placeholder {
+  color: var(--mute);
+}
+
+.search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  display: none;
+}
+
+.search:focus-within {
+  border-color: var(--ink);
+  background: var(--white);
+}
+
+.searchbtn {
+  flex: 0 0 auto;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* иконата за търсене и ✕ съществуват само под 860px */
+.sbtn,
+.sclose {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.headacts {
+  grid-area: acts;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  min-width: 0;
+}
+
+.act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.act span {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cartbtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 9px 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+}
+
+.cartbtn span {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.iconwrap {
+  position: relative;
+  display: flex;
+}
+
+/* брояч върху иконата — показва се, когато действията са свити до икони */
+.badge {
+  display: none;
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* ═══════════ РЕД 3 · КАТЕГОРИИ ═══════════ */
+.catrow {
+  background: var(--gold-dark);
+}
+
+.catscroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.catscroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* width:max-content + min-width:100% — центрира се, докато има място,
+   и става плъзгаема лента, щом категориите не се побират */
+.catnav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 46px;
+  width: max-content;
+  min-width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.catlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px var(--catpad);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--cream);
+  font-family: var(--font-text);
+  font-size: var(--catfs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.catlink:hover {
+  background: rgba(0, 0, 0, 0.16);
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+
+/* текущата категория е откроена визуално И с aria-current */
+.catlink[aria-current='page'] {
+  background: var(--ink);
+  color: var(--white);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.catlink .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cream);
+  flex: 0 0 auto;
+}
+
+/* ═══ ≤1280px — действията се стягат, за да издържат с текст още стъпка ═══ */
+@media (max-width: 1280px) {
+  .headacts {
+    gap: 15px;
+  }
+
+  .cartbtn {
+    padding: 9px 14px;
+  }
+}
+
+/* ═══ ≤1180px — лентата с категории става плъзгаема с избледняване в
+   краищата; надписите под иконите падат, количката получава брояч ═══ */
+@media (max-width: 1180px) {
+  .catscroll {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  }
+
+  .act > span:not(.iconwrap) {
+    display: none;
+  }
+
+  .cartbtn {
+    border: 0;
+    padding: 0;
+    gap: 0;
+  }
+
+  .cartbtn > span:not(.iconwrap) {
+    display: none;
+  }
+
+  .badge {
+    display: block;
+  }
+
+  .headacts {
+    gap: 16px;
+  }
+
+  .search {
+    padding: 11px 16px;
+  }
+}
+
+/* ═══ ≤860px — МОБИЛНО: лого в средата, хамбургер вляво, търсачката
+   става икона и се разгъва в панел; категориите влизат в менюто ═══ */
+@media (max-width: 860px) {
+  .topbar {
+    position: relative;
+    display: block;
+    height: 34px;
+    padding: 0 var(--gutter);
+    gap: 0;
+  }
+
+  .sep {
+    display: none;
+  }
+
+  .msg {
+    position: absolute;
+    left: var(--gutter);
+    right: var(--gutter);
+    top: 0;
+    height: 34px;
+    justify-content: center;
+    opacity: 0;
+    animation: rotmsg 12s infinite;
+  }
+
+  .msg--1 { animation-delay: 0s; }
+  .msg--2 { animation-delay: 4s; }
+  .msg--3 { animation-delay: 8s; }
+
+  .midrow {
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-areas: 'burger logo acts';
+    column-gap: 8px;
+    padding: 11px var(--gutter) 13px;
+  }
+
+  .burgerbtn {
+    display: flex;
+    justify-self: start;
+  }
+
+  .logozone {
+    justify-self: center;
+  }
+
+  .logo {
+    font-size: 23px;
+  }
+
+  .headacts {
+    justify-self: end;
+    gap: 14px;
+  }
+
+  #profileAct {
+    display: none;
+  }
+
+  .search {
+    display: none;
+  }
+
+  .sbtn {
+    display: flex;
+  }
+
+  /* отворено състояние: формата се разгъва като панел под служебната лента */
+  .hdr.srch-open .search {
+    display: flex;
+    position: absolute;
+    top: 34px;
+    left: 0;
+    right: 0;
+    z-index: 36;
+    margin: 0;
+    padding: 12px var(--gutter);
+    gap: 9px;
+    border-radius: 0;
+    background: var(--white);
+    box-shadow: 0 14px 28px rgba(20, 20, 19, 0.16);
+  }
+
+  .hdr.srch-open .sclose {
+    display: flex;
+    flex: 0 0 auto;
+  }
+
+  /* 16px спира авто-увеличението в iOS */
+  .search input {
+    font-size: 16px;
+  }
+
+  .searchbtn {
+    padding: 7px 14px;
+  }
+
+  .catrow {
+    display: none;
+  }
+}
+
+@keyframes rotmsg {
+  0%, 1% { opacity: 0; }
+  3%, 30% { opacity: 1; }
+  33%, 100% { opacity: 0; }
+}
+
+/* ═══ ≤420px — най-тесните телефони ═══ */
+@media (max-width: 420px) {
+  .logo { font-size: 21px; }
+  .burgerbtn { width: 40px; height: 40px; }
+  .headacts { gap: 12px; }
+  .searchbtn { padding: 7px 12px; font-size: 12px; }
+  .msg { font-size: 11.5px; }
+}
+
+/* при намалено движение остава само първото съобщение, без въртене */
+@media (prefers-reduced-motion: reduce) {
+  .msg { animation: none; }
+  .msg--1 { opacity: 1; }
+  .msg--2,
+  .msg--3 { display: none; }
+}

@@ -1,0 +1,243 @@
+import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+
+import './DataTablePage.css';
+
+export interface TableColumn<T> {
+  key: string;
+  header: string;
+  sortable?: boolean;
+  align?: 'left' | 'right';
+  render: (row: T) => ReactNode;
+}
+
+interface DataTablePageProps<T> {
+  title: string;
+  description?: string;
+  /** Бутонът горе вдясно — „Нов продукт“ и подобни. */
+  primaryAction?: ReactNode;
+  /** Допълнителни филтри вляво от търсенето. */
+  filters?: ReactNode;
+
+  search: string;
+  onSearchChange: (value: string) => void;
+  searchPlaceholder?: string;
+
+  columns: TableColumn<T>[];
+  rows: T[];
+  rowId: (row: T) => string;
+
+  sortKey: string | null;
+  sortAsc: boolean;
+  onSort: (key: string) => void;
+
+  selected: string[];
+  onSelectedChange: (ids: string[]) => void;
+  /** Действията, които се появяват само когато има избрани редове. */
+  bulkActions?: ReactNode;
+
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+
+  emptyTitle?: string;
+  emptyHint?: string;
+}
+
+export function DataTablePage<T>({
+  title,
+  description,
+  primaryAction,
+  filters,
+  search,
+  onSearchChange,
+  searchPlaceholder = 'Търси…',
+  columns,
+  rows,
+  rowId,
+  sortKey,
+  sortAsc,
+  onSort,
+  selected,
+  onSelectedChange,
+  bulkActions,
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  emptyTitle = 'Няма записи',
+  emptyHint = 'Промени филтрите или добави първия запис.',
+}: DataTablePageProps<T>) {
+  const allRef = useRef<HTMLInputElement>(null);
+
+  const visibleIds = rows.map(rowId);
+  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
+  const someSelected = visibleIds.some((id) => selected.includes(id));
+
+  // Трето състояние на отметката: част от редовете са избрани.
+  useEffect(() => {
+    if (allRef.current) {
+      allRef.current.indeterminate = !allSelected && someSelected;
+    }
+  }, [allSelected, someSelected]);
+
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+
+  function toggleAll() {
+    onSelectedChange(allSelected ? [] : visibleIds);
+  }
+
+  function toggleOne(id: string) {
+    onSelectedChange(
+      selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id],
+    );
+  }
+
+  return (
+    <section className="tabl">
+      <header className="tabl__glava">
+        <div>
+          <h1 className="tabl__zaglavie">{title}</h1>
+          {description && <p className="tabl__opisanie">{description}</p>}
+        </div>
+        {primaryAction}
+      </header>
+
+      <div className="tabl__lenta">
+        <input
+          type="search"
+          className="tabl__tarsene"
+          value={search}
+          placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
+          onChange={(event) => onSearchChange(event.target.value)}
+        />
+        {filters}
+      </div>
+
+      {/* Лентата с масови действия заема място само когато има избрани —
+          иначе всеки екран започва с бутони, които не вършат нищо. */}
+      {selected.length > 0 && (
+        <div className="tabl__masovi" role="status">
+          <span>Избрани: {selected.length}</span>
+          <div className="tabl__masovi-deystviya">{bulkActions}</div>
+          <button type="button" className="tabl__link" onClick={() => onSelectedChange([])}>
+            Откажи избора
+          </button>
+        </div>
+      )}
+
+      {rows.length === 0 ? (
+        <div className="tabl__prazno">
+          <h2>{emptyTitle}</h2>
+          <p>{emptyHint}</p>
+        </div>
+      ) : (
+        <div className="tabl__obvivka">
+          <table className="tabl__tablica">
+            <thead>
+              <tr>
+                <th className="tabl__otmetka">
+                  <input
+                    ref={allRef}
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    aria-label="Избери всички редове на страницата"
+                  />
+                </th>
+
+                {columns.map((column) => {
+                  const active = sortKey === column.key;
+
+                  return (
+                    <th
+                      key={column.key}
+                      className={column.align === 'right' ? 'tabl__dyasno' : undefined}
+                      aria-sort={active ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                    >
+                      {column.sortable ? (
+                        <button
+                          type="button"
+                          className="tabl__sort"
+                          onClick={() => onSort(column.key)}
+                        >
+                          {column.header}
+                          <span aria-hidden="true">{active ? (sortAsc ? '↑' : '↓') : '↕'}</span>
+                        </button>
+                      ) : (
+                        column.header
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+
+            <tbody>
+              {rows.map((row) => {
+                const id = rowId(row);
+                const checked = selected.includes(id);
+
+                return (
+                  <tr key={id} className={checked ? 'tabl__red--izbran' : undefined}>
+                    <td className="tabl__otmetka">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleOne(id)}
+                        aria-label={`Избери ред ${id}`}
+                      />
+                    </td>
+
+                    {columns.map((column) => (
+                      <td
+                        key={column.key}
+                        className={column.align === 'right' ? 'tabl__dyasno' : undefined}
+                      >
+                        {column.render(row)}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <footer className="tabl__stranici">
+        <span className="tabl__broyach">
+          Показани {from}–{to} от {total}
+        </span>
+
+        <div className="tabl__butoni">
+          <button
+            type="button"
+            className="tabl__butone"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+          >
+            Назад
+          </button>
+
+          <span className="tabl__broyach">
+            Страница {page} от {pages}
+          </span>
+
+          <button
+            type="button"
+            className="tabl__butone"
+            disabled={page >= pages}
+            onClick={() => onPageChange(page + 1)}
+          >
+            Напред
+          </button>
+        </div>
+      </footer>
+    </section>
+  );
+}

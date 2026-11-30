@@ -1,0 +1,112 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pero.Domain.Common;
+using Pero.Domain.Identity;
+using Pero.Domain.Settings;
+
+namespace Pero.Infrastructure.Persistence.Seed;
+
+public static class DbSeeder
+{
+    public static async Task SeedAsync(
+        IServiceProvider services,
+        string adminEmail,
+        string adminPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var context = services.GetRequiredService<PeroDbContext>();
+        var roleManager = services.GetRequiredService<RoleManager<AppRole>>();
+        var userManager = services.GetRequiredService<UserManager<AppUser>>();
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
+
+        await context.Database.MigrateAsync(cancellationToken);
+
+        foreach (var roleName in Roles.All)
+        {
+            if (await roleManager.RoleExistsAsync(roleName))
+            {
+                continue;
+            }
+
+            var created = await roleManager.CreateAsync(new AppRole(roleName));
+            if (!created.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Ролята {roleName} не беше създадена: {Describe(created)}");
+            }
+
+            logger.LogInformation("Създадена роля {Role}", roleName);
+        }
+
+        var admin = await userManager.FindByEmailAsync(adminEmail);
+        if (admin is null)
+        {
+            admin = new AppUser
+            {
+                UserName = adminEmail,
+                Email = adminEmail,
+                EmailConfirmed = true,
+                FirstName = "Администратор",
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+
+            var created = await userManager.CreateAsync(admin, adminPassword);
+            if (!created.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Администраторът не беше създаден: {Describe(created)}");
+            }
+
+            var assigned = await userManager.AddToRoleAsync(admin, Roles.Administrator);
+            if (!assigned.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Ролята на администратора не беше присвоена: {Describe(assigned)}");
+            }
+
+            logger.LogInformation("Създаден администратор {Email}", adminEmail);
+        }
+
+        await SeedSettingsAsync(context, cancellationToken);
+    }
+
+    private static async Task SeedSettingsAsync(PeroDbContext context, CancellationToken cancellationToken)
+    {
+        var defaults = new Dictionary<string, string>
+        {
+            ["Site.Name"] = "Перо",
+            ["Site.Tagline"] = "Писалки и аксесоари за писане",
+            ["Site.Email"] = "info@pero.bg",
+            ["Site.Phone"] = "+359 2 123 4567",
+            ["Site.Address"] = "гр. София, бул. „Витоша“ 1",
+            ["Site.WorkingHours"] = "Понеделник – петък, 10:00 – 19:00",
+        };
+
+        var existing = await context.SiteSettings
+            .Select(setting => setting.Key)
+            .ToListAsync(cancellationToken);
+
+        var missing = defaults
+            .Where(pair => !existing.Contains(pair.Key))
+            .Select(pair => new SiteSetting
+            {
+                Key = pair.Key,
+                Value = pair.Value,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            })
+            .ToList();
+
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        context.SiteSettings.AddRange(missing);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string Describe(IdentityResult result) =>
+        string.Join("; ", result.Errors.Select(error => $"{error.Code}: {error.Description}"));
+}

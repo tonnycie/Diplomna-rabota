@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { NavLink, Outlet } from 'react-router';
+
+import { useAuth } from '../auth/AuthProvider';
+import { NAVIGATION } from '../navigation';
+import './AdminShell.css';
+
+export function AdminShell() {
+  const { user, logout, hasRole } = useAuth();
+  const [navOpen, setNavOpen] = useState(false);
+
+  const items = NAVIGATION.filter((item) => item.roles.some((role) => hasRole(role)));
+
+  return (
+    <div className="shell">
+      <aside className={navOpen ? 'shell__nav shell__nav--open' : 'shell__nav'}>
+        <span className="shell__logo">Перо.</span>
+
+        <nav aria-label="Основна навигация">
+          {items.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.path === '/'}
+              className={({ isActive }) =>
+                isActive ? 'shell__link shell__link--active' : 'shell__link'
+              }
+              onClick={() => setNavOpen(false)}
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <a className="shell__vanshna" href="/hangfire" target="_blank" rel="noreferrer">
+          Фонови задачи ↗
+        </a>
+      </aside>
+
+      <div className="shell__main">
+        <header className="shell__top">
+          <button
+            type="button"
+            className="shell__burger"
+            aria-label="Меню"
+            aria-expanded={navOpen}
+            onClick={() => setNavOpen((open) => !open)}
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+
+          <div className="shell__user">
+            <span className="shell__email">{user?.email}</span>
+            <span className="shell__role">{user?.roles.join(', ')}</span>
+          </div>
+
+          <button type="button" className="shell__out" onClick={() => void logout()}>
+            Изход
+          </button>
+        </header>
+
+        <main className="shell__content" id="sadarzhanie">
+          <Outlet />
+        </main>
+      </div>
+
+      {navOpen && <div className="shell__scrim" onClick={() => setNavOpen(false)} />}
+    </div>
+  );
+}

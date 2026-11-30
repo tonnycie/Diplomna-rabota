@@ -1,0 +1,222 @@
+.forma {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+
+.forma__glava {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.forma__zaglavie {
+  margin: 0;
+  font-size: 26px;
+}
+
+.forma__opisanie {
+  margin: 6px 0 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
+.forma__znak {
+  padding: 5px 11px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-pill);
+  background: var(--cream);
+  color: var(--gold-dark);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.forma__tabove {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--line2);
+}
+
+.forma__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink2);
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.forma__tab:hover {
+  color: var(--ink);
+}
+
+.forma__tab--akt {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.forma__tochka {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--error);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.forma__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.forma__red {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.forma__red > .forma__pole {
+  flex: 1 1 200px;
+}
+
+.forma__pole {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.forma__etiket {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.forma__vhod {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-family: var(--font-text);
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+
+.forma__vhod:focus-visible {
+  border-color: var(--ink);
+  background: var(--white);
+}
+
+.forma__vhod[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+textarea.forma__vhod {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.forma__podskazka {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+
+.forma__greshka {
+  margin: 0;
+  color: var(--error);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.forma__lenta {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line2);
+  background: var(--bg);
+}
+
+.forma__but {
+  padding: 10px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.forma__but:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.forma__but:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.forma__but--glaven {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.forma__but--tih {
+  border-color: transparent;
+  background: none;
+  color: var(--ink2);
+}
+
+.forma__dialog {
+  max-width: 420px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+}
+
+.forma__dialog::backdrop {
+  background: rgb(20 20 19 / 45%);
+}
+
+.forma__dialog h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.forma__dialog p {
+  margin: 0 0 20px;
+  color: var(--ink2);
+  font-size: 14px;
+}
+
+.forma__dialog-butoni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

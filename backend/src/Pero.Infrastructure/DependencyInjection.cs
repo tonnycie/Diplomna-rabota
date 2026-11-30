@@ -1,0 +1,98 @@
+using System.Text;
+using Hangfire;
+using Hangfire.SqlServer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Pero.Application.Common.Interfaces;
+using Pero.Domain.Identity;
+using Pero.Infrastructure.Identity;
+using Pero.Infrastructure.Jobs;
+using Pero.Infrastructure.Persistence;
+using Pero.Infrastructure.Services;
+
+namespace Pero.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddPeroInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("PeroDb");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Липсва ConnectionStrings:PeroDb. Сложи я с: dotnet user-secrets set \"ConnectionStrings:PeroDb\" \"...\"");
+        }
+
+        services.AddSingleton<IDateTime, DateTimeService>();
+
+        services.AddDbContext<PeroDbContext>(options => options.UseSqlServer(connectionString));
+
+        services.AddScoped<IPeroDbContext>(provider => provider.GetRequiredService<PeroDbContext>());
+
+        // Доставчиците на токени на Identity (потвърждаване на имейл, нулиране на
+        // парола) подписват токените с Data Protection. AddIdentityCore не го вдига.
+        services.AddDataProtection();
+
+        services.AddIdentityCore<AppUser>(options =>
+            {
+                options.Password.RequiredLength = 10;
+                options.Password.RequireDigit = true;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireNonAlphanumeric = true;
+
+                options.User.RequireUniqueEmail = true;
+
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddRoles<AppRole>()
+            .AddEntityFrameworkStores<PeroDbContext>()
+            .AddDefaultTokenProviders();
+
+        // Приложението не тръгва без ключ за подписване. По-добре ясна грешка
+        // при стартиране, отколкото токени, подписани с празен низ.
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.Key)
+                    && Encoding.UTF8.GetByteCount(options.Key) >= 32,
+                "Jwt:Key липсва или е по-кратък от 32 байта. Сложи го в user-secrets.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IJwtTokenService, JwtTokenService>();
+
+        // Таблиците на Hangfire живеят в отделна схема, за да не се смесват с
+        // домейна. Създават се сами при първо стартиране.
+        services.AddHangfire(hangfire => hangfire
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
+            {
+                SchemaName = "hangfire",
+                PrepareSchemaIfNecessary = true,
+                QueuePollInterval = TimeSpan.FromSeconds(15),
+                SlidingInvisibilityTimeout = TimeSpan.FromMinutes(5),
+                CommandBatchMaxTimeout = TimeSpan.FromMinutes(5),
+                UseRecommendedIsolationLevel = true,
+                DisableGlobalLocks = true,
+            }));
+
+        services.AddHangfireServer(options =>
+        {
+            options.WorkerCount = Math.Min(Environment.ProcessorCount * 2, 10);
+
+            // Отделни опашки: бавните фийдове да не бавят имейлите.
+            options.Queues = ["default", "emails", "feeds"];
+        });
+
+        services.AddScoped<HealthPingJob>();
+
+        return services;
+    }
+}
