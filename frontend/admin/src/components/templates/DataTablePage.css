@@ -1,0 +1,224 @@
+.tabl {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tabl__glava {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tabl__zaglavie {
+  margin: 0;
+  font-size: 26px;
+}
+
+.tabl__opisanie {
+  margin: 6px 0 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
+.tabl__lenta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.tabl__tarsene {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 14px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  font-family: var(--font-text);
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+
+.tabl__tarsene:focus-visible {
+  border-color: var(--ink);
+  background: var(--white);
+}
+
+.tabl__masovi {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--cream);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.tabl__masovi-deystviya {
+  display: flex;
+  gap: 8px;
+}
+
+.tabl__link {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font-family: var(--font-text);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tabl__obvivka {
+  overflow-x: auto;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.tabl__tablica {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.tabl__tablica th,
+.tabl__tablica td {
+  padding: 12px 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tabl__tablica thead th {
+  border-bottom: 1px solid var(--line2);
+  background: var(--card2);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.tabl__tablica tbody tr {
+  border-bottom: 1px solid var(--card2);
+}
+
+.tabl__tablica tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.tabl__tablica tbody tr:hover {
+  background: var(--card2);
+}
+
+.tabl__red--izbran {
+  background: var(--cream);
+}
+
+.tabl__otmetka {
+  width: 44px;
+}
+
+.tabl__dyasno {
+  text-align: right !important;
+}
+
+.tabl__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.tabl__prazno {
+  padding: 48px 24px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  text-align: center;
+}
+
+.tabl__prazno h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.tabl__prazno p {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
+.tabl__stranici {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tabl__broyach {
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.tabl__butoni {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tabl__butone {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tabl__butone:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.tabl__butone:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+a.tabl__butone {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tabl__vrazka {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+}
+
+.tabl__vrazka:hover {
+  text-decoration-color: currentColor;
+}

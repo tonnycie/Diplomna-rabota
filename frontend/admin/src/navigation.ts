@@ -1,0 +1,21 @@
+import { ROLES } from './auth/AuthProvider';
+
+export interface NavItem {
+  path: string;
+  label: string;
+  roles: string[];
+}
+
+/**
+ * Навигацията на панела. Всеки вход носи ролите, за които има смисъл —
+ * редакторът не вижда поръчки, управителят не вижда настройките на сайта.
+ * Това е само видимостта; истинската забрана е на сървъра, с [Authorize].
+ */
+export const NAVIGATION: NavItem[] = [
+  { path: '/', label: 'Табло', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  { path: '/produkti', label: 'Продукти', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  { path: '/porachki', label: 'Поръчки', roles: [ROLES.administrator, ROLES.manager] },
+  { path: '/klienti', label: 'Клиенти', roles: [ROLES.administrator, ROLES.manager] },
+  { path: '/sadarzhanie', label: 'Съдържание', roles: [ROLES.administrator, ROLES.editor] },
+  { path: '/nastroyki', label: 'Настройки', roles: [ROLES.administrator] },
+];
