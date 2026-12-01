@@ -24,6 +24,9 @@ public sealed record ProblemTyalo(
 
 public sealed record Sesiya(string AccessToken, string RefreshCookie, PotrebitelTyalo Potrebitel);
 
+/// <summary>Отговорът на /api/auth/permissions.</summary>
+public sealed record PermissionsTyalo(string[] Policies);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

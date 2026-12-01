@@ -13,11 +13,16 @@ public class AuthController : ApiControllerBase
 
     private readonly IAuthService _auth;
     private readonly ICurrentUser _currentUser;
+    private readonly IAuthorizationService _authorization;
 
-    public AuthController(IAuthService auth, ICurrentUser currentUser)
+    public AuthController(
+        IAuthService auth,
+        ICurrentUser currentUser,
+        IAuthorizationService authorization)
     {
         _auth = auth;
         _currentUser = currentUser;
+        _authorization = authorization;
     }
 
     [HttpPost("login")]
@@ -81,12 +86,40 @@ public class AuthController : ApiControllerBase
     }
 
     /// <summary>
-    /// Временна крайна точка само за проверката на Етап 0 — доказва, че ролята
-    /// пази достъпа (401 без токен, 403 с токен на Редактор). В Етап 1 отпада.
+    /// Кои политики важат за влезлия потребител. Панелът го пита това, за да
+    /// не преписва правилата за достъп втори път в своя navigation.ts —
+    /// истината остава една и е на сървъра.
+    /// </summary>
+    [HttpGet("permissions")]
+    [Authorize]
+    public async Task<IActionResult> Permissions()
+    {
+        var razresheni = new List<string>();
+
+        foreach (var politika in Policies.All)
+        {
+            // Нарочно през IAuthorizationService, вместо да се четат ролите:
+            // така отговорът минава през същата проверка като [Authorize] и
+            // не може да каже „може“ за нещо, което после дава 403.
+            var rezultat = await _authorization.AuthorizeAsync(User, politika);
+
+            if (rezultat.Succeeded)
+            {
+                razresheni.Add(politika);
+            }
+        }
+
+        return Ok(new { policies = razresheni });
+    }
+
+    /// <summary>
+    /// Доказва, че политиката наистина пази достъпа: 401 без токен, 403 с
+    /// токен на Управител или Редактор. Отпада в подстъпка 1.6, когато
+    /// /api/users поеме същата роля в тестовете и в проверката на етапа.
     /// </summary>
     [HttpGet("admin-check")]
-    [Authorize(Roles = Roles.Administrator)]
-    public IActionResult AdminCheck() => Ok(new { ok = true, role = Roles.Administrator });
+    [Authorize(Policy = Policies.Admin)]
+    public IActionResult AdminCheck() => Ok(new { ok = true, policy = Policies.Admin });
 
     private object Issue(AuthResult result)
     {
@@ -114,8 +147,6 @@ public class AuthController : ApiControllerBase
         IsEssential = true,
         Expires = expiresAt,
     };
-
-
 
     private string? ClientIp() => HttpContext.Connection.RemoteIpAddress?.ToString();
 }

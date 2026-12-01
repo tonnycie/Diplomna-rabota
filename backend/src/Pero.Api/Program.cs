@@ -11,6 +11,7 @@ using Pero.Api.Middleware;
 using Pero.Api.Services;
 using Pero.Application;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Common;
 using Pero.Infrastructure;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
@@ -158,13 +159,27 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+// Политиките се регистрират от същата таблица, която казва кои роли ги
+// удовлетворяват (Policies.RolesByPolicy). Така регистрацията и проверката
+// в /api/auth/permissions не могат да се разминат.
+var authorization = builder.Services.AddAuthorizationBuilder();
+
+foreach (var (politika, roli) in Policies.RolesByPolicy)
+{
+    authorization.AddPolicy(politika, nastroyka => nastroyka
+        .RequireAuthenticatedUser()
+        .RequireRole(roli));
+}
 
 var app = builder.Build();
 
+// Serilog стои НАД обработчика на грешки. Обратният ред (както беше до
+// 1.3) го оставя да види изключението, преди обработчикът да е задал
+// статуса: всяка валидационна грешка влизаше в лога като 500 с пълен стек,
+// а после и втори път — вече правилно — от самия обработчик.
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.UseSerilogRequestLogging();
 app.UseCors();
 
 if (app.Environment.IsDevelopment())
