@@ -66,6 +66,18 @@ public static class DependencyInjection
 
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
 
+        // Задачата се регистрира винаги — тя иска само базата, не Hangfire.
+        services.AddScoped<HealthPingJob>();
+
+        // Hangfire зад флаг. Интеграционните тестове го изключват с
+        // Hangfire:Enabled=false: иначе при всяко вдигане на приложението в
+        // тест се създава схемата hangfire и се пускат работници, които
+        // започват да четат опашки от базата.
+        if (!configuration.GetValue("Hangfire:Enabled", true))
+        {
+            return services;
+        }
+
         // Таблиците на Hangfire живеят в отделна схема, за да не се смесват с
         // домейна. Създават се сами при първо стартиране.
         services.AddHangfire(hangfire => hangfire
@@ -90,8 +102,6 @@ public static class DependencyInjection
             // Отделни опашки: бавните фийдове да не бавят имейлите.
             options.Queues = ["default", "emails", "feeds"];
         });
-
-        services.AddScoped<HealthPingJob>();
 
         return services;
     }

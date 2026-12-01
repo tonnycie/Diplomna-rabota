@@ -23,6 +23,13 @@ using System.Text.Unicode;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Средата „Testing“ е на интеграционните тестове: там клиентът говори с
+// приложението в паметта, без TLS, и user-secrets не се четат.
+var eTestova = builder.Environment.IsEnvironment("Testing");
+
+// Hangfire зад флаг — тестовете го изключват.
+var hangfireVklyuchen = builder.Configuration.GetValue("Hangfire:Enabled", true);
+
 builder.Logging.ClearProviders();
 builder.Services.AddSerilog((services, loggerConfiguration) => loggerConfiguration
     .ReadFrom.Configuration(builder.Configuration)
@@ -170,11 +177,27 @@ if (app.Environment.IsDevelopment())
         options.RoutePrefix = "swagger";
         options.DocumentTitle = "Перо — API";
     });
+}
 
-    // Нарочна грешка, за да се провери обработчикът. Само в разработка.
+// Нарочна грешка, за да се провери обработчикът. Нужна е и в тестовете — там
+// се проверява, че отговорът е ProblemDetails, а не stack trace.
+if (app.Environment.IsDevelopment() || eTestova)
+{
     app.MapGet("/dev/boom", void () =>
         throw new InvalidOperationException("Нарочна грешка за проверка на обработчика."));
+}
 
+// Без TLS в тестовете: пренасочването към https би върнало 307 на всяка заявка
+// на клиента, който работи в паметта.
+if (!app.Environment.IsDevelopment() && !eTestova)
+{
+    app.UseHttpsRedirection();
+}
+
+// Сеедът иска парола от user-secrets, а те се четат само в Development.
+// В Testing базата се подготвя от PeroApiFactory.
+if (app.Environment.IsDevelopment())
+{
     var adminPassword = app.Configuration["Seed:AdminPassword"];
     if (string.IsNullOrWhiteSpace(adminPassword))
     {
@@ -187,19 +210,18 @@ if (app.Environment.IsDevelopment())
         app.Configuration["Seed:AdminEmail"] ?? "admin@pero.bg",
         adminPassword);
 }
-else
-{
-    app.UseHttpsRedirection();
-}
 
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.UseHangfireDashboard("/hangfire", new DashboardOptions
+if (hangfireVklyuchen)
 {
-    DashboardTitle = "Перо — фонови задачи",
-    Authorization = [new HangfireAdminFilter()],
-});
+    app.UseHangfireDashboard("/hangfire", new DashboardOptions
+    {
+        DashboardTitle = "Перо — фонови задачи",
+        Authorization = [new HangfireAdminFilter()],
+    });
+}
 
 app.MapControllers();
 
@@ -225,9 +247,12 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 
 // Повтаряща се задача, за да има какво да се види в панела и да се докаже, че
 // работникът наистина върви.
-app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<HealthPingJob>(
-    "proverka-na-bazata",
-    job => job.RunAsync(CancellationToken.None),
-    Cron.Hourly);
+if (hangfireVklyuchen)
+{
+    app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<HealthPingJob>(
+        "proverka-na-bazata",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Hourly);
+}
 
 app.Run();
