@@ -17,6 +17,11 @@ public class CurrentUserService : ICurrentUser
 
     public string? Email => _accessor.HttpContext?.User.FindFirstValue("email");
 
+    // От връзката, не от заглавка: X-Forwarded-For се подава от клиента и
+    // се подправя. Зад обратно прокси се включва ForwardedHeaders — това е
+    // работа за Етап 23, не за дневника.
+    public string? Ip => _accessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
     public bool IsAuthenticated => _accessor.HttpContext?.User.Identity?.IsAuthenticated ?? false;
 
     public bool IsInRole(string role) => _accessor.HttpContext?.User.IsInRole(role) ?? false;

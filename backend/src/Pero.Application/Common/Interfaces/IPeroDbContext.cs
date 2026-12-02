@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pero.Domain.Audit;
 using Pero.Domain.Identity;
 using Pero.Domain.Settings;
 
@@ -13,6 +14,8 @@ public interface IPeroDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
 
     DbSet<SiteSetting> SiteSettings { get; }
+
+    DbSet<AuditLog> AuditLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

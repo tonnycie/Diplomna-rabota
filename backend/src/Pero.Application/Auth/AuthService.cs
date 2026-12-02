@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Domain.Audit;
 using Pero.Domain.Identity;
 
 namespace Pero.Application.Auth;
@@ -12,17 +13,20 @@ public class AuthService : IAuthService
     private readonly UserManager<AppUser> _userManager;
     private readonly IJwtTokenService _tokens;
     private readonly IDateTime _clock;
+    private readonly IAuditLog _audit;
 
     public AuthService(
         IPeroDbContext context,
         UserManager<AppUser> userManager,
         IJwtTokenService tokens,
-        IDateTime clock)
+        IDateTime clock,
+        IAuditLog audit)
     {
         _context = context;
         _userManager = userManager;
         _tokens = tokens;
         _clock = clock;
+        _audit = audit;
     }
 
     public async Task<Result<AuthResult>> LoginAsync(
@@ -34,13 +38,39 @@ public class AuthService : IAuthService
 
         // Едно и също съобщение за непознат имейл и за грешна парола. Иначе
         // формата за вход се превръща в справочник кои имейли съществуват.
-        if (user is null || !user.IsActive)
+        // Дневникът обаче пази разликата — там тя е нужна.
+        if (user is null)
         {
+            await ZapishiOtkazAsync(
+                AuditActions.LoginFailed,
+                request.Email,
+                "nepoznat_imeyl",
+                cancellationToken);
+
+            return Result<AuthResult>.Failure("auth.invalid_credentials", "Грешен имейл или парола.");
+        }
+
+        if (!user.IsActive)
+        {
+            await ZapishiOtkazAsync(
+                AuditActions.LoginInactive,
+                request.Email,
+                "izklyuchen_profil",
+                cancellationToken,
+                user);
+
             return Result<AuthResult>.Failure("auth.invalid_credentials", "Грешен имейл или парола.");
         }
 
         if (await _userManager.IsLockedOutAsync(user))
         {
+            await ZapishiOtkazAsync(
+                AuditActions.LoginBlocked,
+                request.Email,
+                "zaklyuchen_profil",
+                cancellationToken,
+                user);
+
             return Result<AuthResult>.Failure(
                 "auth.locked_out",
                 "Профилът е временно блокиран след няколко неуспешни опита. Опитай пак по-късно.");
@@ -48,12 +78,31 @@ public class AuthService : IAuthService
 
         if (!await _userManager.CheckPasswordAsync(user, request.Password))
         {
+            _audit.Add(
+                AuditActions.LoginFailed,
+                entityType: AppUser.AuditType,
+                entityId: user.Id.ToString(),
+                changes: new { imeyl = request.Email, prichina = "greshna_parola" },
+                userId: user.Id,
+                userEmail: user.Email);
+
+            // AccessFailedAsync сам записва в базата — редът в дневника
+            // пътува с него, в същата транзакция.
             await _userManager.AccessFailedAsync(user);
+
             return Result<AuthResult>.Failure("auth.invalid_credentials", "Грешен имейл или парола.");
         }
 
         await _userManager.ResetAccessFailedCountAsync(user);
 
+        _audit.Add(
+            AuditActions.LoginSucceeded,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        // IssueAsync прави SaveChangesAsync — записът влиза с него.
         return Result<AuthResult>.Success(await IssueAsync(user, ip, cancellationToken));
     }
 
@@ -84,7 +133,17 @@ public class AuthService : IAuthService
         // Цялата верига пада — и крадецът, и истинският собственик влизат наново.
         if (stored.IsRevoked)
         {
+            _audit.Add(
+                AuditActions.TokenReused,
+                entityType: AppUser.AuditType,
+                entityId: stored.UserId.ToString(),
+                changes: new { otmeneni = "vsichki_sesii_na_potrebitelya" },
+                userId: stored.UserId,
+                userEmail: stored.User?.Email);
+
+            // RevokeAllForUserAsync прави SaveChangesAsync — записът влиза с него.
             await RevokeAllForUserAsync(stored.UserId, now, cancellationToken);
+
             return Result<AuthResult>.Failure("auth.token_reuse", "Токенът вече е бил използван. Влез наново.");
         }
 
@@ -119,6 +178,13 @@ public class AuthService : IAuthService
         if (stored is not null && !stored.IsRevoked)
         {
             stored.RevokedAt = _clock.Now;
+
+            _audit.Add(
+                AuditActions.Logout,
+                entityType: AppUser.AuditType,
+                entityId: stored.UserId.ToString(),
+                userId: stored.UserId);
+
             await _context.SaveChangesAsync(cancellationToken);
         }
 
@@ -138,6 +204,28 @@ public class AuthService : IAuthService
         var roles = await _userManager.GetRolesAsync(user);
 
         return Result<UserDto>.Success(Map(user, roles));
+    }
+
+    /// <summary>
+    /// Отказан вход, при който нищо друго не се записва в базата — затова
+    /// редът в дневника си иска свой `SaveChanges`.
+    /// </summary>
+    private async Task ZapishiOtkazAsync(
+        string action,
+        string imeyl,
+        string prichina,
+        CancellationToken cancellationToken,
+        AppUser? user = null)
+    {
+        _audit.Add(
+            action,
+            entityType: AppUser.AuditType,
+            entityId: user?.Id.ToString(),
+            changes: new { imeyl, prichina },
+            userId: user?.Id,
+            userEmail: user?.Email ?? imeyl);
+
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<AuthResult> IssueAsync(

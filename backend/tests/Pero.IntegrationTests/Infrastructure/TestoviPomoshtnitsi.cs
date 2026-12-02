@@ -27,6 +27,26 @@ public sealed record Sesiya(string AccessToken, string RefreshCookie, Potrebitel
 /// <summary>Отговорът на /api/auth/permissions.</summary>
 public sealed record PermissionsTyalo(string[] Policies);
 
+/// <summary>Ред от /api/audit.</summary>
+public sealed record AuditRedTyalo(
+    Guid Id,
+    DateTimeOffset OccurredAt,
+    Guid? UserId,
+    string UserEmail,
+    string Action,
+    string? EntityType,
+    string? EntityId,
+    string? Changes,
+    string? Ip);
+
+/// <summary>Страница от /api/audit — формата на PagedResult&lt;T&gt;.</summary>
+public sealed record AuditStranicaTyalo(
+    AuditRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

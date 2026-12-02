@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Identity;
+using Pero.Infrastructure.Audit;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Persistence;
@@ -65,6 +66,9 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+
+        // Дневникът пише през DbContext-а на заявката, значи е scoped.
+        services.AddScoped<IAuditLog, AuditLogWriter>();
 
         // Задачата се регистрира винаги — тя иска само базата, не Hangfire.
         services.AddScoped<HealthPingJob>();
