@@ -305,10 +305,11 @@ public class PasswordTests
 
         zayavka.EnsureSuccessStatusCode();
 
+        // След `?? throw` типът вече не е nullable, значи няма .Value.
         var pismo = await PismoAsync(imeyl)
             ?? throw new InvalidOperationException($"Няма писмо до {imeyl}.");
 
-        return TokenOt(pismo.Value.Html)
+        return TokenOt(pismo.Html)
             ?? throw new InvalidOperationException("В писмото няма токен.");
     }
 

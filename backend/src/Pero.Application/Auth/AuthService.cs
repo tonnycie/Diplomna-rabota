@@ -141,18 +141,38 @@ public class AuthService : IAuthService
         // Цялата верига пада — и крадецът, и истинският собственик влизат наново.
         if (stored.IsRevoked)
         {
-            _audit.Add(
-                AuditActions.TokenReused,
-                entityType: AppUser.AuditType,
-                entityId: stored.UserId.ToString(),
-                changes: new { otmeneni = "vsichki_sesii_na_potrebitelya" },
-                userId: stored.UserId,
-                userEmail: stored.User?.Email);
+            // Ротиран и подаден втори път: някой има копие. Законният
+            // собственик държи наследника и няма защо да подава стария.
+            // Пада цялата верига — по-добре двамата да влязат наново,
+            // отколкото крадецът да остане вътре.
+            if (stored.WasRotated)
+            {
+                _audit.Add(
+                    AuditActions.TokenReused,
+                    entityType: AppUser.AuditType,
+                    entityId: stored.UserId.ToString(),
+                    changes: new { otmeneni = "vsichki_sesii_na_potrebitelya" },
+                    userId: stored.UserId,
+                    userEmail: stored.User?.Email);
 
-            // RevokeAllForUserAsync прави SaveChangesAsync — записът влиза с него.
-            await RevokeAllForUserAsync(stored.UserId, now, cancellationToken);
+                // RevokeAllForUserAsync прави SaveChangesAsync — записът влиза с него.
+                await RevokeAllForUserAsync(stored.UserId, now, cancellationToken);
 
-            return Result<AuthResult>.Failure("auth.token_reuse", "Токенът вече е бил използван. Влез наново.");
+                return Result<AuthResult>.Failure(
+                    "auth.token_reuse",
+                    "Токенът вече е бил използван. Влез наново.");
+            }
+
+            // Отменен нарочно — изход, смяна на парола, деактивиране от
+            // администратор. Другото устройство още не знае и опитва да
+            // поднови; това не е кражба.
+            // Каскада тук би събаряла и сесиите, които нарочно са оставени
+            // живи: смяната на паролата би изхвърляла човека от таба, в който
+            // стои, щом телефонът му опита да поднови — което става до
+            // петнайсет минути само.
+            return Result<AuthResult>.Failure(
+                "auth.revoked_refresh_token",
+                "Сесията е прекратена. Влез наново.");
         }
 
         if (stored.IsExpired(now))

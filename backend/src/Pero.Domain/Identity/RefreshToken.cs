@@ -26,6 +26,17 @@ public class RefreshToken
 
     public bool IsRevoked => RevokedAt is not null;
 
+    /// <summary>
+    /// Токенът е бил ротиран — издаден е наследник, защото законният
+    /// собственик го е използвал.
+    /// Това отличава двата вида отменен токен, а те искат различна реакция:
+    /// ротиран и подаден втори път значи копие у някой друг (собственикът
+    /// държи наследника и няма защо да подава стария), докато отменен без
+    /// наследник значи изход, смяна на парола или деактивиране — очаквано,
+    /// и другото устройство просто още не знае.
+    /// </summary>
+    public bool WasRotated => ReplacedByTokenHash is not null;
+
     public bool IsExpired(DateTimeOffset now) => ExpiresAt <= now;
 
     public bool IsUsable(DateTimeOffset now) => !IsRevoked && !IsExpired(now);

@@ -83,10 +83,16 @@ public class PeroIdentityErrorDescriber : IdentityErrorDescriber
         Description = "Потребителят вече има парола.",
     };
 
-    public override IdentityError UserLockedOut() => new()
+    public override IdentityError UserLockoutNotEnabled() => new()
     {
-        Code = nameof(UserLockedOut),
-        Description = "Профилът е временно блокиран след няколко неуспешни опита.",
+        Code = nameof(UserLockoutNotEnabled),
+        Description = "Заключването при неуспешни опити не е включено за този потребител.",
+    };
+
+    public override IdentityError InvalidUserName(string? userName) => new()
+    {
+        Code = nameof(InvalidUserName),
+        Description = "Потребителското име не е валидно.",
     };
 
     public override IdentityError UserAlreadyInRole(string role) => new()
