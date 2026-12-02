@@ -73,6 +73,42 @@ public sealed class PeroApiFactory : WebApplicationFactory<global::Program>
         });
     }
 
+    /// <summary>
+    /// Работа в собствен обхват на услугите — за надничане в базата или за
+    /// извикване на фонова задача направо от теста, без да минава по HTTP.
+    /// </summary>
+    public async Task<T> SObhvatAsync<T>(Func<IServiceProvider, Task<T>> rabota)
+    {
+        await PodgotviBazataAsync();
+
+        using var obhvat = Services.CreateScope();
+
+        return await rabota(obhvat.ServiceProvider);
+    }
+
+    public async Task SObhvatAsync(Func<IServiceProvider, Task> rabota)
+    {
+        await PodgotviBazataAsync();
+
+        using var obhvat = Services.CreateScope();
+
+        await rabota(obhvat.ServiceProvider);
+    }
+
+    /// <summary>
+    /// Нов потребител с имейл, който никой друг тест не ползва. Нужен е за
+    /// тестовете, които сменят парола: постоянните петима имат обща парола и
+    /// всяка смяна по тях би счупила съседния тест.
+    /// </summary>
+    public async Task<string> SazdayVremenenAsync(string rolya = Roles.Editor, bool aktiven = true)
+    {
+        var imeyl = $"vremenen-{Guid.CreateVersion7():N}@pero.bg";
+
+        await SObhvatAsync(dostavchik => SazdayAsync(dostavchik, imeyl, rolya, aktiven));
+
+        return imeyl;
+    }
+
     private async Task PodgotviBazataAsync()
     {
         if (_bazataEGotova)

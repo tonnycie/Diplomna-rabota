@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Identity;
 using Pero.Infrastructure.Audit;
+using Pero.Infrastructure.Email;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Persistence;
@@ -69,6 +70,21 @@ public static class DependencyInjection
 
         // Дневникът пише през DbContext-а на заявката, значи е scoped.
         services.AddScoped<IAuditLog, AuditLogWriter>();
+
+        services.AddOptions<EmailOptions>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .Validate(
+                options => options.MaxAttempts > 0 && options.BatchSize > 0,
+                "Email:MaxAttempts и Email:BatchSize трябва да са положителни.")
+            .ValidateOnStart();
+
+        services.AddScoped<IEmailQueue, EmailQueue>();
+
+        // Доставчикът няма състояние и не зависи от заявката — singleton.
+        // SMTP вариантът влиза в Етап 23 и сменя само този ред.
+        services.AddSingleton<IEmailSender, FileEmailSender>();
+
+        services.AddScoped<SendPendingEmailsJob>();
 
         // Задачата се регистрира винаги — тя иска само базата, не Hangfire.
         services.AddScoped<HealthPingJob>();

@@ -264,10 +264,18 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 // работникът наистина върви.
 if (hangfireVklyuchen)
 {
-    app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<HealthPingJob>(
+    var zadachi = app.Services.GetRequiredService<IRecurringJobManager>();
+
+    zadachi.AddOrUpdate<HealthPingJob>(
         "proverka-na-bazata",
         job => job.RunAsync(CancellationToken.None),
         Cron.Hourly);
+
+    // На минута: забравена парола, която чака пет, е безполезна.
+    zadachi.AddOrUpdate<SendPendingEmailsJob>(
+        "izprashtane-na-imeyli",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Minutely);
 }
 
 app.Run();

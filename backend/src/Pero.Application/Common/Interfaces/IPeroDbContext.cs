@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
+using Pero.Domain.Email;
 using Pero.Domain.Identity;
 using Pero.Domain.Settings;
 
@@ -16,6 +17,8 @@ public interface IPeroDbContext
     DbSet<SiteSetting> SiteSettings { get; }
 
     DbSet<AuditLog> AuditLogs { get; }
+
+    DbSet<OutboxEmail> EmailOutbox { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
