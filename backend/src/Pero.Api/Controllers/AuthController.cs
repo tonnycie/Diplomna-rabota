@@ -85,6 +85,61 @@ public class AuthController : ApiControllerBase
             : Fail(StatusCodes.Status404NotFound, result.Code, result.Error);
     }
 
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword(
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = _currentUser.UserId;
+
+        if (userId is null)
+        {
+            return Fail(StatusCodes.Status401Unauthorized, "auth.no_user", "Няма влязъл потребител.");
+        }
+
+        // Бисквитката се подава, за да остане текущата сесия жива, докато
+        // всички останали падат.
+        var result = await _auth.ChangePasswordAsync(
+            userId.Value,
+            request,
+            Request.Cookies[RefreshCookieName],
+            cancellationToken);
+
+        return result.Succeeded
+            ? NoContent()
+            : Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
+    }
+
+    /// <summary>
+    /// Заявка за нова парола. Винаги 204, независимо дали имейлът съществува:
+    /// различен отговор би превърнал формата в справочник кои имейли са
+    /// регистрирани. Ограничаването на честотата идва в 1.8.
+    /// </summary>
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPassword(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _auth.ForgotPasswordAsync(request, cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResetPassword(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _auth.ResetPasswordAsync(request, cancellationToken);
+
+        return result.Succeeded
+            ? NoContent()
+            : Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
+    }
+
     /// <summary>
     /// Кои политики важат за влезлия потребител. Панелът го пита това, за да
     /// не преписва правилата за достъп втори път в своя navigation.ts —

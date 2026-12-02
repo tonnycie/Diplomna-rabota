@@ -5,6 +5,11 @@
 # се помни.
 # Ползване от корена на хранилището:  .\tools\test.ps1
 
+# Кирилицата в конзолата на Windows излиза като въпросителни знаци, ако
+# изходната кодова страница не е UTF-8 — а логовете на API-то са на български.
+# Записаният файл в logs/ винаги е UTF-8; това оправя само екрана.
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
 $koren = Split-Path $PSScriptRoot -Parent
 
 Get-Process -Name Pero.Api -ErrorAction SilentlyContinue | Stop-Process -Force

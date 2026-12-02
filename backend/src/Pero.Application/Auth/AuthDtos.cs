@@ -1,5 +1,3 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace Pero.Application.Auth;
 
 public class LoginRequest
@@ -7,6 +5,32 @@ public class LoginRequest
     public string Email { get; set; } = string.Empty;
 
     public string Password { get; set; } = string.Empty;
+}
+
+/// <summary>Смяна на парола от влязъл потребител — иска текущата.</summary>
+public class ChangePasswordRequest
+{
+    public string CurrentPassword { get; set; } = string.Empty;
+
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public class ForgotPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Нулиране по токен от имейла. Имейлът идва заедно с токена, защото токенът
+/// на Identity е подписан за конкретен потребител и сам не го назовава.
+/// </summary>
+public class ResetPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+
+    public string Token { get; set; } = string.Empty;
+
+    public string NewPassword { get; set; } = string.Empty;
 }
 
 public record UserDto(

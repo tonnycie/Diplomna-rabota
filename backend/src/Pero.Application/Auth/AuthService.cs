@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Application.Email;
 using Pero.Domain.Audit;
+using Pero.Domain.Common;
 using Pero.Domain.Identity;
 
 namespace Pero.Application.Auth;
@@ -14,19 +16,25 @@ public class AuthService : IAuthService
     private readonly IJwtTokenService _tokens;
     private readonly IDateTime _clock;
     private readonly IAuditLog _audit;
+    private readonly IEmailQueue _emails;
+    private readonly IAppUrls _urls;
 
     public AuthService(
         IPeroDbContext context,
         UserManager<AppUser> userManager,
         IJwtTokenService tokens,
         IDateTime clock,
-        IAuditLog audit)
+        IAuditLog audit,
+        IEmailQueue emails,
+        IAppUrls urls)
     {
         _context = context;
         _userManager = userManager;
         _tokens = tokens;
         _clock = clock;
         _audit = audit;
+        _emails = emails;
+        _urls = urls;
     }
 
     public async Task<Result<AuthResult>> LoginAsync(
@@ -206,6 +214,178 @@ public class AuthService : IAuthService
         return Result<UserDto>.Success(Map(user, roles));
     }
 
+    public async Task<Result<bool>> ChangePasswordAsync(
+        Guid userId,
+        ChangePasswordRequest request,
+        string? currentRefreshToken,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+
+        if (user is null || !user.IsActive)
+        {
+            return Result<bool>.Failure("auth.user_not_found", "Потребителят не е намерен.");
+        }
+
+        var smyana = await _userManager.ChangePasswordAsync(
+            user,
+            request.CurrentPassword,
+            request.NewPassword);
+
+        if (!smyana.Succeeded)
+        {
+            _audit.Add(
+                AuditActions.PasswordChangeFailed,
+                entityType: AppUser.AuditType,
+                entityId: user.Id.ToString(),
+                changes: new { prichina = Kodove(smyana) },
+                userId: user.Id,
+                userEmail: user.Email);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return Result<bool>.Failure("auth.password_change_failed", Opisaniya(smyana));
+        }
+
+        var sega = _clock.Now;
+
+        // Другите сесии падат: ако паролата се сменя, защото някой друг я е
+        // знаел, той трябва да излезе. Текущата остава — човекът току-що
+        // въведе старата парола и няма за какво да го изхвърляме от таба.
+        var tekushtHash = string.IsNullOrWhiteSpace(currentRefreshToken)
+            ? null
+            : _tokens.HashRefreshToken(currentRefreshToken);
+
+        await RevokeAllForUserAsync(user.Id, sega, cancellationToken, tekushtHash);
+
+        var pismo = EmailTemplates.PasswordChanged(sega, null);
+        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+
+        _audit.Add(
+            AuditActions.PasswordChanged,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<bool>> ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(request.Email);
+
+        // Непознат или изключен профил: записва се в дневника, но отговорът е
+        // същият. Иначе формата става справочник кои имейли съществуват.
+        if (user is null || !user.IsActive || user.Email is null)
+        {
+            _audit.Add(
+                AuditActions.PasswordResetRequested,
+                entityType: AppUser.AuditType,
+                changes: new { imeyl = request.Email, prichina = "nepoznat_ili_izklyuchen" },
+                userEmail: request.Email);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return Result<bool>.Success(true);
+        }
+
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var vrazka = _urls.ResetPassword(user.Email, token);
+
+        var pismo = EmailTemplates.PasswordReset(
+            vrazka,
+            SecurityDefaults.PasswordResetTokenLifespan);
+
+        _emails.Enqueue(user.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+
+        _audit.Add(
+            AuditActions.PasswordResetRequested,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<bool>> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(request.Email);
+
+        // Едно и също съобщение за непознат имейл, изтекъл токен, вече
+        // използван токен и подправен токен. Всяка разлика помежду им е
+        // подсказка за онзи, който опитва.
+        if (user is null || !user.IsActive)
+        {
+            return Result<bool>.Failure("auth.invalid_reset_token", NevalidnaVrazka);
+        }
+
+        var nulirne = await _userManager.ResetPasswordAsync(
+            user,
+            request.Token,
+            request.NewPassword);
+
+        if (!nulirne.Succeeded)
+        {
+            _audit.Add(
+                AuditActions.PasswordResetFailed,
+                entityType: AppUser.AuditType,
+                entityId: user.Id.ToString(),
+                changes: new { prichina = Kodove(nulirne) },
+                userId: user.Id,
+                userEmail: user.Email);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            // Слабата парола си заслужава истинското съобщение — тя не казва
+            // нищо за чуждия профил. Всичко останало остава безлично.
+            var samoZaParolata = nulirne.Errors.All(
+                greshka => greshka.Code != nameof(IdentityErrorDescriber.InvalidToken));
+
+            return Result<bool>.Failure(
+                samoZaParolata ? "auth.weak_password" : "auth.invalid_reset_token",
+                samoZaParolata ? Opisaniya(nulirne) : NevalidnaVrazka);
+        }
+
+        var sega = _clock.Now;
+
+        // Всичко отворено пада. Нулирането значи, че паролата е била извън
+        // контрола на собственика — не знаем кой още седи вътре.
+        await RevokeAllForUserAsync(user.Id, sega, cancellationToken);
+
+        var pismo = EmailTemplates.PasswordChanged(sega, null);
+        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+
+        _audit.Add(
+            AuditActions.PasswordReset,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    private const string NevalidnaVrazka = "Връзката е невалидна или изтекла. Поискай нова.";
+
+    private static string Opisaniya(IdentityResult rezultat) =>
+        string.Join(" ", rezultat.Errors.Select(greshka => greshka.Description));
+
+    /// <summary>Кодовете, не описанията — дневникът иска стабилни стойности.</summary>
+    private static string Kodove(IdentityResult rezultat) =>
+        string.Join(",", rezultat.Errors.Select(greshka => greshka.Code));
+
     /// <summary>
     /// Отказан вход, при който нищо друго не се записва в базата — затова
     /// редът в дневника си иска свой `SaveChanges`.
@@ -266,10 +446,20 @@ public class AuthService : IAuthService
             Map(user, roles));
     }
 
-    private async Task RevokeAllForUserAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <param name="exceptTokenHash">
+    /// Сесия, която да остане жива. Ползва се при смяна на парола: човекът е
+    /// в този таб и го е доказал с текущата си парола.
+    /// </param>
+    private async Task RevokeAllForUserAsync(
+        Guid userId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken,
+        string? exceptTokenHash = null)
     {
         var active = await _context.RefreshTokens
-            .Where(token => token.UserId == userId && token.RevokedAt == null)
+            .Where(token => token.UserId == userId
+                && token.RevokedAt == null
+                && (exceptTokenHash == null || token.TokenHash != exceptTokenHash))
             .ToListAsync(cancellationToken);
 
         foreach (var token in active)

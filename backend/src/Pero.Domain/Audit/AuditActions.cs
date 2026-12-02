@@ -19,6 +19,18 @@ public static class AuditActions
     /// </summary>
     public const string TokenReused = "auth.token_reused";
 
+    public const string PasswordChanged = "auth.password_changed";
+    public const string PasswordChangeFailed = "auth.password_change_failed";
+
+    /// <summary>
+    /// Заявена нова парола. Записва се и когато имейлът е непознат — иначе
+    /// обхождането на имейли през тази форма не оставя никаква следа.
+    /// </summary>
+    public const string PasswordResetRequested = "auth.password_reset_requested";
+
+    public const string PasswordReset = "auth.password_reset";
+    public const string PasswordResetFailed = "auth.password_reset_failed";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -33,6 +45,11 @@ public static class AuditActions
         LoginInactive,
         Logout,
         TokenReused,
+        PasswordChanged,
+        PasswordChangeFailed,
+        PasswordResetRequested,
+        PasswordReset,
+        PasswordResetFailed,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

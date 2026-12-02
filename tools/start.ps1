@@ -2,6 +2,11 @@
 # Вече работещите се прескачат, за да не се сблъскват портовете.
 # Ползване от корена на хранилището:  .\tools\start.ps1
 
+# Кирилицата в конзолата на Windows излиза като въпросителни знаци, ако
+# изходната кодова страница не е UTF-8 — а логовете на API-то са на български.
+# Записаният файл в logs/ винаги е UTF-8; това оправя само екрана.
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
 $koren = Split-Path $PSScriptRoot -Parent
 
 function Zaet([int]$port) {
@@ -9,7 +14,10 @@ function Zaet([int]$port) {
 }
 
 function Pusni([string]$papka, [string]$komanda) {
-    Start-Process powershell -ArgumentList '-NoExit', '-Command', "Set-Location '$papka'; $komanda"
+    $podgotovka = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8'
+
+    Start-Process powershell -ArgumentList '-NoExit', '-Command', `
+        "$podgotovka; Set-Location '$papka'; $komanda"
 }
 
 # Чака порта да започне да слуша. Фиксираните три секунди не стигат, когато

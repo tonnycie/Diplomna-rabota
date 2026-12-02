@@ -1,0 +1,34 @@
+# Краищата на редовете: LF навсякъде — и в хранилището, и в работното дърво.
+#
+# Без този файл Git на Windows нормализира всеки файл при `git add` и предупреждава
+# „LF will be replaced by CRLF the next time Git touches it“ — по един ред на файл,
+# на всеки комит. По-лошото е, че стилът на реда зависи от кой редактор е пипнал
+# файла последен, и един и същ файл се явява променен, без да е променян.
+#
+# LF, а не CRLF, защото .NET, Node, Visual Studio и PowerShell работят с него на
+# Windows без уговорки, а diff-ът остава четим и когато хранилището се отвори на
+# друга машина.
+* text=auto eol=lf
+
+# Двоичните не се пипат — нормализацията би ги счупила.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.zip binary
+*.glb binary
+*.usdz binary
+*.mp4 binary
+*.webm binary

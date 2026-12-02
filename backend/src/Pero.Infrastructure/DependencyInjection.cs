@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Common;
 using Pero.Domain.Identity;
 using Pero.Infrastructure.Audit;
 using Pero.Infrastructure.Email;
@@ -54,7 +55,13 @@ public static class DependencyInjection
             })
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<PeroDbContext>()
+            .AddErrorDescriber<PeroIdentityErrorDescriber>()
             .AddDefaultTokenProviders();
+
+        // Токените за нулиране живеят кратко: връзката стои в пощенска кутия.
+        // По подразбиране Identity им дава цял ден.
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+            options.TokenLifespan = SecurityDefaults.PasswordResetTokenLifespan);
 
         // Приложението не тръгва без ключ за подписване. По-добре ясна грешка
         // при стартиране, отколкото токени, подписани с празен низ.
@@ -77,6 +84,15 @@ public static class DependencyInjection
                 options => options.MaxAttempts > 0 && options.BatchSize > 0,
                 "Email:MaxAttempts и Email:BatchSize трябва да са положителни.")
             .ValidateOnStart();
+
+        services.AddOptions<AppUrlOptions>()
+            .Bind(configuration.GetSection(AppUrlOptions.SectionName))
+            .Validate(
+                options => Uri.TryCreate(options.AdminBase, UriKind.Absolute, out _),
+                "Urls:AdminBase трябва да е пълен адрес.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IAppUrls, AppUrls>();
 
         services.AddScoped<IEmailQueue, EmailQueue>();
 
