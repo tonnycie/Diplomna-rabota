@@ -33,6 +33,20 @@ public class ResetPasswordRequest
     public string NewPassword { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// Приемане на покана: човекът задава първата си парола по токена от
+/// писмото. Същата форма като нулиране, но друг доставчик на токени и работи
+/// само докато профилът още няма парола.
+/// </summary>
+public class AcceptInviteRequest
+{
+    public string Email { get; set; } = string.Empty;
+
+    public string Token { get; set; } = string.Empty;
+
+    public string Password { get; set; } = string.Empty;
+}
+
 public record UserDto(
     Guid Id,
     string Email,

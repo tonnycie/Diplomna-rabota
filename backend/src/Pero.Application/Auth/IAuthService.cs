@@ -32,6 +32,15 @@ public interface IAuthService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Приемане на покана: първата парола на поканен потребител.
+    /// Работи само докато профилът още няма парола — иначе една стара покана
+    /// в пощенска кутия би останала вечен заден вход.
+    /// </summary>
+    Task<Result<bool>> AcceptInviteAsync(
+        AcceptInviteRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Нулиране по токен. Отменя ВСИЧКИ сесии: щом се е стигнало дотук,
     /// паролата е била извън контрола на собственика.
     /// </summary>

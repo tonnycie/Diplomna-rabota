@@ -21,8 +21,15 @@ public class AuditActionsTests
         // „created“ се смесват с автоматичните записи на ентити.
         Assert.All(AuditActions.Explicit, deystvie =>
         {
-            Assert.StartsWith("auth.", deystvie, StringComparison.Ordinal);
             Assert.Equal(1, deystvie.Count(znak => znak == '.'));
+
+            var prostranstvo = deystvie[..deystvie.IndexOf('.', StringComparison.Ordinal)];
+
+            // Две пространства: „auth“ за влизане и пароли, „user“ за
+            // действия, които администратор прави по чужд профил.
+            Assert.True(
+                prostranstvo is "auth" or "user",
+                $"Непознато пространство „{prostranstvo}“ в „{deystvie}“.");
         });
     }
 

@@ -15,4 +15,24 @@ public static class SecurityDefaults
     /// по-дълъг живот и получава свой доставчик в 1.7.
     /// </summary>
     public static readonly TimeSpan PasswordResetTokenLifespan = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Име на доставчика на токени за покани. Нужен е отделен, защото
+    /// `DataProtectionTokenProviderOptions` е една за всички токени на
+    /// Identity — нулиране и покана не могат да живеят различно през нея.
+    /// </summary>
+    public const string InviteTokenProvider = "PeroInvite";
+
+    /// <summary>
+    /// Целта, с която токенът се подписва. Токен, издаден за покана, не
+    /// минава като токен за нулиране и обратно.
+    /// </summary>
+    public const string InvitePurpose = "invite";
+
+    /// <summary>
+    /// Поканата чака човек да отвори пощата си — час не стига. Седем дни е
+    /// компромисът: достатъчно, за да не изтече преди да я видят, и
+    /// достатъчно кратко, за да не стои вечно в пощенска кутия.
+    /// </summary>
+    public static readonly TimeSpan InviteTokenLifespan = TimeSpan.FromDays(7);
 }

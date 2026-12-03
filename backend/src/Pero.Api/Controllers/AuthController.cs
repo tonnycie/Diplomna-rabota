@@ -127,6 +127,23 @@ public class AuthController : ApiControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Поканеният задава първата си парола. Публична по необходимост: човекът
+    /// още не може да влезе, защото профилът му няма парола.
+    /// </summary>
+    [HttpPost("accept-invite")]
+    [AllowAnonymous]
+    public async Task<IActionResult> AcceptInvite(
+        AcceptInviteRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _auth.AcceptInviteAsync(request, cancellationToken);
+
+        return result.Succeeded
+            ? NoContent()
+            : Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
+    }
+
     [HttpPost("reset-password")]
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword(
@@ -167,14 +184,6 @@ public class AuthController : ApiControllerBase
         return Ok(new { policies = razresheni });
     }
 
-    /// <summary>
-    /// Доказва, че политиката наистина пази достъпа: 401 без токен, 403 с
-    /// токен на Управител или Редактор. Отпада в подстъпка 1.6, когато
-    /// /api/users поеме същата роля в тестовете и в проверката на етапа.
-    /// </summary>
-    [HttpGet("admin-check")]
-    [Authorize(Policy = Policies.Admin)]
-    public IActionResult AdminCheck() => Ok(new { ok = true, policy = Policies.Admin });
 
     private object Issue(AuthResult result)
     {

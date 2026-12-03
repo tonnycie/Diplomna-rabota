@@ -48,14 +48,13 @@ public class SessionTests
         HttpStatusCode ochakvan)
     {
         // Панелът крие връзките по роля, но това е удобство за окото.
-        // Забраната е тук, на сървъра.
-        // В 1.3 проверката минава върху /api/users и политиката Admin —
-        // /api/auth/admin-check отпада заедно с нея.
+        // Забраната е тук, на сървъра, през политиката Admin — а не през
+        // изброена роля в атрибута.
         var klient = await _fabrika.KlientAsync();
         var sesiya = await klient.VlezAsync(imeyl);
 
         using var zayavka = TestoviPomoshtnitsi.Zayavka(
-            HttpMethod.Get, "/api/auth/admin-check", accessToken: sesiya.AccessToken);
+            HttpMethod.Get, "/api/users", accessToken: sesiya.AccessToken);
 
         using var otgovor = await klient.SendAsync(zayavka);
 

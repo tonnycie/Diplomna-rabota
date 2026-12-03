@@ -47,6 +47,41 @@ public sealed record AuditStranicaTyalo(
     int Total,
     int Pages);
 
+/// <summary>Ред от /api/users.</summary>
+public sealed record PotrebitelRedTyalo(
+    Guid Id,
+    string Email,
+    string? FirstName,
+    string? LastName,
+    string FullName,
+    string? Role,
+    bool IsActive,
+    bool HasPassword,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastLoginAt);
+
+public sealed record PotrebitelStranicaTyalo(
+    PotrebitelRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Отговорът на /api/users/{id} — редът плюс сесии и история.</summary>
+public sealed record PotrebitelDetailTyalo(
+    Guid Id,
+    string Email,
+    string? FirstName,
+    string? LastName,
+    string FullName,
+    string? Role,
+    bool IsActive,
+    bool HasPassword,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastLoginAt,
+    int ActiveSessions,
+    AuditRedTyalo[] RecentActivity);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

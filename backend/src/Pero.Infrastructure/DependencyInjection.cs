@@ -56,7 +56,8 @@ public static class DependencyInjection
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<PeroDbContext>()
             .AddErrorDescriber<PeroIdentityErrorDescriber>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<InviteTokenProvider>(SecurityDefaults.InviteTokenProvider);
 
         // Токените за нулиране живеят кратко: връзката стои в пощенска кутия.
         // По подразбиране Identity им дава цял ден.

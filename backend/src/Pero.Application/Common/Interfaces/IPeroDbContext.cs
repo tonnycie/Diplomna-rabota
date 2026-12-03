@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
 using Pero.Domain.Email;
@@ -11,6 +12,13 @@ public interface IPeroDbContext
     DbSet<AppUser> Users { get; }
 
     DbSet<AppRole> Roles { get; }
+
+    /// <summary>
+    /// Връзката потребител–роля. Нужна е, защото ролята се чете и филтрира в
+    /// списъка на потребителите, а `UserManager.GetRolesAsync` работи по един
+    /// потребител — на страница от двайсет и пет това са двайсет и пет заявки.
+    /// </summary>
+    DbSet<IdentityUserRole<Guid>> UserRoles { get; }
 
     DbSet<RefreshToken> RefreshTokens { get; }
 

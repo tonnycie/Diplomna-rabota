@@ -54,6 +54,23 @@ public class ForgotPasswordRequestValidator : AbstractValidator<ForgotPasswordRe
     }
 }
 
+public class AcceptInviteRequestValidator : AbstractValidator<AcceptInviteRequest>
+{
+    public AcceptInviteRequestValidator()
+    {
+        RuleFor(request => request.Email)
+            .NotEmpty().WithMessage("Имейлът е задължителен.")
+            .EmailAddress().WithMessage("Имейлът не е валиден.")
+            .MaximumLength(256).WithMessage("Имейлът е твърде дълъг.");
+
+        RuleFor(request => request.Token)
+            .NotEmpty().WithMessage("Поканата е непълна.")
+            .MaximumLength(1024).WithMessage("Поканата е невалидна.");
+
+        RuleFor(request => request.Password).NovaParola();
+    }
+}
+
 public class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequest>
 {
     public ResetPasswordRequestValidator()

@@ -31,6 +31,21 @@ public static class AuditActions
     public const string PasswordReset = "auth.password_reset";
     public const string PasswordResetFailed = "auth.password_reset_failed";
 
+    /// <summary>
+    /// Смяна на роля. Изрично, защото ролята живее в `UserRoles` — таблица,
+    /// която не е `IAuditable`, значи автоматичният запис не я вижда.
+    /// </summary>
+    public const string UserRoleChanged = "user.role_changed";
+
+    /// <summary>Отмяна на всички сесии от администратор.</summary>
+    public const string UserSessionsRevoked = "user.sessions_revoked";
+
+    /// <summary>Изпратена покана — първа или повторна.</summary>
+    public const string UserInvited = "user.invited";
+
+    public const string InviteAccepted = "user.invite_accepted";
+    public const string InviteFailed = "user.invite_failed";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -50,6 +65,11 @@ public static class AuditActions
         PasswordResetRequested,
         PasswordReset,
         PasswordResetFailed,
+        UserRoleChanged,
+        UserSessionsRevoked,
+        UserInvited,
+        InviteAccepted,
+        InviteFailed,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

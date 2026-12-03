@@ -335,6 +335,75 @@ public class AuthService : IAuthService
         return Result<bool>.Success(true);
     }
 
+    public async Task<Result<bool>> AcceptInviteAsync(
+        AcceptInviteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(request.Email);
+
+        // Едно и също съобщение за непознат имейл, изключен профил, изтекъл
+        // токен и вече приета покана. Всяка разлика помежду им казва на
+        // онзи, който опитва, нещо за чужд профил.
+        if (user is null || !user.IsActive)
+        {
+            return Result<bool>.Failure("auth.invalid_invite", NevalidnaPokana);
+        }
+
+        // Поканата важи само докато няма парола. След това единственият път
+        // към нова е „Забравена парола“ — иначе една стара покана, останала
+        // в пощенска кутия, е вечен заден вход.
+        if (await _userManager.HasPasswordAsync(user))
+        {
+            return Result<bool>.Failure("auth.invalid_invite", NevalidnaPokana);
+        }
+
+        var validen = await _userManager.VerifyUserTokenAsync(
+            user,
+            SecurityDefaults.InviteTokenProvider,
+            SecurityDefaults.InvitePurpose,
+            request.Token);
+
+        if (!validen)
+        {
+            _audit.Add(
+                AuditActions.InviteFailed,
+                entityType: AppUser.AuditType,
+                entityId: user.Id.ToString(),
+                changes: new { prichina = "nevaliden_ili_iztekal_token" },
+                userId: user.Id,
+                userEmail: user.Email);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return Result<bool>.Failure("auth.invalid_invite", NevalidnaPokana);
+        }
+
+        var zadadena = await _userManager.AddPasswordAsync(user, request.Password);
+
+        if (!zadadena.Succeeded)
+        {
+            // Слабата парола си заслужава истинското съобщение — тя не казва
+            // нищо за чужд профил.
+            return Result<bool>.Failure("auth.weak_password", Opisaniya(zadadena));
+        }
+
+        // Връзката е пристигнала на този имейл и човекът я е отворил, значи
+        // имейлът е негов. Задава се СЛЕД паролата: ако тя се провали,
+        // потвърждението не бива да остане.
+        user.EmailConfirmed = true;
+
+        _audit.Add(
+            AuditActions.InviteAccepted,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
     public async Task<Result<bool>> ResetPasswordAsync(
         ResetPasswordRequest request,
         CancellationToken cancellationToken = default)
@@ -398,6 +467,9 @@ public class AuthService : IAuthService
     }
 
     private const string NevalidnaVrazka = "Връзката е невалидна или изтекла. Поискай нова.";
+
+    private const string NevalidnaPokana =
+        "Поканата е невалидна, изтекла или вече използвана. Поискай нова от администратор.";
 
     private static string Opisaniya(IdentityResult rezultat) =>
         string.Join(" ", rezultat.Errors.Select(greshka => greshka.Description));

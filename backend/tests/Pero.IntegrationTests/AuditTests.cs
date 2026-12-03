@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Pero.Domain.Audit;
+using Pero.Domain.Common;
 using Pero.Domain.Identity;
 using Pero.IntegrationTests.Infrastructure;
 
@@ -157,22 +158,50 @@ public class AuditTests
     [Fact]
     public async Task Sazdavaneto_na_potrebitel_se_zapisva_avtomatichno()
     {
-        // Петте тестови потребителя се създадоха през UserManager, без никой
-        // да вика дневника. Записът идва от SaveChangesAsync — това е
-        // смисълът на IAuditable.
-        var stranica = await DnevnikAsync(
-            $"?action={AuditActions.For(AppUser.AuditType, AuditActions.Created)}&pageSize=200");
+        // Профилът се създава през UserManager, без никой да вика дневника.
+        // Записът идва от SaveChangesAsync — това е смисълът на IAuditable.
+        var imeyl = await _fabrika.SazdayVremenenAsync();
 
-        Assert.True(
-            stranica.Items.Length >= 5,
-            $"Очаквани поне 5 записа „user.created“, намерени {stranica.Items.Length}.");
+        var red = await NameriSazdavaneAsync(imeyl);
 
-        var red = stranica.Items[0];
-
-        // Сеедът няма влязъл потребител — действието е системно.
-        Assert.Equal("система", red.UserEmail);
+        // Няма влязъл потребител, значи действието е системно. Колоната „кой“
+        // в панела не бива да зее празна, затова се пише дума, а не null.
         Assert.Null(red.UserId);
+        Assert.Equal("система", red.UserEmail);
+        Assert.Equal(AppUser.AuditType, red.EntityType);
         Assert.NotNull(red.Changes);
+    }
+
+    [Fact]
+    public async Task Sazdavaneto_ot_administrator_zapisva_negoviya_imeyl()
+    {
+        // Обратната страна на горния тест. „Кой направи този профил“ е
+        // първият въпрос, щом в панела изникне потребител, когото никой не
+        // помни — затова изпълнителят трябва да е в записа.
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.AdminImeyl);
+
+        var imeyl = $"dnevnik-{Guid.CreateVersion7():N}@pero.bg";
+
+        using var zayavka = TestoviPomoshtnitsi.Zayavka(
+            HttpMethod.Post, "/api/users", accessToken: sesiya.AccessToken);
+
+        zayavka.Content = JsonContent.Create(new
+        {
+            email = imeyl,
+            firstName = "Дневник",
+            lastName = "Проба",
+            role = Roles.Editor,
+        });
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+
+        var red = await NameriSazdavaneAsync(imeyl);
+
+        Assert.Equal(sesiya.Potrebitel.Id, red.UserId);
+        Assert.Equal(PeroApiFactory.AdminImeyl, red.UserEmail);
     }
 
     [Fact]
@@ -234,6 +263,28 @@ public class AuditTests
 
         Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
         Assert.Equal("validation_failed", (await otgovor.ProblemAsync())?.Code);
+    }
+
+    /// <summary>
+    /// Записът „user.created“ за точно този имейл. Нарочно не се взема
+    /// най-горният ред: профили създават и сеедът, и администраторът, и всеки
+    /// друг тест, така че кой стои най-отгоре се мени с всяка нова проверка.
+    /// </summary>
+    private async Task<AuditRedTyalo> NameriSazdavaneAsync(string imeyl)
+    {
+        var stranica = await DnevnikAsync(
+            $"?action={AuditActions.For(AppUser.AuditType, AuditActions.Created)}&pageSize=200");
+
+        // Имейлът се търси в самите промени: автоматичният запис пази
+        // колоните на ентитито, а Email не е от скритите.
+        var namereni = stranica.Items
+            .Where(red => red.Changes is not null
+                && red.Changes.Contains(imeyl, StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Single(namereni);
+
+        return namereni[0];
     }
 
     private async Task<AuditStranicaTyalo> DnevnikAsync(string zapitvane)
