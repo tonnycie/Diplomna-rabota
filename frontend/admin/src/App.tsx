@@ -4,6 +4,9 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import { ROLES, useAuth } from './auth/AuthProvider';
 import { AdminShell } from './components/AdminShell';
 import { LoginPage } from './pages/LoginPage';
+import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
+import { NovaParolaPage } from './pages/NovaParolaPage';
+import { DobreDoshliPage } from './pages/DobreDoshliPage';
 import { ProduktiPage } from './pages/ProduktiPage';
 import { ProduktForm } from './pages/ProduktForm';
 import { ProduktDetail } from './pages/ProduktDetail';
@@ -21,6 +24,20 @@ function Placeholder({ title }: { title: string }) {
 }
 
 const REDAKTORI = [ROLES.administrator, ROLES.manager, ROLES.editor];
+
+/* Анонимните също имат маршрути. Връзката от писмо за нова парола или за
+   покана носи имейл и токен в адреса и трябва да отвори своя екран. Докато
+   App връщаше направо <LoginPage /> за всеки адрес без сесия, човекът от
+   писмото виждаше формата за вход, а токенът оставаше неизползван в адресната
+   лента — и връзката изтичаше, без да е сгрешил нищо. */
+const publichenRouter = createBrowserRouter([
+  { path: '/zabravena-parola', element: <ZabravenaParolaPage /> },
+  { path: '/nova-parola', element: <NovaParolaPage /> },
+  { path: '/dobre-doshli', element: <DobreDoshliPage /> },
+
+  // Всичко останало без сесия е входът — както беше и преди.
+  { path: '*', element: <LoginPage /> },
+]);
 
 /* Data router вместо <BrowserRouter>. Нужен е, защото useBlocker —
    предупреждението при незаписани промени — работи само с него. */
@@ -105,7 +122,7 @@ export function App() {
   }
 
   if (status === 'anonymous') {
-    return <LoginPage />;
+    return <RouterProvider router={publichenRouter} />;
   }
 
   return <RouterProvider router={router} />;
