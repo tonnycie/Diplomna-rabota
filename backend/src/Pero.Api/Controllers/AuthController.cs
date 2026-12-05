@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Pero.Application.Auth;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Common;
@@ -27,6 +28,7 @@ public class AuthController : ApiControllerBase
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
     {
         var result = await _auth.LoginAsync(request, ClientIp(), cancellationToken);
@@ -118,6 +120,7 @@ public class AuthController : ApiControllerBase
     /// </summary>
     [HttpPost("forgot-password")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.PasswordReset)]
     public async Task<IActionResult> ForgotPassword(
         ForgotPasswordRequest request,
         CancellationToken cancellationToken)
@@ -133,6 +136,7 @@ public class AuthController : ApiControllerBase
     /// </summary>
     [HttpPost("accept-invite")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Token)]
     public async Task<IActionResult> AcceptInvite(
         AcceptInviteRequest request,
         CancellationToken cancellationToken)
@@ -146,6 +150,7 @@ public class AuthController : ApiControllerBase
 
     [HttpPost("reset-password")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Token)]
     public async Task<IActionResult> ResetPassword(
         ResetPasswordRequest request,
         CancellationToken cancellationToken)

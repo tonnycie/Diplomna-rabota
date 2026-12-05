@@ -1,7 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, refreshAccessToken, setAccessToken } from '../../src/api/client';
+import { api, refreshAccessToken, setAccessToken } from '../api/client';
 
 export const ROLES = {
   administrator: 'Администратор',

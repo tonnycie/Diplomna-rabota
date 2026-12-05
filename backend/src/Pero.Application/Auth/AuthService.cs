@@ -11,6 +11,17 @@ namespace Pero.Application.Auth;
 
 public class AuthService : IAuthService
 {
+    /// <summary>
+    /// Хеш на парола, която никой не знае. Проверката срещу него върви
+    /// толкова, колкото истинска проверка — иначе непознатият имейл се
+    /// отличава по време: отговорът идва за три милисекунди вместо за
+    /// седемдесет, и формата за вход пак става справочник, този път с
+    /// хронометър вместо със съобщение.
+    /// </summary>
+    private static readonly Lazy<string> FalshivHash = new(
+        () => new PasswordHasher<AppUser>().HashPassword(new AppUser(), "nyama-takava-parola"),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
     private readonly IPeroDbContext _context;
     private readonly UserManager<AppUser> _userManager;
     private readonly IJwtTokenService _tokens;
@@ -49,6 +60,9 @@ public class AuthService : IAuthService
         // Дневникът обаче пази разликата — там тя е нужна.
         if (user is null)
         {
+            // Времето на отговора също е съобщение — изравнява се нарочно.
+            IzravniVremeto(request.Password);
+
             await ZapishiOtkazAsync(
                 AuditActions.LoginFailed,
                 request.Email,
@@ -60,6 +74,10 @@ public class AuthService : IAuthService
 
         if (!user.IsActive)
         {
+            // Пак същото: отговорът е еднакъв с този за грешна парола, значи
+            // и времето му трябва да е еднакво.
+            IzravniVremeto(request.Password);
+
             await ZapishiOtkazAsync(
                 AuditActions.LoginInactive,
                 request.Email,
@@ -482,6 +500,16 @@ public class AuthService : IAuthService
     /// Отказан вход, при който нищо друго не се записва в базата — затова
     /// редът в дневника си иска свой `SaveChanges`.
     /// </summary>
+    /// <summary>
+    /// Изразходва толкова време, колкото би отнела истинска проверка на
+    /// парола. Резултатът не се ползва — целта е цената, не отговорът.
+    /// </summary>
+    private void IzravniVremeto(string parola)
+    {
+        _ = _userManager.PasswordHasher.VerifyHashedPassword(
+            new AppUser(), FalshivHash.Value, parola);
+    }
+
     private async Task ZapishiOtkazAsync(
         string action,
         string imeyl,
