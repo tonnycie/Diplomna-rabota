@@ -15,6 +15,9 @@ public class AuditQueryValidator : AbstractValidator<AuditQuery>
             .InclusiveBetween(1, 200)
             .WithMessage("Размерът на страницата е между 1 и 200.");
 
+        RuleFor(query => query.Search)
+            .MaximumLength(256).WithMessage("Търсенето е твърде дълго.");
+
         RuleFor(query => query.Action)
             .MaximumLength(64).WithMessage("Действието е твърде дълго.");
 

@@ -10,6 +10,11 @@ import { DobreDoshliPage } from './pages/DobreDoshliPage';
 import { ProduktiPage } from './pages/ProduktiPage';
 import { ProduktForm } from './pages/ProduktForm';
 import { ProduktDetail } from './pages/ProduktDetail';
+import { PotrebiteliPage } from './pages/PotrebiteliPage';
+import { PotrebitelDetail } from './pages/PotrebitelDetail';
+import { PotrebitelNov } from './pages/PotrebitelNov';
+import { ProfilPage } from './pages/ProfilPage';
+import { DnevnikPage } from './pages/DnevnikPage';
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -96,6 +101,46 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
+      {
+        path: 'potrebiteli',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <PotrebiteliPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Стои ПРЕДИ potrebiteli/:id, иначе „nov“ се чете като ид на профил
+        // и екранът иска от сървъра потребител с име „nov“.
+        path: 'potrebiteli/nov',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <PotrebitelNov />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'potrebiteli/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <PotrebitelDetail />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'dnevnik',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <DnevnikPage />
+          </ProtectedRoute>
+        ),
+      },
+
+      // Профилът е за всеки влязъл: това е собствената парола, не чужд
+      // достъп. Затова е без ProtectedRoute — AdminShell вече е зад сесия.
+      { path: 'profil', element: <ProfilPage /> },
+
       {
         path: 'nastroyki',
         element: (

@@ -1,0 +1,103 @@
+import { api } from './client';
+import type { PagedResult } from './client';
+
+/** Ред от дневника, както идва от `/api/audit` и от детайла на потребител. */
+export interface AuditEntry {
+  id: string;
+  occurredAt: string;
+  userId: string | null;
+  userEmail: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  changes: string | null;
+  ip: string | null;
+}
+
+/**
+ * Кодовете на действията на български. Дневникът пази кода, защото кодът не
+ * се мени и по него се филтрира; текстът е само за четене и живее тук.
+ * Непознат код се показва както е — по-добре „user.archived“ на екрана,
+ * отколкото празен ред, който изглежда като счупен запис.
+ */
+const DEYSTVIYA: Record<string, string> = {
+  'auth.login': 'Влизане',
+  'auth.login_failed': 'Неуспешно влизане',
+  'auth.login_blocked': 'Опит в заключен профил',
+  'auth.login_inactive': 'Опит в изключен профил',
+  'auth.logout': 'Излизане',
+  'auth.token_reused': 'Повторно използван токен',
+  'auth.password_changed': 'Сменена парола',
+  'auth.password_change_failed': 'Неуспешна смяна на парола',
+  'auth.password_reset_requested': 'Заявена нова парола',
+  'auth.password_reset': 'Нулирана парола',
+  'auth.password_reset_failed': 'Неуспешно нулиране',
+  'user.created': 'Създаден профил',
+  'user.updated': 'Променен профил',
+  'user.deleted': 'Изтрит профил',
+  'user.role_changed': 'Сменена роля',
+  'user.sessions_revoked': 'Отменени сесии',
+  'user.invited': 'Изпратена покана',
+  'user.invite_accepted': 'Приета покана',
+  'user.invite_failed': 'Неуспешна покана',
+};
+
+export function opishiDeystvie(action: string): string {
+  return DEYSTVIYA[action] ?? action;
+}
+
+const KRATKA_DATA = new Intl.DateTimeFormat('bg-BG', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const PALNA_DATA = new Intl.DateTimeFormat('bg-BG', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+export function kogaKratko(kogato: string): string {
+  return KRATKA_DATA.format(new Date(kogato));
+}
+
+export function kogaPalno(kogato: string | null): string {
+  return kogato ? PALNA_DATA.format(new Date(kogato)) : '—';
+}
+
+export interface DnevnikFiltri {
+  /** Търси в имейла на изпълнителя. */
+  search: string;
+  action: string;
+  page: number;
+  pageSize: number;
+}
+
+export function tarsiDnevnik(filtri: DnevnikFiltri): Promise<PagedResult<AuditEntry>> {
+  const zapitvane = new URLSearchParams({
+    page: String(filtri.page),
+    pageSize: String(filtri.pageSize),
+  });
+
+  const tarsene = filtri.search.trim();
+
+  if (tarsene) {
+    zapitvane.set('search', tarsene);
+  }
+
+  if (filtri.action) {
+    zapitvane.set('action', filtri.action);
+  }
+
+  return api.get<PagedResult<AuditEntry>>(`/api/audit?${zapitvane}`);
+}
+
+/**
+ * Действията за падащия филтър. Вземат се от същата таблица, с която се
+ * превеждат — филтър, който показва действие, липсващо в превода, значи
+ * някъде има код без име.
+ */
+export const DEYSTVIYA_ZA_FILTAR: { kod: string; tekst: string }[] = Object.entries(
+  DEYSTVIYA,
+).map(([kod, tekst]) => ({ kod, tekst }));

@@ -17,6 +17,13 @@ public record AuditEntryDto(
 /// </summary>
 public class AuditQuery
 {
+    /// <summary>
+    /// Търси в имейла на изпълнителя. Дневникът пази имейла като стойност,
+    /// а не като връзка към профила — затова редовете остават намираеми по
+    /// имейл и след като самият профил е изтрит.
+    /// </summary>
+    public string? Search { get; set; }
+
     public DateTimeOffset? From { get; set; }
 
     public DateTimeOffset? To { get; set; }

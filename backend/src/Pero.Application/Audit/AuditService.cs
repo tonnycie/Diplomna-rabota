@@ -21,6 +21,16 @@ public class AuditService : IAuditService
         // всеки прочетен ред в паметта без никаква полза.
         var redove = _context.AuditLogs.AsNoTracking();
 
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var tarsene = $"%{query.Search.Trim()}%";
+
+            // Like, а не Contains — по същата причина, както в търсенето на
+            // потребители: сравнението минава по колацията на базата, която
+            // за кирилица не различава регистъра.
+            redove = redove.Where(red => EF.Functions.Like(red.UserEmail, tarsene));
+        }
+
         if (query.From is not null)
         {
             redove = redove.Where(red => red.OccurredAt >= query.From);

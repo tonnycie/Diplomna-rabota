@@ -234,6 +234,33 @@ public class AuditTests
     }
 
     [Fact]
+    public async Task Tarseneto_po_imeyl_vrashta_samo_negovite_redove()
+    {
+        // Без този филтър дневникът е списък, който не можеш да претърсиш:
+        // userId иска guid, а разследването започва от имейл.
+        var klient = await _fabrika.KlientAsync();
+        await klient.VlezAsync(PeroApiFactory.RedaktorImeyl);
+
+        var stranica = await DnevnikAsync(
+            $"?search={PeroApiFactory.RedaktorImeyl}&pageSize=50");
+
+        Assert.NotEmpty(stranica.Items);
+        Assert.All(stranica.Items, red =>
+            Assert.Equal(PeroApiFactory.RedaktorImeyl, red.UserEmail));
+    }
+
+    [Fact]
+    public async Task Tarseneto_hvashta_i_chast_ot_imeyla()
+    {
+        // Човек пише „redaktor“, не целия адрес.
+        var stranica = await DnevnikAsync("?search=redaktor&pageSize=50");
+
+        Assert.NotEmpty(stranica.Items);
+        Assert.All(stranica.Items, red =>
+            Assert.Contains("redaktor", red.UserEmail, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task Stranicirane_vrashta_poiskaniya_razmer()
     {
         var stranica = await DnevnikAsync("?pageSize=2&page=1");

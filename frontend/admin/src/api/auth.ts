@@ -43,3 +43,14 @@ export function priemiPokana(
 ): Promise<void> {
   return api.post<void>('/api/auth/accept-invite', { email, token, password: parola });
 }
+
+/**
+ * Смяна на парола от влязъл потребител. Другите сесии падат, текущата
+ * остава — затова панелът не изхвърля човека след успех.
+ */
+export function smeniParola(tekushta: string, nova: string): Promise<void> {
+  return api.post<void>('/api/auth/change-password', {
+    currentPassword: tekushta,
+    newPassword: nova,
+  });
+}

@@ -17,5 +17,7 @@ export const NAVIGATION: NavItem[] = [
   { path: '/porachki', label: 'Поръчки', roles: [ROLES.administrator, ROLES.manager] },
   { path: '/klienti', label: 'Клиенти', roles: [ROLES.administrator, ROLES.manager] },
   { path: '/sadarzhanie', label: 'Съдържание', roles: [ROLES.administrator, ROLES.editor] },
+  { path: '/potrebiteli', label: 'Потребители', roles: [ROLES.administrator] },
+  { path: '/dnevnik', label: 'Дневник', roles: [ROLES.administrator] },
   { path: '/nastroyki', label: 'Настройки', roles: [ROLES.administrator] },
 ];
