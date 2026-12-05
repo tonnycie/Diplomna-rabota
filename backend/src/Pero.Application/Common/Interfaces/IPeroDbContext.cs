@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
+using Pero.Domain.Media;
 using Pero.Domain.Settings;
 
 namespace Pero.Application.Common.Interfaces;
@@ -27,6 +28,14 @@ public interface IPeroDbContext
     DbSet<AuditLog> AuditLogs { get; }
 
     DbSet<OutboxEmail> EmailOutbox { get; }
+
+    DbSet<MediaAsset> MediaAssets { get; }
+
+    /// <summary>
+    /// Версиите се четат и отделно от оригинала: отдаването на файл по
+    /// път не знае на кой запис принадлежи, докато не го намери.
+    /// </summary>
+    DbSet<MediaRendition> MediaRenditions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
