@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NAVIGATION } from '../navigation';
@@ -56,6 +56,10 @@ export function AdminShell() {
             <span className="shell__email">{user?.email}</span>
             <span className="shell__role">{user?.roles.join(', ')}</span>
           </div>
+
+          <Link className="shell__out" to="/profil">
+            Профил
+          </Link>
 
           <button type="button" className="shell__out" onClick={() => void logout()}>
             Изход

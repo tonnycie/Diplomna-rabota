@@ -1,9 +1,15 @@
 using System.Reflection;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Audit;
 using Pero.Domain.Common;
+using Pero.Domain.Email;
 using Pero.Domain.Identity;
 using Pero.Domain.Settings;
 
@@ -11,17 +17,56 @@ namespace Pero.Infrastructure.Persistence;
 
 public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbContext
 {
-    private readonly IDateTime _clock;
+    /// <summary>
+    /// Колони, които не влизат в дневника.
+    /// Първата група са тайни: хеш на парола и подписи, които в дневник,
+    /// четим от панела, биха били изтичане.
+    /// Втората е шум: менят се сами при всеки вход или неуспешен опит и биха
+    /// задръстили дневника със записи без човешки смисъл. Входът се записва
+    /// изрично, с причината си — не през промяната на `LastLoginAt`.
+    /// Ако ВСИЧКО променено е оттук, записът се пропуска изцяло.
+    /// </summary>
+    private static readonly HashSet<string> SkritiKoloni = new(StringComparer.Ordinal)
+    {
+        "PasswordHash",
+        "SecurityStamp",
+        "ConcurrencyStamp",
+        "TokenHash",
+        "ReplacedByTokenHash",
 
-    public PeroDbContext(DbContextOptions<PeroDbContext> options, IDateTime clock)
+        "AccessFailedCount",
+        "LockoutEnd",
+        "LastLoginAt",
+        "NormalizedEmail",
+        "NormalizedUserName",
+        "UpdatedAt",
+    };
+
+    private static readonly JsonSerializerOptions Nastroyki = new()
+    {
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.BasicLatin, UnicodeRanges.Cyrillic),
+    };
+
+    private readonly IDateTime _clock;
+    private readonly ICurrentUser _currentUser;
+
+    public PeroDbContext(
+        DbContextOptions<PeroDbContext> options,
+        IDateTime clock,
+        ICurrentUser currentUser)
         : base(options)
     {
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<SiteSetting> SiteSettings => Set<SiteSetting>();
+
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    public DbSet<OutboxEmail> EmailOutbox => Set<OutboxEmail>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -40,18 +85,139 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var sega = _clock.Now;
+
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             if (entry.State == EntityState.Added)
             {
-                entry.Entity.CreatedAt = _clock.Now;
+                entry.Entity.CreatedAt = sega;
             }
             else if (entry.State == EntityState.Modified)
             {
-                entry.Entity.UpdatedAt = _clock.Now;
+                entry.Entity.UpdatedAt = sega;
             }
         }
 
+        // Дневникът се събира ПРЕДИ записа — докато ChangeTracker-ът още пази
+        // старите стойности — и влиза в същия `SaveChanges`, тоест в същата
+        // транзакция като промяната, която описва.
+        foreach (var red in SabiraDnevnika(sega))
+        {
+            AuditLogs.Add(red);
+        }
+
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    private List<AuditLog> SabiraDnevnika(DateTimeOffset sega)
+    {
+        var redove = new List<AuditLog>();
+
+        // Списъкът се материализира: добавянето на редове в дневника променя
+        // самия ChangeTracker, а обхождането му по време на промяна гърми.
+        var zasegnati = ChangeTracker.Entries<IAuditable>()
+            .Where(entry => entry.State is EntityState.Added
+                or EntityState.Modified
+                or EntityState.Deleted)
+            .ToList();
+
+        foreach (var entry in zasegnati)
+        {
+            var promeni = Promeni(entry);
+
+            // Всичко променено е скрито — нямаме какво да кажем. Така входът
+            // не прави запис при всяко обновяване на LastLoginAt.
+            if (entry.State == EntityState.Modified && promeni.Count == 0)
+            {
+                continue;
+            }
+
+            redove.Add(new AuditLog
+            {
+                OccurredAt = sega,
+                UserId = _currentUser.UserId,
+                UserEmail = _currentUser.Email ?? "система",
+                Action = AuditActions.For(entry.Entity.AuditEntityType, Vid(entry.State)),
+                EntityType = entry.Entity.AuditEntityType,
+                EntityId = Kluch(entry),
+                Changes = promeni.Count == 0
+                    ? null
+                    : JsonSerializer.Serialize(promeni, Nastroyki),
+                Ip = _currentUser.Ip,
+            });
+        }
+
+        return redove;
+    }
+
+    private static Dictionary<string, object?> Promeni(EntityEntry<IAuditable> entry)
+    {
+        var promeni = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        foreach (var kolona in entry.Properties)
+        {
+            var ime = kolona.Metadata.Name;
+
+            if (SkritiKoloni.Contains(ime))
+            {
+                continue;
+            }
+
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    if (kolona.CurrentValue is not null)
+                    {
+                        promeni[ime] = new { sled = kolona.CurrentValue };
+                    }
+
+                    break;
+
+                case EntityState.Deleted:
+                    promeni[ime] = new { predi = kolona.OriginalValue };
+                    break;
+
+                default:
+                    // IsModified сам по себе си не стига: EF го вдига и когато
+                    // стойността е присвоена наново, но е същата.
+                    if (kolona.IsModified
+                        && !Equals(kolona.OriginalValue, kolona.CurrentValue))
+                    {
+                        promeni[ime] = new
+                        {
+                            predi = kolona.OriginalValue,
+                            sled = kolona.CurrentValue,
+                        };
+                    }
+
+                    break;
+            }
+        }
+
+        return promeni;
+    }
+
+    private static string Vid(EntityState state) => state switch
+    {
+        EntityState.Added => AuditActions.Created,
+        EntityState.Deleted => AuditActions.Deleted,
+        _ => AuditActions.Updated,
+    };
+
+    private static string? Kluch(EntityEntry entry)
+    {
+        var kluch = entry.Metadata.FindPrimaryKey();
+
+        if (kluch is null)
+        {
+            return null;
+        }
+
+        var slepeno = string.Join(
+            '|',
+            kluch.Properties.Select(kolona => entry.Property(kolona.Name).CurrentValue?.ToString()));
+
+        return slepeno.Length == 0 ? null : slepeno;
     }
 }

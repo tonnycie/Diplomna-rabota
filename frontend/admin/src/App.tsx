@@ -4,9 +4,17 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import { ROLES, useAuth } from './auth/AuthProvider';
 import { AdminShell } from './components/AdminShell';
 import { LoginPage } from './pages/LoginPage';
+import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
+import { NovaParolaPage } from './pages/NovaParolaPage';
+import { DobreDoshliPage } from './pages/DobreDoshliPage';
 import { ProduktiPage } from './pages/ProduktiPage';
 import { ProduktForm } from './pages/ProduktForm';
 import { ProduktDetail } from './pages/ProduktDetail';
+import { PotrebiteliPage } from './pages/PotrebiteliPage';
+import { PotrebitelDetail } from './pages/PotrebitelDetail';
+import { PotrebitelNov } from './pages/PotrebitelNov';
+import { ProfilPage } from './pages/ProfilPage';
+import { DnevnikPage } from './pages/DnevnikPage';
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -21,6 +29,20 @@ function Placeholder({ title }: { title: string }) {
 }
 
 const REDAKTORI = [ROLES.administrator, ROLES.manager, ROLES.editor];
+
+/* Анонимните също имат маршрути. Връзката от писмо за нова парола или за
+   покана носи имейл и токен в адреса и трябва да отвори своя екран. Докато
+   App връщаше направо <LoginPage /> за всеки адрес без сесия, човекът от
+   писмото виждаше формата за вход, а токенът оставаше неизползван в адресната
+   лента — и връзката изтичаше, без да е сгрешил нищо. */
+const publichenRouter = createBrowserRouter([
+  { path: '/zabravena-parola', element: <ZabravenaParolaPage /> },
+  { path: '/nova-parola', element: <NovaParolaPage /> },
+  { path: '/dobre-doshli', element: <DobreDoshliPage /> },
+
+  // Всичко останало без сесия е входът — както беше и преди.
+  { path: '*', element: <LoginPage /> },
+]);
 
 /* Data router вместо <BrowserRouter>. Нужен е, защото useBlocker —
    предупреждението при незаписани промени — работи само с него. */
@@ -80,6 +102,46 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: 'potrebiteli',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <PotrebiteliPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Стои ПРЕДИ potrebiteli/:id, иначе „nov“ се чете като ид на профил
+        // и екранът иска от сървъра потребител с име „nov“.
+        path: 'potrebiteli/nov',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <PotrebitelNov />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'potrebiteli/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <PotrebitelDetail />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'dnevnik',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <DnevnikPage />
+          </ProtectedRoute>
+        ),
+      },
+
+      // Профилът е за всеки влязъл: това е собствената парола, не чужд
+      // достъп. Затова е без ProtectedRoute — AdminShell вече е зад сесия.
+      { path: 'profil', element: <ProfilPage /> },
+
+      {
         path: 'nastroyki',
         element: (
           <ProtectedRoute roles={[ROLES.administrator]}>
@@ -105,7 +167,7 @@ export function App() {
   }
 
   if (status === 'anonymous') {
-    return <LoginPage />;
+    return <RouterProvider router={publichenRouter} />;
   }
 
   return <RouterProvider router={router} />;

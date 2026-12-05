@@ -1,0 +1,77 @@
+namespace Pero.Domain.Audit;
+
+/// <summary>
+/// Имената на действията. Низове на едно място, защото по тях се филтрира —
+/// а печатна грешка в низ, разпръснат по услугите, прави запис, който никой
+/// филтър няма да намери и никой тест няма да хване.
+/// </summary>
+public static class AuditActions
+{
+    public const string LoginSucceeded = "auth.login";
+    public const string LoginFailed = "auth.login_failed";
+    public const string LoginBlocked = "auth.login_blocked";
+    public const string LoginInactive = "auth.login_inactive";
+    public const string Logout = "auth.logout";
+
+    /// <summary>
+    /// Refresh токен, подаден втори път. Не е обикновена грешка — значи, че
+    /// някой има копие на токена, и затова пада цялата верига.
+    /// </summary>
+    public const string TokenReused = "auth.token_reused";
+
+    public const string PasswordChanged = "auth.password_changed";
+    public const string PasswordChangeFailed = "auth.password_change_failed";
+
+    /// <summary>
+    /// Заявена нова парола. Записва се и когато имейлът е непознат — иначе
+    /// обхождането на имейли през тази форма не оставя никаква следа.
+    /// </summary>
+    public const string PasswordResetRequested = "auth.password_reset_requested";
+
+    public const string PasswordReset = "auth.password_reset";
+    public const string PasswordResetFailed = "auth.password_reset_failed";
+
+    /// <summary>
+    /// Смяна на роля. Изрично, защото ролята живее в `UserRoles` — таблица,
+    /// която не е `IAuditable`, значи автоматичният запис не я вижда.
+    /// </summary>
+    public const string UserRoleChanged = "user.role_changed";
+
+    /// <summary>Отмяна на всички сесии от администратор.</summary>
+    public const string UserSessionsRevoked = "user.sessions_revoked";
+
+    /// <summary>Изпратена покана — първа или повторна.</summary>
+    public const string UserInvited = "user.invited";
+
+    public const string InviteAccepted = "user.invite_accepted";
+    public const string InviteFailed = "user.invite_failed";
+
+    /// <summary>Наставките на автоматичните записи.</summary>
+    public const string Created = "created";
+    public const string Updated = "updated";
+    public const string Deleted = "deleted";
+
+    /// <summary>Изричните действия — за филтъра в панела и за тестовете.</summary>
+    public static readonly string[] Explicit =
+    [
+        LoginSucceeded,
+        LoginFailed,
+        LoginBlocked,
+        LoginInactive,
+        Logout,
+        TokenReused,
+        PasswordChanged,
+        PasswordChangeFailed,
+        PasswordResetRequested,
+        PasswordReset,
+        PasswordResetFailed,
+        UserRoleChanged,
+        UserSessionsRevoked,
+        UserInvited,
+        InviteAccepted,
+        InviteFailed,
+    ];
+
+    /// <summary>„user“ + „created“ → „user.created“.</summary>
+    public static string For(string entityType, string change) => $"{entityType}.{change}";
+}

@@ -66,6 +66,19 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
+/**
+ * Формата, с която сървърът връща всяка страница от таблица. Стои тук, а не
+ * при потребителите: дневникът я ползва също, а ако всеки модул си я напише,
+ * двете копия ще се разминат в деня, когато се добави поле.
+ */
+export interface PagedResult<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  pages: number;
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;

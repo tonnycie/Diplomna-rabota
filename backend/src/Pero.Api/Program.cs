@@ -1,16 +1,22 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Net;
 using System.Text;
+using System.Threading.RateLimiting;
 using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Pero.Api.Filters;
 using Pero.Api.Middleware;
+using Pero.Api.Options;
 using Pero.Api.Services;
 using Pero.Application;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Common;
 using Pero.Infrastructure;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
@@ -22,6 +28,13 @@ using System.Text.Encodings.Web;
 using System.Text.Unicode;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Средата „Testing“ е на интеграционните тестове: там клиентът говори с
+// приложението в паметта, без TLS, и user-secrets не се четат.
+var eTestova = builder.Environment.IsEnvironment("Testing");
+
+// Hangfire зад флаг — тестовете го изключват.
+var hangfireVklyuchen = builder.Configuration.GetValue("Hangfire:Enabled", true);
 
 builder.Logging.ClearProviders();
 builder.Services.AddSerilog((services, loggerConfiguration) => loggerConfiguration
@@ -151,13 +164,106 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+// Политиките се регистрират от същата таблица, която казва кои роли ги
+// удовлетворяват (Policies.RolesByPolicy). Така регистрацията и проверката
+// в /api/auth/permissions не могат да се разминат.
+var authorization = builder.Services.AddAuthorizationBuilder();
+
+foreach (var (politika, roli) in Policies.RolesByPolicy)
+{
+    authorization.AddPolicy(politika, nastroyka => nastroyka
+        .RequireAuthenticatedUser()
+        .RequireRole(roli));
+}
+
+var ogranicheniya = builder.Configuration.GetSection(RateLimitOptions.SectionName)
+    .Get<RateLimitOptions>() ?? new RateLimitOptions();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        // Отказът отива в лога с адреса: без него редът казва „някой удари
+        // входа“ и с това свършва. В дневника нарочно не влиза — там пише
+        // кой какво е направил, а тук именно нищо не е станало, и всеки
+        // отказан опит би бил покана дневникът да се напълни с шум.
+        context.HttpContext.RequestServices
+            .GetRequiredService<ILoggerFactory>()
+            .CreateLogger("Pero.RateLimit")
+            .LogWarning(
+                "ogranichena_chestota {Metod} {Pat} ot {Adres}",
+                context.HttpContext.Request.Method,
+                context.HttpContext.Request.Path.Value,
+                context.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "bez-adres");
+
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var sled))
+        {
+            context.HttpContext.Response.Headers.RetryAfter =
+                ((int)sled.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+
+        // Същият формат като всяка друга грешка: клиентът има един път за
+        // четене на отказите, а не отделен за този.
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Прекалено много опити. Опитай пак по-късно.",
+            Instance = $"{context.HttpContext.Request.Method} {context.HttpContext.Request.Path}",
+        };
+
+        problem.Extensions["code"] = "too_many_requests";
+        problem.Extensions["traceId"] =
+            Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
+
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/problem+json; charset=utf-8";
+
+        await context.HttpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
+    };
+
+    options.AddPolicy(
+        RateLimits.Login,
+        context => Dyal(context, ogranicheniya, ogranicheniya.Login));
+
+    options.AddPolicy(
+        RateLimits.PasswordReset,
+        context => Dyal(context, ogranicheniya, ogranicheniya.PasswordReset));
+
+    options.AddPolicy(
+        RateLimits.Token,
+        context => Dyal(context, ogranicheniya, ogranicheniya.Token));
+});
 
 var app = builder.Build();
 
+// Serilog стои НАД обработчика на грешки. Обратният ред (както беше до
+// 1.3) го оставя да види изключението, преди обработчикът да е задал
+// статуса: всяка валидационна грешка влизаше в лога като 500 с пълен стек,
+// а после и втори път — вече правилно — от самия обработчик.
+// Само в средата „Testing“: TestServer няма сокет, значи няма адрес на
+// връзката, а дялът на ограничението е точно по адрес. Без адрес целият
+// набор тестове влиза в един дял и десетият вход го изчерпва. Затова всяка
+// заявка получава свой случаен адрес, освен когато тестът подаде свой — и
+// точно това прави самото ограничение проверимо.
+if (eTestova)
+{
+    app.Use(async (context, next) =>
+    {
+        var podaden = context.Request.Headers[RateLimits.TestIpHeader].FirstOrDefault();
+
+        context.Connection.RemoteIpAddress = IPAddress.TryParse(podaden, out var adres)
+            ? adres
+            : SluchaenAdres();
+
+        await next();
+    });
+}
+
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.UseSerilogRequestLogging();
 app.UseCors();
 
 if (app.Environment.IsDevelopment())
@@ -170,11 +276,27 @@ if (app.Environment.IsDevelopment())
         options.RoutePrefix = "swagger";
         options.DocumentTitle = "Перо — API";
     });
+}
 
-    // Нарочна грешка, за да се провери обработчикът. Само в разработка.
+// Нарочна грешка, за да се провери обработчикът. Нужна е и в тестовете — там
+// се проверява, че отговорът е ProblemDetails, а не stack trace.
+if (app.Environment.IsDevelopment() || eTestova)
+{
     app.MapGet("/dev/boom", void () =>
         throw new InvalidOperationException("Нарочна грешка за проверка на обработчика."));
+}
 
+// Без TLS в тестовете: пренасочването към https би върнало 307 на всяка заявка
+// на клиента, който работи в паметта.
+if (!app.Environment.IsDevelopment() && !eTestova)
+{
+    app.UseHttpsRedirection();
+}
+
+// Сеедът иска парола от user-secrets, а те се четат само в Development.
+// В Testing базата се подготвя от PeroApiFactory.
+if (app.Environment.IsDevelopment())
+{
     var adminPassword = app.Configuration["Seed:AdminPassword"];
     if (string.IsNullOrWhiteSpace(adminPassword))
     {
@@ -187,19 +309,25 @@ if (app.Environment.IsDevelopment())
         app.Configuration["Seed:AdminEmail"] ?? "admin@pero.bg",
         adminPassword);
 }
-else
-{
-    app.UseHttpsRedirection();
-}
+
+// UseRouting изрично: политиките живеят на крайните точки, значи
+// ограничителят трябва да стои след избора на точка, за да знае коя
+// политика важи. Преди удостоверяването е нарочно — отказаната заявка не
+// бива да хаби проверка на подпис и обръщение към базата.
+app.UseRouting();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.UseHangfireDashboard("/hangfire", new DashboardOptions
+if (hangfireVklyuchen)
 {
-    DashboardTitle = "Перо — фонови задачи",
-    Authorization = [new HangfireAdminFilter()],
-});
+    app.UseHangfireDashboard("/hangfire", new DashboardOptions
+    {
+        DashboardTitle = "Перо — фонови задачи",
+        Authorization = [new HangfireAdminFilter()],
+    });
+}
 
 app.MapControllers();
 
@@ -225,9 +353,62 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 
 // Повтаряща се задача, за да има какво да се види в панела и да се докаже, че
 // работникът наистина върви.
-app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<HealthPingJob>(
-    "proverka-na-bazata",
-    job => job.RunAsync(CancellationToken.None),
-    Cron.Hourly);
+if (hangfireVklyuchen)
+{
+    var zadachi = app.Services.GetRequiredService<IRecurringJobManager>();
+
+    zadachi.AddOrUpdate<HealthPingJob>(
+        "proverka-na-bazata",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Hourly);
+
+    // На минута: забравена парола, която чака пет, е безполезна.
+    zadachi.AddOrUpdate<SendPendingEmailsJob>(
+        "izprashtane-na-imeyli",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Minutely);
+}
 
 app.Run();
+
+// Дялът, в който попада заявката: по адрес на връзката. Общ дял би значел,
+// че един нападател изключва входа за всички — отказ на услуга, подарен от
+// самата защита.
+static RateLimitPartition<string> Dyal(
+    HttpContext context,
+    RateLimitOptions nastroyki,
+    RateLimitRule pravilo)
+{
+    if (!nastroyki.Enabled)
+    {
+        return RateLimitPartition.GetNoLimiter("izklyucheno");
+    }
+
+    // Kestrel винаги задава адрес. Липсата му е нещо необичайно и тогава
+    // заявките влизат в общ дял — по-добре наказан непознат, отколкото
+    // отворена врата.
+    var klyuch = context.Connection.RemoteIpAddress?.ToString() ?? "bez-adres";
+
+    // Фиксиран прозорец, не плъзгащ: на границата му може да се събере
+    // двоен залп, но същинската атака по една парола се спира от
+    // заключването на Identity. Тук се пази от обхождане, а за него е
+    // достатъчно.
+    return RateLimitPartition.GetFixedWindowLimiter(klyuch, _ => new FixedWindowRateLimiterOptions
+    {
+        PermitLimit = pravilo.PermitLimit,
+        Window = pravilo.Window,
+
+        // Нула: отказвай веднага. Чакащата опашка само държи връзки
+        // отворени и върши работата на нападателя.
+        QueueLimit = 0,
+    });
+}
+
+// Случаен адрес за една заявка в тестовете.
+static IPAddress SluchaenAdres()
+{
+    var baytove = new byte[4];
+    Random.Shared.NextBytes(baytove);
+
+    return new IPAddress(baytove);
+}

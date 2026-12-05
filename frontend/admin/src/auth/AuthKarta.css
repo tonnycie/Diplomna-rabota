@@ -84,3 +84,50 @@
   opacity: 0.6;
   cursor: progress;
 }
+.vhod__uspeh {
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--success);
+  border-radius: var(--radius);
+  background: #f2f8f4;
+  color: var(--success);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* За кой профил е връзката от писмото. Човекът трябва да види, че не е
+   попаднал на чужда покана, преди да напише парола. */
+.vhod__komu {
+  margin: -4px 0 2px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.vhod__podskazka {
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.vhod__podnozhie {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.vhod__vrazka {
+  padding-bottom: 1px;
+  border-bottom: 1px solid var(--line2);
+  color: var(--ink2);
+  text-decoration: none;
+}
+
+.vhod__vrazka:hover,
+.vhod__vrazka:focus-visible {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}

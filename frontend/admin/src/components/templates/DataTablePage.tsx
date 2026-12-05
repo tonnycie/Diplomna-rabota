@@ -31,8 +31,14 @@ interface DataTablePageProps<T> {
   sortAsc: boolean;
   onSort: (key: string) => void;
 
-  selected: string[];
-  onSelectedChange: (ids: string[]) => void;
+  /**
+   * Отметките по редове. Изключват се за таблица, на която няма масово
+   * действие: иначе човек избира редове, появява се лента „Избрани: 3“ и
+   * под нея няма нищо за правене.
+   */
+  selectable?: boolean;
+  selected?: string[];
+  onSelectedChange?: (ids: string[]) => void;
   /** Действията, които се появяват само когато има избрани редове. */
   bulkActions?: ReactNode;
 
@@ -59,7 +65,8 @@ export function DataTablePage<T>({
   sortKey,
   sortAsc,
   onSort,
-  selected,
+  selectable = true,
+  selected = [],
   onSelectedChange,
   bulkActions,
   page,
@@ -87,11 +94,11 @@ export function DataTablePage<T>({
   const to = Math.min(page * pageSize, total);
 
   function toggleAll() {
-    onSelectedChange(allSelected ? [] : visibleIds);
+    onSelectedChange?.(allSelected ? [] : visibleIds);
   }
 
   function toggleOne(id: string) {
-    onSelectedChange(
+    onSelectedChange?.(
       selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id],
     );
   }
@@ -120,11 +127,11 @@ export function DataTablePage<T>({
 
       {/* Лентата с масови действия заема място само когато има избрани —
           иначе всеки екран започва с бутони, които не вършат нищо. */}
-      {selected.length > 0 && (
+      {selectable && selected.length > 0 && (
         <div className="tabl__masovi" role="status">
           <span>Избрани: {selected.length}</span>
           <div className="tabl__masovi-deystviya">{bulkActions}</div>
-          <button type="button" className="tabl__link" onClick={() => onSelectedChange([])}>
+          <button type="button" className="tabl__link" onClick={() => onSelectedChange?.([])}>
             Откажи избора
           </button>
         </div>
@@ -140,15 +147,17 @@ export function DataTablePage<T>({
           <table className="tabl__tablica">
             <thead>
               <tr>
-                <th className="tabl__otmetka">
-                  <input
-                    ref={allRef}
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={toggleAll}
-                    aria-label="Избери всички редове на страницата"
-                  />
-                </th>
+                {selectable && (
+                  <th className="tabl__otmetka">
+                    <input
+                      ref={allRef}
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      aria-label="Избери всички редове на страницата"
+                    />
+                  </th>
+                )}
 
                 {columns.map((column) => {
                   const active = sortKey === column.key;
@@ -184,14 +193,16 @@ export function DataTablePage<T>({
 
                 return (
                   <tr key={id} className={checked ? 'tabl__red--izbran' : undefined}>
-                    <td className="tabl__otmetka">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleOne(id)}
-                        aria-label={`Избери ред ${id}`}
-                      />
-                    </td>
+                    {selectable && (
+                      <td className="tabl__otmetka">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleOne(id)}
+                          aria-label={`Избери ред ${id}`}
+                        />
+                      </td>
+                    )}
 
                     {columns.map((column) => (
                       <td

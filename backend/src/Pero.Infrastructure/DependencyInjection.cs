@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Common;
 using Pero.Domain.Identity;
+using Pero.Infrastructure.Audit;
+using Pero.Infrastructure.Email;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Persistence;
@@ -52,7 +55,14 @@ public static class DependencyInjection
             })
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<PeroDbContext>()
-            .AddDefaultTokenProviders();
+            .AddErrorDescriber<PeroIdentityErrorDescriber>()
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<InviteTokenProvider>(SecurityDefaults.InviteTokenProvider);
+
+        // Токените за нулиране живеят кратко: връзката стои в пощенска кутия.
+        // По подразбиране Identity им дава цял ден.
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+            options.TokenLifespan = SecurityDefaults.PasswordResetTokenLifespan);
 
         // Приложението не тръгва без ключ за подписване. По-добре ясна грешка
         // при стартиране, отколкото токени, подписани с празен низ.
@@ -65,6 +75,45 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+
+        // Дневникът пише през DbContext-а на заявката, значи е scoped.
+        services.AddScoped<IAuditLog, AuditLogWriter>();
+
+        services.AddOptions<EmailOptions>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .Validate(
+                options => options.MaxAttempts > 0 && options.BatchSize > 0,
+                "Email:MaxAttempts и Email:BatchSize трябва да са положителни.")
+            .ValidateOnStart();
+
+        services.AddOptions<AppUrlOptions>()
+            .Bind(configuration.GetSection(AppUrlOptions.SectionName))
+            .Validate(
+                options => Uri.TryCreate(options.AdminBase, UriKind.Absolute, out _),
+                "Urls:AdminBase трябва да е пълен адрес.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IAppUrls, AppUrls>();
+
+        services.AddScoped<IEmailQueue, EmailQueue>();
+
+        // Доставчикът няма състояние и не зависи от заявката — singleton.
+        // SMTP вариантът влиза в Етап 23 и сменя само този ред.
+        services.AddSingleton<IEmailSender, FileEmailSender>();
+
+        services.AddScoped<SendPendingEmailsJob>();
+
+        // Задачата се регистрира винаги — тя иска само базата, не Hangfire.
+        services.AddScoped<HealthPingJob>();
+
+        // Hangfire зад флаг. Интеграционните тестове го изключват с
+        // Hangfire:Enabled=false: иначе при всяко вдигане на приложението в
+        // тест се създава схемата hangfire и се пускат работници, които
+        // започват да четат опашки от базата.
+        if (!configuration.GetValue("Hangfire:Enabled", true))
+        {
+            return services;
+        }
 
         // Таблиците на Hangfire живеят в отделна схема, за да не се смесват с
         // домейна. Създават се сами при първо стартиране.
@@ -90,8 +139,6 @@ public static class DependencyInjection
             // Отделни опашки: бавните фийдове да не бавят имейлите.
             options.Queues = ["default", "emails", "feeds"];
         });
-
-        services.AddScoped<HealthPingJob>();
 
         return services;
     }
