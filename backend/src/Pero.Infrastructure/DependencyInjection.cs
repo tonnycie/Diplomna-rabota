@@ -12,6 +12,7 @@ using Pero.Infrastructure.Audit;
 using Pero.Infrastructure.Email;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
+using Pero.Infrastructure.Media;
 using Pero.Infrastructure.Persistence;
 using Pero.Infrastructure.Services;
 
@@ -100,6 +101,18 @@ public static class DependencyInjection
         // Доставчикът няма състояние и не зависи от заявката — singleton.
         // SMTP вариантът влиза в Етап 23 и сменя само този ред.
         services.AddSingleton<IEmailSender, FileEmailSender>();
+
+        services.AddOptions<MediaStorageOptions>()
+            .Bind(configuration.GetSection(MediaStorageOptions.SectionName))
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.Root),
+                "Media:Root не бива да е празен.")
+            .ValidateOnStart();
+
+        // Без състояние и без зависимост от заявката — singleton, както
+        // доставчика на имейли. Облачната реализация, ако дойде, сменя само
+        // този ред.
+        services.AddSingleton<IMediaStorage, FileMediaStorage>();
 
         services.AddScoped<SendPendingEmailsJob>();
 
