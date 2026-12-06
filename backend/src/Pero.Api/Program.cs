@@ -6,6 +6,7 @@ using System.Threading.RateLimiting;
 using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
@@ -17,6 +18,7 @@ using Pero.Api.Services;
 using Pero.Application;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Common;
+using Pero.Domain.Media;
 using Pero.Infrastructure;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
@@ -48,6 +50,19 @@ builder.Services.AddControllersWithViews(options => options.Filters.Add<Validati
 // се екранират, тоест защитата срещу вмъкване остава.
 builder.Services.AddSingleton<HtmlEncoder>(
     HtmlEncoder.Create(UnicodeRanges.BasicLatin, UnicodeRanges.Cyrillic));
+
+// Таванът на multipart. Подразбирането на ASP.NET Core е 128 MB — четири
+// пъти повече от най-голямото, което медийната библиотека приема, и всеки
+// такъв байт минава през диска, преди контролерът да види файла.
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = MediaLimits.MaxFileBytes;
+
+    // Качването приема точно по един файл, затова и останалите тавани се
+    // свиват: подразбиранията са щедри към форми с десетки полета.
+    options.ValueCountLimit = 8;
+    options.MultipartHeadersLengthLimit = 8 * 1024;
+});
 
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {

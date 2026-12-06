@@ -114,6 +114,11 @@ public static class DependencyInjection
         // този ред.
         services.AddSingleton<IMediaStorage, FileMediaStorage>();
 
+        // Също без състояние: всяка операция се прави върху подадения поток и
+        // не оставя нищо след себе си. Границите на ImageMagick се задават
+        // еднократно в статичния конструктор на класа.
+        services.AddSingleton<IImageProcessor, MagickImageProcessor>();
+
         services.AddScoped<SendPendingEmailsJob>();
 
         // Задачата се регистрира винаги — тя иска само базата, не Hangfire.
