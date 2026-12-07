@@ -98,10 +98,15 @@ Otchet '6. /robots.txt se otdava' ($roboti.Kod -eq 200) $roboti.Kod.ToString()
 $karta = Zayavka ($api + '/sitemap.xml')
 Otchet '7. /sitemap.xml se otdava' ($karta.Kod -eq 200) $karta.Kod.ToString()
 
+# Do Etap 3 menyuto idvashe ot struktura v koda i tazi proverka iskashe devet
+# zapisa. Sega sadarzhanieto idva ot kategoriite, znachi broyat zavisi ot
+# bazata: zakovan broi bi padal pri vsyaka promyana, bez da e otkril greshka.
+# Tuk se proveryava samo che kraynata tochka raboti i vrashta masiv;
+# sadarzhanieto e v proverka-etap-03.ps1.
 $menu = Zayavka ($api + '/api/navigation/menu')
-$broiMenu = 0
-if ($menu.Kod -eq 200) { $broiMenu = ($menu.Telo | ConvertFrom-Json).Count }
-Otchet '8. Menyuto vrashta 9 ili poveche zapisa' ($broiMenu -ge 9) ('broi: ' + $broiMenu)
+$menuEMasiv = ($menu.Kod -eq 200) -and ($null -ne $menu.Telo) -and
+    ($menu.Telo.TrimStart().StartsWith('['))
+Otchet '8. Menyuto otgovarya s masiv' $menuEMasiv ('kod: ' + $menu.Kod)
 
 # "ПИСАЛКА" с главни букви — проверява, че сравнението на кирилица работи,
 # тоест че InvariantGlobalization = false е останало изключено.

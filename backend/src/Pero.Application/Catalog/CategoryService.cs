@@ -43,6 +43,30 @@ public class CategoryService : ICategoryService
         return Gora(redove);
     }
 
+    public async Task<IReadOnlyList<CategoryNode>> GetMenuTreeAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var vidimi = await _context.Categories
+            .AsNoTracking()
+            .Where(kategoriya => kategoriya.IsActive && kategoriya.ShowInMenu)
+            .OrderBy(kategoriya => kategoriya.Depth)
+            .ThenBy(kategoriya => kategoriya.SortOrder)
+            .ThenBy(kategoriya => kategoriya.Name)
+            .ToListAsync(cancellationToken);
+
+        var razresheni = vidimi.Select(kategoriya => kategoriya.Id).ToHashSet();
+
+        // Скрит родител скрива и поддървото си. Проверката е по пътя: всички
+        // ид-та по него трябва да са видими. Без нея дете на скрита категория
+        // би изскочило в менюто като главна — тоест скриването на родителя би
+        // ИЗВАДИЛО децата му на по-видно място.
+        var dostapni = vidimi
+            .Where(kategoriya => CategoryTree.IdsInPath(kategoriya.Path).All(razresheni.Contains))
+            .ToList();
+
+        return Gora(dostapni);
+    }
+
     public async Task<Result<CategoryDetail>> GetAsync(
         Guid id,
         CancellationToken cancellationToken = default)

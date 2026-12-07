@@ -10,6 +10,13 @@ public interface ICategoryService
     /// </summary>
     Task<IReadOnlyList<CategoryNode>> GetTreeAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Дървото за менюто на витрината: само `IsActive && ShowInMenu`, и само
+    /// онова, до което има път през менюто — скрит родител скрива поддървото
+    /// си, инак дете без път би изскочило като корен.
+    /// </summary>
+    Task<IReadOnlyList<CategoryNode>> GetMenuTreeAsync(CancellationToken cancellationToken = default);
+
     Task<Result<CategoryDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<Result<CategoryDetail>> CreateAsync(
