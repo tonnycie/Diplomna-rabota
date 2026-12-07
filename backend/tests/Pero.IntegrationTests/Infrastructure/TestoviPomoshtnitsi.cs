@@ -139,6 +139,42 @@ public sealed record MediaStranicaTyalo(
     int Total,
     int Pages);
 
+/// <summary>Възел от дървото в отговора на /api/categories.</summary>
+public sealed record KategoriyaVazelTyalo(
+    Guid Id,
+    Guid? ParentId,
+    string Name,
+    string Slug,
+    int Depth,
+    int SortOrder,
+    bool IsActive,
+    bool ShowInMenu,
+    Guid? ImageMediaAssetId,
+    KategoriyaVazelTyalo[] Children);
+
+/// <summary>Звено от трохите.</summary>
+public sealed record TrohaTyalo(Guid Id, string Name, string Slug);
+
+/// <summary>Отговорът на /api/categories/{id}.</summary>
+public sealed record KategoriyaDetailTyalo(
+    Guid Id,
+    Guid? ParentId,
+    string Name,
+    string Slug,
+    string Path,
+    int Depth,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    bool ShowInMenu,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    TrohaTyalo[] Breadcrumbs,
+    KategoriyaVazelTyalo[] Children);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

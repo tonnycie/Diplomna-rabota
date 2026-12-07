@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Audit;
 using Pero.Application.Auth;
+using Pero.Application.Catalog;
 using Pero.Application.Media;
 using Pero.Application.Users;
 
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IMediaService, MediaService>();
+        services.AddScoped<ICategoryService, CategoryService>();
 
         services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(ServiceLifetime.Scoped);
 
