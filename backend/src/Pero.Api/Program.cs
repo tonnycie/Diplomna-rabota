@@ -322,7 +322,8 @@ if (app.Environment.IsDevelopment())
     await DbSeeder.SeedAsync(
         scope.ServiceProvider,
         app.Configuration["Seed:AdminEmail"] ?? "admin@pero.bg",
-        adminPassword);
+        adminPassword,
+        includeDevProfiles: true);
 }
 
 // UseRouting изрично: политиките живеят на крайните точки, значи

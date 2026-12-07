@@ -10,10 +10,16 @@ namespace Pero.Infrastructure.Persistence.Seed;
 
 public static class DbSeeder
 {
+    /// <summary>
+    /// Прилага миграциите, създава ролите, администратора и настройките по
+    /// подразбиране. <paramref name="includeDevProfiles"/> добавя управител и
+    /// редактор за разработка; тестовете си създават свои и подават false.
+    /// </summary>
     public static async Task SeedAsync(
         IServiceProvider services,
         string adminEmail,
         string adminPassword,
+        bool includeDevProfiles,
         CancellationToken cancellationToken = default)
     {
         var context = services.GetRequiredService<PeroDbContext>();
@@ -43,22 +49,24 @@ public static class DbSeeder
         await SazdayProfilAsync(
             userManager, logger, adminEmail, adminPassword, Roles.Administrator, "Администратор");
 
-        // Управител и редактор също. Сеедът върви САМО в Development (виж
-        // условието в Program.cs), а скриптовете в `tools/` влизат именно с
-        // тези профили, за да проверят правата по политики: че управителят
-        // получава 403 за потребителите, че редакторът вижда медийната
-        // библиотека, но не може да трие от нея.
+        // Управител и редактор за разработка. Флаг, а не проверка на средата:
+        // `PeroApiFactory` вика този сеед направо и подминава условието в
+        // `Program.cs`, тоест „само в Development“ не важи за тестовете. Те си
+        // създават свои петима — с обща парола и един изключен — и ако сеедът
+        // е направил двата профила преди тях, създаването им пада.
         //
-        // Дотук тези два профила ги имаше само тестовата база, която
-        // `PeroApiFactory` си прави сама. Скриптът на Етап 1 влизаше с
-        // управителя и затова не е можел да мине докрай — което обяснява и
-        // как една дума със смесени азбуки е доживяла до Етап 2.
+        // Скриптовете в `tools/` влизат именно с тези профили, за да проверят
+        // правата по политики: че управителят получава 403 за потребителите, а
+        // редакторът вижда медийната библиотека, но не може да трие от нея.
         //
         // В продукция не се създават: там администраторът ги прави с покана
         // и всеки си задава своя парола.
-        foreach (var (imeyl, rolya, ime) in ProfiliZaRazrabotka)
+        if (includeDevProfiles)
         {
-            await SazdayProfilAsync(userManager, logger, imeyl, adminPassword, rolya, ime);
+            foreach (var (imeyl, rolya, ime) in ProfiliZaRazrabotka)
+            {
+                await SazdayProfilAsync(userManager, logger, imeyl, adminPassword, rolya, ime);
+            }
         }
 
         await SeedSettingsAsync(context, cancellationToken);

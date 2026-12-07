@@ -145,7 +145,10 @@ public sealed class PeroApiFactory : WebApplicationFactory<global::Program>
             // зависят от реда, в който са минали предния път.
             await baza.Database.EnsureDeletedAsync();
 
-            await DbSeeder.SeedAsync(dostavchik, AdminImeyl, Parola);
+            // Без профилите за разработка: управителят и редакторът долу се
+            // създават тук, с паролата на тестовете, и биха се сблъскали с
+            // техните.
+            await DbSeeder.SeedAsync(dostavchik, AdminImeyl, Parola, includeDevProfiles: false);
 
             await SazdayAsync(dostavchik, UpravitelImeyl, Roles.Manager, aktiven: true);
             await SazdayAsync(dostavchik, RedaktorImeyl, Roles.Editor, aktiven: true);
