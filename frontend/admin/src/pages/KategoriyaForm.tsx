@@ -9,12 +9,11 @@ import {
   vzemiKategoriya,
 } from '../api/kategorii';
 import type { CategoryCreate, CategoryDetail } from '../api/kategorii';
-import { vzemiFayl } from '../api/media';
-import { IzborNaSnimka } from '../components/IzborNaSnimka';
 import { Pole } from '../components/Pole';
+import { PoleSnimka } from '../components/PoleSnimka';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
-import './KategoriyaForm.css';
+import './TaksonomiyaForma.css';
 
 interface Stoynosti {
   name: string;
@@ -72,7 +71,6 @@ export function KategoriyaForm() {
   const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [tab, setTab] = useState('osnovni');
-  const [izborOtvoren, setIzborOtvoren] = useState(false);
 
   const zapis = useQuery({
     queryKey: ['kategoriya', id],
@@ -84,14 +82,6 @@ export function KategoriyaForm() {
     queryKey: ['kategoriya', roditelOtAdresa],
     queryFn: () => vzemiKategoriya(roditelOtAdresa ?? ''),
     enabled: nova && roditelOtAdresa !== null,
-  });
-
-  // Снимката се чете отделно: категорията носи само ид-то ѝ, за да не
-  // повлече цялата медия при всяко четене на дървото.
-  const snimka = useQuery({
-    queryKey: ['mediya', stoynosti.imageMediaAssetId],
-    queryFn: () => vzemiFayl(stoynosti.imageMediaAssetId ?? ''),
-    enabled: stoynosti.imageMediaAssetId !== null,
   });
 
   useEffect(() => {
@@ -169,12 +159,12 @@ export function KategoriyaForm() {
   });
 
   if (!nova && zapis.isPending) {
-    return <p className="kategoriya-forma__sastoyanie">Зарежда…</p>;
+    return <p className="taks-forma__sastoyanie">Зарежда…</p>;
   }
 
   if (!nova && zapis.error) {
     return (
-      <p className="kategoriya-forma__sastoyanie kategoriya-forma__sastoyanie--greshka">
+      <p className="taks-forma__sastoyanie taks-forma__sastoyanie--greshka">
         {opishiGreshka(zapis.error, 'Такава категория няма. Може да е изтрита, докато екранът е бил отворен.')}
       </p>
     );
@@ -199,7 +189,7 @@ export function KategoriyaForm() {
   const osnovni = (
     <>
       {problem && (
-        <p className="kategoriya-forma__problem" role="alert">
+        <p className="taks-forma__problem" role="alert">
           {problem}
         </p>
       )}
@@ -256,48 +246,16 @@ export function KategoriyaForm() {
         )}
       </Pole>
 
-      <div className="forma__pole">
-        <span className="forma__etiket">Снимка</span>
-
-        <div className="kategoriya-forma__snimka">
-          {stoynosti.imageMediaAssetId && snimka.data ? (
-            <img
-              className="kategoriya-forma__preglet"
-              src={snimka.data.url}
-              alt={snimka.data.altText ?? snimka.data.originalFileName}
-            />
-          ) : (
-            <span className="kategoriya-forma__bez-snimka">Няма избрана снимка</span>
-          )}
-
-          <div className="kategoriya-forma__snimka-butoni">
-            <button
-              type="button"
-              className="forma__but"
-              onClick={() => setIzborOtvoren(true)}
-            >
-              {stoynosti.imageMediaAssetId ? 'Смени снимката' : 'Избери снимка'}
-            </button>
-
-            {stoynosti.imageMediaAssetId && (
-              <button
-                type="button"
-                className="forma__but forma__but--tih"
-                onClick={() => postavi({ imageMediaAssetId: null })}
-              >
-                Махни
-              </button>
-            )}
-          </div>
-        </div>
-
-        {poPoleta.imageMediaAssetId && (
-          <p className="forma__greshka">{poPoleta.imageMediaAssetId}</p>
-        )}
-      </div>
+      <PoleSnimka
+        label="Плочка на категорията"
+        izbrano={stoynosti.imageMediaAssetId}
+        hint="Показва се в решетката с подкатегории на витрината."
+        error={poPoleta.imageMediaAssetId}
+        onSmyana={(izbrano) => postavi({ imageMediaAssetId: izbrano })}
+      />
 
       <div className="forma__pole">
-        <label className="kategoriya-forma__kutiyka">
+        <label className="taks-forma__kutiyka">
           <input
             type="checkbox"
             checked={stoynosti.isActive}
@@ -306,7 +264,7 @@ export function KategoriyaForm() {
           Активна — вижда се на витрината
         </label>
 
-        <label className="kategoriya-forma__kutiyka">
+        <label className="taks-forma__kutiyka">
           <input
             type="checkbox"
             checked={stoynosti.showInMenu}
@@ -374,25 +332,16 @@ export function KategoriyaForm() {
   ];
 
   return (
-    <>
-      <FormPage
-        title={zaglavie}
-        description={opisanie}
-        tabs={tabove}
-        activeTab={tab}
-        onTabChange={setTab}
-        dirty={promeneno}
-        saving={zapazi.isPending}
-        onSave={() => zapazi.mutate()}
-        onCancel={() => navigirai('/kategorii')}
-      />
-
-      <IzborNaSnimka
-        otvoren={izborOtvoren}
-        izbrano={stoynosti.imageMediaAssetId}
-        onIzbor={(izbrano) => postavi({ imageMediaAssetId: izbrano })}
-        onZatvori={() => setIzborOtvoren(false)}
-      />
-    </>
+    <FormPage
+      title={zaglavie}
+      description={opisanie}
+      tabs={tabove}
+      activeTab={tab}
+      onTabChange={setTab}
+      dirty={promeneno}
+      saving={zapazi.isPending}
+      onSave={() => zapazi.mutate()}
+      onCancel={() => navigirai('/kategorii')}
+    />
   );
 }

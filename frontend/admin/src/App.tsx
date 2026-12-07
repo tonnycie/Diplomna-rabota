@@ -14,6 +14,10 @@ import { MediyaDetail } from './pages/MediyaDetail';
 import { MediyaPage } from './pages/MediyaPage';
 import { KategoriiPage } from './pages/KategoriiPage';
 import { KategoriyaForm } from './pages/KategoriyaForm';
+import { MarkiPage } from './pages/MarkiPage';
+import { MarkaForm } from './pages/MarkaForm';
+import { TagovePage } from './pages/TagovePage';
+import { TagForm } from './pages/TagForm';
 import { PotrebiteliPage } from './pages/PotrebiteliPage';
 import { PotrebitelDetail } from './pages/PotrebitelDetail';
 import { PotrebitelNov } from './pages/PotrebitelNov';
@@ -108,6 +112,57 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <KategoriyaForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'marki',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <MarkiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Пред marki/:id, иначе „nova“ се чете като ид.
+        path: 'marki/nova',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <MarkaForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'marki/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <MarkaForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'tagove',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <TagovePage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'tagove/nov',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <TagForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'tagove/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <TagForm />
           </ProtectedRoute>
         ),
       },
