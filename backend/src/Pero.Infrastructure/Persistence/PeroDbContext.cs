@@ -11,7 +11,9 @@ using Pero.Domain.Audit;
 using Pero.Domain.Common;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
+using Pero.Domain.Catalog;
 using Pero.Domain.Media;
+using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 
 namespace Pero.Infrastructure.Persistence;
@@ -72,6 +74,16 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
 
     public DbSet<MediaRendition> MediaRenditions => Set<MediaRendition>();
+
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<Brand> Brands => Set<Brand>();
+
+    public DbSet<ProductSeries> ProductSeries => Set<ProductSeries>();
+
+    public DbSet<Tag> Tags => Set<Tag>();
+
+    public DbSet<UrlRedirect> UrlRedirects => Set<UrlRedirect>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
