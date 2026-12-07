@@ -48,7 +48,7 @@ public class CategoriesController : ApiControllerBase
 
         if (!rezultat.Succeeded)
         {
-            return Fail(Status(rezultat.Code), rezultat.Code, rezultat.Error);
+            return Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
         }
 
         return CreatedAtAction(nameof(Get), new { id = rezultat.Value!.Id }, rezultat.Value);
@@ -94,26 +94,9 @@ public class CategoriesController : ApiControllerBase
 
     private IActionResult Otgovor<T>(Result<T> rezultat) => rezultat.Succeeded
         ? Ok(rezultat.Value)
-        : Fail(Status(rezultat.Code), rezultat.Code, rezultat.Error);
+        : Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
 
     private IActionResult BezSadarzhanie(Result<bool> rezultat) => rezultat.Succeeded
         ? NoContent()
-        : Fail(Status(rezultat.Code), rezultat.Code, rezultat.Error);
-
-    private static int Status(string? code) => code switch
-    {
-        "category.not_found" => StatusCodes.Status404NotFound,
-
-        // 409: заявката е разбираема и данните са наред, но противоречи на
-        // състоянието на дървото. Панелът показва това като въпрос („премести
-        // ли децата?“), не като грешка в поле.
-        "category.has_children" => StatusCodes.Status409Conflict,
-        "category.has_products" => StatusCodes.Status409Conflict,
-        "category.cycle" => StatusCodes.Status409Conflict,
-        "taxonomy.slug_taken" => StatusCodes.Status409Conflict,
-
-        // „media.not_found“ нарочно остава 400: не липсва ресурсът на този
-        // адрес, а стойност в тялото сочи към снимка, която я няма.
-        _ => StatusCodes.Status400BadRequest,
-    };
+        : Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
 }

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Application.Seo;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 using Pero.Domain.Seo;
@@ -16,16 +17,16 @@ namespace Pero.Application.Catalog;
 public class CategoryService : ICategoryService
 {
     private readonly IPeroDbContext _context;
-    private readonly IDateTime _clock;
+    private readonly IRedirectWriter _prenasochvaniya;
     private readonly ILogger<CategoryService> _logger;
 
     public CategoryService(
         IPeroDbContext context,
-        IDateTime clock,
+        IRedirectWriter prenasochvaniya,
         ILogger<CategoryService> logger)
     {
         _context = context;
-        _clock = clock;
+        _prenasochvaniya = prenasochvaniya;
         _logger = logger;
     }
 
@@ -223,8 +224,11 @@ public class CategoryService : ICategoryService
                     "taxonomy.slug_taken", ZaetSaobshtenie(novSlug));
             }
 
-            await ZapishiPrenasochvaneAsync(
-                starSlug, novSlug, UrlRedirect.ReasonCategorySlug, cancellationToken);
+            await _prenasochvaniya.WriteAsync(
+                PublicPaths.Category(starSlug),
+                PublicPaths.Category(novSlug),
+                UrlRedirect.ReasonCategorySlug,
+                cancellationToken);
         }
 
         kategoriya.Name = request.Name.Trim();
@@ -401,67 +405,6 @@ public class CategoryService : ICategoryService
         await _context.SaveChangesAsync(cancellationToken);
 
         return Result<bool>.Success(true);
-    }
-
-    /// <summary>
-    /// Пренасочване от стария към новия адрес, със свиване на веригата.
-    /// Редът на трите стъпки има значение — виж коментарите.
-    /// </summary>
-    private async Task ZapishiPrenasochvaneAsync(
-        string starSlug,
-        string novSlug,
-        string prichina,
-        CancellationToken cancellationToken)
-    {
-        var otkade = PublicPaths.Category(starSlug);
-        var nakade = PublicPaths.Category(novSlug);
-
-        // 1. Връщане към изоставен адрес. Ако има пренасочване ОТ новия
-        //    адрес, то вече е не само излишно, а и опасно: адресът пак е жив,
-        //    а редът би пратил посетителя другаде. Маха се преди стъпка 2,
-        //    иначе тя първо би го насочила към самия него.
-        var obratni = await _context.UrlRedirects
-            .Where(red => red.FromPath == nakade)
-            .ToListAsync(cancellationToken);
-
-        foreach (var red in obratni)
-        {
-            _context.UrlRedirects.Remove(red);
-        }
-
-        // 2. Свиване на верига: всичко, което сочеше към стария адрес, сега
-        //    сочи направо към новия. Две пренасочвания едно след друго Google
-        //    третира като загуба на сигнал.
-        var verigi = await _context.UrlRedirects
-            .Where(red => red.ToPath == otkade)
-            .ToListAsync(cancellationToken);
-
-        foreach (var red in verigi)
-        {
-            red.ToPath = nakade;
-        }
-
-        // 3. Самият запис. Ако старият адрес вече е бил записван — адресът се
-        //    връща напред-назад — редът се обновява, а не се дублира:
-        //    `FromPath` е уникален.
-        var sashtestvuvasht = await _context.UrlRedirects
-            .FirstOrDefaultAsync(red => red.FromPath == otkade, cancellationToken);
-
-        if (sashtestvuvasht is null)
-        {
-            _context.UrlRedirects.Add(new UrlRedirect
-            {
-                Id = Guid.CreateVersion7(),
-                FromPath = otkade,
-                ToPath = nakade,
-                Reason = prichina,
-                CreatedAt = _clock.Now,
-            });
-        }
-        else
-        {
-            sashtestvuvasht.ToPath = nakade;
-        }
     }
 
     /// <summary>

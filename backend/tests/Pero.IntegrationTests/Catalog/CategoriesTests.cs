@@ -1,8 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Pero.Infrastructure.Persistence;
 using Pero.IntegrationTests.Infrastructure;
 
 namespace Pero.IntegrationTests.Catalog;
@@ -74,7 +71,7 @@ public class CategoriesTests
 
         await SazdayAsync(klient, token, "Зает адрес", slug: "zaet-adres");
 
-        using var zayavka = STyalo(
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Post,
             "/api/categories",
             new { name = "Друго име", slug = "zaet-adres" },
@@ -148,7 +145,7 @@ public class CategoriesTests
         await PromeniSlugAsync(klient, token, kategoriya.Id, "Верига", "veriga-b");
         await PromeniSlugAsync(klient, token, kategoriya.Id, "Верига", "veriga-c");
 
-        var prenasochvaniya = await PrenasochvaniyaAsync("/kategoriya/veriga-");
+        var prenasochvaniya = await _fabrika.PrenasochvaniyaAsync("/kategoriya/veriga-");
 
         // Двата стари адреса сочат към живия, не един към друг: верига от
         // две пренасочвания Google третира като загуба на сигнал.
@@ -171,7 +168,7 @@ public class CategoriesTests
         await PromeniSlugAsync(klient, token, kategoriya.Id, "Обратно", "obratno-b");
         await PromeniSlugAsync(klient, token, kategoriya.Id, "Обратно", "obratno-a");
 
-        var prenasochvaniya = await PrenasochvaniyaAsync("/kategoriya/obratno-");
+        var prenasochvaniya = await _fabrika.PrenasochvaniyaAsync("/kategoriya/obratno-");
 
         // Адресът пак е жив. Пренасочване ОТ него би пратило посетителя
         // другаде — тоест в кръг.
@@ -224,7 +221,7 @@ public class CategoriesTests
         // Новите влизат най-отзад, в реда на създаването.
         Assert.Equal([0, 1, 2], new[] { parvo.SortOrder, vtoro.SortOrder, treto.SortOrder });
 
-        using var obratno = STyalo(
+        using var obratno = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Post,
             "/api/categories/reorder",
             new { parentId = roditel.Id, ids = new[] { treto.Id, vtoro.Id, parvo.Id } },
@@ -241,7 +238,7 @@ public class CategoriesTests
             podrobno.Children.Select(dete => dete.Id).ToArray());
 
         // Частичната подредба оставя дупки и два възела с един номер.
-        using var chastichno = STyalo(
+        using var chastichno = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Post,
             "/api/categories/reorder",
             new { parentId = roditel.Id, ids = new[] { parvo.Id, vtoro.Id } },
@@ -269,7 +266,7 @@ public class CategoriesTests
             roditel = vazel.Id;
         }
 
-        using var sedmo = STyalo(
+        using var sedmo = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Post,
             "/api/categories",
             new { parentId = roditel, name = "Таван ниво 7" },
@@ -293,7 +290,7 @@ public class CategoriesTests
 
         Assert.Equal(HttpStatusCode.OK, prochetenoto.StatusCode);
 
-        using var pisane = STyalo(
+        using var pisane = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Post,
             "/api/categories",
             new { name = "Редакторска категория" },
@@ -312,19 +309,6 @@ public class CategoriesTests
         return (klient, sesiya.AccessToken);
     }
 
-    private static HttpRequestMessage STyalo(
-        HttpMethod metod,
-        string pat,
-        object tyalo,
-        string token)
-    {
-        var zayavka = TestoviPomoshtnitsi.Zayavka(metod, pat, accessToken: token);
-
-        zayavka.Content = JsonContent.Create(tyalo);
-
-        return zayavka;
-    }
-
     private static async Task<KategoriyaDetailTyalo> SazdayAsync(
         HttpClient klient,
         string token,
@@ -332,7 +316,7 @@ public class CategoriesTests
         Guid? roditel = null,
         string? slug = null)
     {
-        using var zayavka = STyalo(
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Post,
             "/api/categories",
             new { parentId = roditel, name = ime, slug },
@@ -381,7 +365,7 @@ public class CategoriesTests
         Guid? novRoditel,
         int? poziciya = null)
     {
-        using var zayavka = STyalo(
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Post,
             $"/api/categories/{id}/move",
             new { parentId = novRoditel, position = poziciya },
@@ -401,7 +385,7 @@ public class CategoriesTests
         string ime,
         string slug)
     {
-        using var zayavka = STyalo(
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
             HttpMethod.Put,
             "/api/categories/" + id,
             new { name = ime, slug, isActive = true, showInMenu = true },
@@ -412,21 +396,4 @@ public class CategoriesTests
         otgovor.EnsureSuccessStatusCode();
     }
 
-    /// <summary>
-    /// Пренасочванията с даден начален адрес, направо от базата: четенето им
-    /// идва с витрината в Етап 7, а таблицата се пълни от сега.
-    /// </summary>
-    private Task<List<PrenasochvaneRed>> PrenasochvaniyaAsync(string nachalo) =>
-        _fabrika.SObhvatAsync(async dostavchik =>
-        {
-            var baza = dostavchik.GetRequiredService<PeroDbContext>();
-
-            return await baza.UrlRedirects
-                .AsNoTracking()
-                .Where(red => red.FromPath.StartsWith(nachalo))
-                .Select(red => new PrenasochvaneRed(red.FromPath, red.ToPath, red.StatusCode))
-                .ToListAsync();
-        });
-
-    private sealed record PrenasochvaneRed(string FromPath, string ToPath, int StatusCode);
 }

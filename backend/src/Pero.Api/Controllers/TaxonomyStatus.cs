@@ -1,0 +1,35 @@
+using Microsoft.AspNetCore.Http;
+
+namespace Pero.Api.Controllers;
+
+/// <summary>
+/// Кодът на грешка → състоянието по HTTP. Общо за трите оси на таксономията,
+/// защото кодовете са общи (`taxonomy.slug_taken`) и разминаване между
+/// контролерите би значело, че един и същ отказ изглежда различно според
+/// адреса.
+/// </summary>
+internal static class TaxonomyStatus
+{
+    public static int Of(string? code) => code switch
+    {
+        "category.not_found" => StatusCodes.Status404NotFound,
+        "brand.not_found" => StatusCodes.Status404NotFound,
+        "series.not_found" => StatusCodes.Status404NotFound,
+        "tag.not_found" => StatusCodes.Status404NotFound,
+
+        // 409: заявката е разбираема и данните са наред, но противоречи на
+        // състоянието. Панелът го показва като въпрос („премести ли ги
+        // първо?“), не като грешка в поле.
+        "category.has_children" => StatusCodes.Status409Conflict,
+        "category.has_products" => StatusCodes.Status409Conflict,
+        "category.cycle" => StatusCodes.Status409Conflict,
+        "brand.has_series" => StatusCodes.Status409Conflict,
+        "brand.has_products" => StatusCodes.Status409Conflict,
+        "series.has_products" => StatusCodes.Status409Conflict,
+        "taxonomy.slug_taken" => StatusCodes.Status409Conflict,
+
+        // „media.not_found“ нарочно остава 400: не липсва ресурсът на този
+        // адрес, а стойност в тялото сочи към снимка, която я няма.
+        _ => StatusCodes.Status400BadRequest,
+    };
+}
