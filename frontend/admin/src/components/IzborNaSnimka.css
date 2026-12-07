@@ -1,0 +1,125 @@
+.izbor {
+  width: min(880px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+}
+
+.izbor::backdrop {
+  background: rgb(20 20 19 / 42%);
+}
+
+.izbor__glava {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.izbor__zaglavie {
+  margin: 0;
+  font-size: 18px;
+}
+
+.izbor__tarsene {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  color: inherit;
+  background: var(--white);
+}
+
+.izbor__sastoyanie {
+  margin: 24px 0;
+  color: var(--ink2);
+  font-size: 14px;
+  text-align: center;
+}
+
+.izbor__sastoyanie--greshka {
+  color: var(--error);
+}
+
+.izbor__reshetka {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.izbor__plochka {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+
+  /* Крем, не --bg: фонът е същото бяло като картона и плочката би изчезнала. */
+  background: var(--cream);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.izbor__plochka:hover {
+  border-color: var(--line);
+}
+
+.izbor__plochka--izbrana {
+  border-color: var(--gold-dark);
+  box-shadow: inset 0 0 0 1px var(--gold-dark);
+}
+
+.izbor__snimka {
+  display: block;
+  width: 100%;
+  height: 104px;
+  object-fit: cover;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card2);
+}
+
+.izbor__ime {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.izbor__butoni {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.izbor__butone {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.izbor__butone:hover {
+  background: var(--cream);
+}
