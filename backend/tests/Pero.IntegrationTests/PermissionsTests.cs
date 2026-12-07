@@ -32,23 +32,30 @@ public class PermissionsTests
     }
 
     [Fact]
-    public async Task Upravitelyat_poluchava_katalog_i_porachki_i_nishto_poveche()
+    public async Task Upravitelyat_poluchava_katalog_porachki_i_mediya()
     {
         var politiki = await PolitikiAsync(PeroApiFactory.UpravitelImeyl);
 
         Assert.Contains(Policies.Catalog, politiki);
         Assert.Contains(Policies.Orders, politiki);
+        Assert.Contains(Policies.Media, politiki);
         Assert.DoesNotContain(Policies.Admin, politiki);
         Assert.DoesNotContain(Policies.Content, politiki);
     }
 
     [Fact]
-    public async Task Redaktorat_poluchava_samo_sadarzhanie()
+    public async Task Redaktorat_poluchava_sadarzhanie_i_mediya()
     {
         var politiki = await PolitikiAsync(PeroApiFactory.RedaktorImeyl);
 
-        Assert.Single(politiki);
-        Assert.Equal(Policies.Content, politiki[0]);
+        // Изброено изрично, а не преброено: „точно две“ пада при всяка нова
+        // политика, без да е открило грешка, а точно тази грешка — тиха
+        // промяна в правата на редактора — трябва да се вижда.
+        Assert.Contains(Policies.Content, politiki);
+        Assert.Contains(Policies.Media, politiki);
+        Assert.DoesNotContain(Policies.Admin, politiki);
+        Assert.DoesNotContain(Policies.Catalog, politiki);
+        Assert.DoesNotContain(Policies.Orders, politiki);
     }
 
     private async Task<string[]> PolitikiAsync(string imeyl)

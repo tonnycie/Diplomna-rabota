@@ -41,7 +41,7 @@ const POLETA_PO_TAB: Record<string, (keyof ProduktForma)[]> = {
 
 type Greshki = Partial<Record<keyof ProduktForma, string>>;
 
-function provери(form: ProduktForma): Greshki {
+function proveri(form: ProduktForma): Greshki {
   const greshki: Greshki = {};
 
   if (form.ime.trim().length < 3) {
@@ -107,7 +107,7 @@ export function ProduktForm() {
   }
 
   async function zapazi(iNov: boolean) {
-    const namereni = provери(form);
+    const namereni = proveri(form);
     setGreshki(namereni);
 
     const parvo = Object.keys(namereni)[0] as keyof ProduktForma | undefined;

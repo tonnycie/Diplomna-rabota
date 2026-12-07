@@ -40,36 +40,83 @@ public static class DbSeeder
             logger.LogInformation("Създадена роля {Role}", roleName);
         }
 
-        var admin = await userManager.FindByEmailAsync(adminEmail);
-        if (admin is null)
+        await SazdayProfilAsync(
+            userManager, logger, adminEmail, adminPassword, Roles.Administrator, "Администратор");
+
+        // Управител и редактор също. Сеедът върви САМО в Development (виж
+        // условието в Program.cs), а скриптовете в `tools/` влизат именно с
+        // тези профили, за да проверят правата по политики: че управителят
+        // получава 403 за потребителите, че редакторът вижда медийната
+        // библиотека, но не може да трие от нея.
+        //
+        // Дотук тези два профила ги имаше само тестовата база, която
+        // `PeroApiFactory` си прави сама. Скриптът на Етап 1 влизаше с
+        // управителя и затова не е можел да мине докрай — което обяснява и
+        // как една дума със смесени азбуки е доживяла до Етап 2.
+        //
+        // В продукция не се създават: там администраторът ги прави с покана
+        // и всеки си задава своя парола.
+        foreach (var (imeyl, rolya, ime) in ProfiliZaRazrabotka)
         {
-            admin = new AppUser
-            {
-                UserName = adminEmail,
-                Email = adminEmail,
-                EmailConfirmed = true,
-                FirstName = "Администратор",
-                CreatedAt = DateTimeOffset.UtcNow,
-            };
-
-            var created = await userManager.CreateAsync(admin, adminPassword);
-            if (!created.Succeeded)
-            {
-                throw new InvalidOperationException(
-                    $"Администраторът не беше създаден: {Describe(created)}");
-            }
-
-            var assigned = await userManager.AddToRoleAsync(admin, Roles.Administrator);
-            if (!assigned.Succeeded)
-            {
-                throw new InvalidOperationException(
-                    $"Ролята на администратора не беше присвоена: {Describe(assigned)}");
-            }
-
-            logger.LogInformation("Създаден администратор {Email}", adminEmail);
+            await SazdayProfilAsync(userManager, logger, imeyl, adminPassword, rolya, ime);
         }
 
         await SeedSettingsAsync(context, cancellationToken);
+    }
+
+    /// <summary>
+    /// Профилите за проверка на правата. Имейлите са фиксирани, защото
+    /// скриптовете в `tools/` ги изписват — за разлика от администратора,
+    /// който идва от настройките, защото е истинският собственик на
+    /// инсталацията.
+    /// </summary>
+    private static readonly (string Imeyl, string Rolya, string Ime)[] ProfiliZaRazrabotka =
+    [
+        ("upravitel@pero.bg", Roles.Manager, "Управител"),
+        ("redaktor@pero.bg", Roles.Editor, "Редактор"),
+    ];
+
+    private static async Task SazdayProfilAsync(
+        UserManager<AppUser> userManager,
+        ILogger logger,
+        string imeyl,
+        string parola,
+        string rolya,
+        string ime)
+    {
+        // Съществуващият профил не се пипа: сеедът върви при всяко вдигане и
+        // пренаписването би върнало паролата на всеки, който си я е сменил.
+        if (await userManager.FindByEmailAsync(imeyl) is not null)
+        {
+            return;
+        }
+
+        var profil = new AppUser
+        {
+            UserName = imeyl,
+            Email = imeyl,
+            EmailConfirmed = true,
+            FirstName = ime,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+        var sazdaden = await userManager.CreateAsync(profil, parola);
+
+        if (!sazdaden.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Профилът {imeyl} не беше създаден: {Describe(sazdaden)}");
+        }
+
+        var prisvoena = await userManager.AddToRoleAsync(profil, rolya);
+
+        if (!prisvoena.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Ролята на {imeyl} не беше присвоена: {Describe(prisvoena)}");
+        }
+
+        logger.LogInformation("Създаден профил {Email} с роля {Role}", imeyl, rolya);
     }
 
     private static async Task SeedSettingsAsync(PeroDbContext context, CancellationToken cancellationToken)

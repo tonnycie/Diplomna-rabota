@@ -1,3 +1,4 @@
+using System.Reflection;
 using Pero.Domain.Common;
 
 namespace Pero.UnitTests.Identity;
@@ -11,13 +12,49 @@ namespace Pero.UnitTests.Identity;
 public class PoliciesTests
 {
     [Fact]
-    public void All_sadarzha_tochno_chetirite_politiki()
+    public void Vsyaka_konstanta_na_politika_e_v_All()
     {
-        Assert.Equal(4, Policies.All.Length);
-        Assert.Contains(Policies.Admin, Policies.All);
-        Assert.Contains(Policies.Catalog, Policies.All);
-        Assert.Contains(Policies.Orders, Policies.All);
-        Assert.Contains(Policies.Content, Policies.All);
+        // Четеното по отражение, а не ръчен списък. Предишната версия на
+        // този тест закова „точно четири политики“ и падна при добавянето
+        // на петата — тоест падна, без да е открила грешка. А грешката,
+        // която ръчният списък НЕ хваща, е тъкмо обратната: нова константа,
+        // забравена и в списъка на теста, и в `All`.
+        var konstanti = typeof(Policies)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(pole => pole.IsLiteral && pole.FieldType == typeof(string))
+            .Select(pole => (string)pole.GetRawConstantValue()!)
+            .ToArray();
+
+        Assert.NotEmpty(konstanti);
+        Assert.All(konstanti, politika => Assert.Contains(politika, Policies.All));
+    }
+
+    [Fact]
+    public void All_i_RolesByPolicy_ne_se_razminavat()
+    {
+        // `All` захранва /api/auth/permissions, `RolesByPolicy` захранва
+        // регистрацията в Program.cs. Разминаване значи политика, която
+        // пази, но панелът не знае за нея — или обратното.
+        Assert.Equal(
+            Policies.All.OrderBy(politika => politika, StringComparer.Ordinal),
+            Policies.RolesByPolicy.Keys.OrderBy(politika => politika, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Media_e_obedinenieto_na_katalog_i_sadarzhanie()
+    {
+        // Решението от Етап 2: снимки искат и продуктът, и блог статията.
+        // Проверява се обединението, не изброяване на трите роли — ако утре
+        // „каталог“ или „съдържание“ смени ролите си, „медия“ трябва да го
+        // последва, иначе някой губи достъп до библиотеката тихо.
+        var ochakvani = Policies.RolesByPolicy[Policies.Catalog]
+            .Union(Policies.RolesByPolicy[Policies.Content], StringComparer.Ordinal)
+            .OrderBy(rolya => rolya, StringComparer.Ordinal);
+
+        var deystvitelni = Policies.RolesByPolicy[Policies.Media]
+            .OrderBy(rolya => rolya, StringComparer.Ordinal);
+
+        Assert.Equal(ochakvani, deystvitelni);
     }
 
     [Fact]
@@ -75,10 +112,13 @@ public class PoliciesTests
     [Fact]
     public void Redaktorat_nyama_dostap_do_katalog_i_porachki()
     {
-        // „Редактор (само съдържание)“ по т. 1.1.
+        // „Редактор (само съдържание)“ по т. 1.1. Медията е изключението и
+        // то е нарочно: блог статията иска снимки. Затова `Media` не е в
+        // този списък, а изтриването на файл остава под „каталог“.
         Assert.DoesNotContain(Roles.Editor, Policies.RolesByPolicy[Policies.Catalog]);
         Assert.DoesNotContain(Roles.Editor, Policies.RolesByPolicy[Policies.Orders]);
         Assert.DoesNotContain(Roles.Editor, Policies.RolesByPolicy[Policies.Admin]);
+        Assert.Contains(Roles.Editor, Policies.RolesByPolicy[Policies.Media]);
     }
 
     [Fact]
@@ -87,5 +127,6 @@ public class PoliciesTests
         // „Управител на магазина (продукти и поръчки)“ по т. 1.1.
         Assert.DoesNotContain(Roles.Manager, Policies.RolesByPolicy[Policies.Content]);
         Assert.DoesNotContain(Roles.Manager, Policies.RolesByPolicy[Policies.Admin]);
+        Assert.Contains(Roles.Manager, Policies.RolesByPolicy[Policies.Media]);
     }
 }

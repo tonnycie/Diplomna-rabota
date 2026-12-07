@@ -19,7 +19,18 @@ public static class Policies
     /// <summary>Страници, блог, менюта.</summary>
     public const string Content = "policy.content";
 
-    public static readonly string[] All = [Admin, Catalog, Orders, Content];
+    /// <summary>
+    /// Медийната библиотека: гледане, качване и описване. Обединението на
+    /// „каталог“ и „съдържание“, защото снимки искат и двете страни —
+    /// продуктът и блог статията. Изтриването остава под „каталог“: то маха
+    /// файла за всички, включително от страници, които редакторът не вижда.
+    ///
+    /// Отделна политика, а не два атрибута: два `[Authorize]` се натрупват
+    /// с „И“, а тук трябва „ИЛИ“.
+    /// </summary>
+    public const string Media = "policy.media";
+
+    public static readonly string[] All = [Admin, Catalog, Orders, Content, Media];
 
     /// <summary>
     /// Кои роли удовлетворяват всяка политика. Това е единственото място,
@@ -36,5 +47,6 @@ public static class Policies
             [Catalog] = [Roles.Administrator, Roles.Manager],
             [Orders] = [Roles.Administrator, Roles.Manager],
             [Content] = [Roles.Administrator, Roles.Editor],
+            [Media] = [Roles.Administrator, Roles.Manager, Roles.Editor],
         };
 }

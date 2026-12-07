@@ -34,11 +34,10 @@ public class MediaLibraryTests
     }
 
     [Fact]
-    public async Task Redaktorat_ne_vijda_bibliotekata()
+    public async Task Redaktorat_vijda_bibliotekata()
     {
-        // Политиката е „каталог“: снимките са част от продуктите. Редакторът
-        // пише съдържание и за него библиотеката се отваря в Етап 8, когато
-        // блогът му поиска снимки.
+        // Политиката е „медия“ — обединението на „каталог“ и „съдържание“.
+        // Редакторът пише блог статии и те искат снимки.
         var klient = await _fabrika.KlientAsync();
         var sesiya = await klient.VlezAsync(PeroApiFactory.RedaktorImeyl);
 
@@ -47,7 +46,39 @@ public class MediaLibraryTests
 
         using var otgovor = await klient.SendAsync(zayavka);
 
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+    }
+
+    [Fact]
+    public async Task Redaktorat_kachva_no_ne_iztriva()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.RedaktorImeyl);
+
+        var kachena = await KachiAsync(klient, sesiya.AccessToken, Snimka(400, 300));
+
+        Assert.False(kachena.AlreadyExisted);
+
+        // Изтриването иска „каталог“: файлът се маха за всички, включително
+        // от продуктови страници, които редакторът не вижда.
+        using var zayavka = TestoviPomoshtnitsi.Zayavka(
+            HttpMethod.Delete,
+            $"/api/media/{kachena.Media.Id}",
+            accessToken: sesiya.AccessToken);
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
         Assert.Equal(HttpStatusCode.Forbidden, otgovor.StatusCode);
+
+        // И записът още е там: 403 значи „не стана“, не „стана наполовина“.
+        var ima = await _fabrika.SObhvatAsync(dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            return baza.MediaAssets.AnyAsync(zapis => zapis.Id == kachena.Media.Id);
+        });
+
+        Assert.True(ima);
     }
 
     [Fact]

@@ -1,0 +1,93 @@
+.mediya-detayl__pregled {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mediya-detayl__kadar {
+  display: block;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+
+  /* Крем, не бяло: --bg и --white са едно и също, а снимка с прозрачен или
+     светъл фон би се слял с картона и не се вижда докъде стига. */
+  background: var(--cream);
+}
+
+.mediya-detayl__kadar img {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+
+  /* contain: в библиотеката се проверява коя е снимката и как изглежда
+     цялата, а изрязването маха точно това. */
+  object-fit: contain;
+}
+
+.mediya-detayl__pod-kadara {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+
+.mediya-detayl__tekstovo-pole {
+  /* Текстовото поле наследява .forma__vhod, където височината е за един
+     ред. Описанието е абзац — и ръчното оразмеряване остава на човека. */
+  min-height: 108px;
+  resize: vertical;
+  font-family: var(--font-text);
+  line-height: 1.5;
+}
+
+.mediya-detayl__tablica {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.mediya-detayl__tablica th,
+.mediya-detayl__tablica td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line2);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.mediya-detayl__tablica thead th {
+  color: var(--ink2);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mediya-detayl__tablica tbody th {
+  font-weight: 600;
+}
+
+.mediya-detayl__tablica td:nth-child(2),
+.mediya-detayl__tablica td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mediya-detayl__tablica a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--line);
+
+  /* Адресът е дълъг и носи ид: на тесен екран се пренася, вместо да
+     разтегли таблицата извън картата. */
+  overflow-wrap: anywhere;
+}
+
+.mediya-detayl__tablica a:hover {
+  text-decoration-color: currentColor;
+}
+
+.mediya-detayl__hesh {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
