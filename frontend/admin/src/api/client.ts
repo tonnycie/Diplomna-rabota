@@ -149,3 +149,123 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
+
+interface UploadOptions {
+  /** 0–100. Вика се многократно, докато файлът пътува. */
+  onProgress?: (procent: number) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * Качване на файл с показване на прогреса.
+ *
+ * Не минава през `request`, защото `fetch` не умее прогрес при КАЧВАНЕ:
+ * `ReadableStream` в тялото на заявката не се поддържа навсякъде, а
+ * `Response.body` дава прогрес само при изтегляне. XMLHttpRequest си остава
+ * единственото, което съобщава колко байта са излезли — а снимка от
+ * петнайсет мегабайта без прогресна лента изглежда като увиснал панел.
+ */
+export function uploadFile<T>(path: string, file: File, options: UploadOptions = {}): Promise<T> {
+  return izpratiFayl<T>(path, file, options, true);
+}
+
+function izpratiFayl<T>(
+  path: string,
+  file: File,
+  options: UploadOptions,
+  allowRetry: boolean,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const zayavka = new XMLHttpRequest();
+    const forma = new FormData();
+
+    // Името на полето е „file“ — така се казва и параметърът на контролера.
+    forma.append('file', file);
+
+    zayavka.open('POST', path);
+    zayavka.withCredentials = true;
+    zayavka.setRequestHeader('Accept', 'application/json');
+
+    if (accessToken) {
+      zayavka.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    }
+
+    // Content-Type НЕ се задава ръчно. Браузърът го слага сам заедно с
+    // границата на multipart; зададен отвън, границата липсва и сървърът
+    // вижда тяло, което не може да разбере.
+
+    if (options.onProgress) {
+      zayavka.upload.addEventListener('progress', (sabitie) => {
+        // `lengthComputable` е false, когато размерът не е известен. Тогава
+        // процент няма — по-добре нищо, отколкото измислено число.
+        if (sabitie.lengthComputable) {
+          options.onProgress?.(Math.round((sabitie.loaded / sabitie.total) * 100));
+        }
+      });
+    }
+
+    zayavka.addEventListener('load', () => {
+      if (zayavka.status === 401 && allowRetry) {
+        // Токенът е изтекъл, докато файлът е пътувал. Подновява се и
+        // качването се повтаря — което значи, че файлът минава по мрежата
+        // втори път. Приема се: токенът живее петнайсет минути, качването
+        // отнема секунди, и двете да се срещнат е рядкост.
+        refreshAccessToken().then(
+          (podnoven) => {
+            if (podnoven) {
+              izpratiFayl<T>(path, file, options, false).then(resolve, reject);
+              return;
+            }
+
+            reject(greshkaOtXhr(zayavka));
+          },
+          () => reject(greshkaOtXhr(zayavka)),
+        );
+
+        return;
+      }
+
+      if (zayavka.status >= 200 && zayavka.status < 300) {
+        try {
+          resolve(zayavka.responseText ? (JSON.parse(zayavka.responseText) as T) : (undefined as T));
+        } catch {
+          reject(new ApiError('Сървърът върна отговор, който не се чете.', zayavka.status));
+        }
+
+        return;
+      }
+
+      reject(greshkaOtXhr(zayavka));
+    });
+
+    zayavka.addEventListener('error', () =>
+      reject(new ApiError('Няма връзка със сървъра.', 0)));
+
+    zayavka.addEventListener('timeout', () =>
+      reject(new ApiError('Качването отне твърде дълго.', 0)));
+
+    zayavka.addEventListener('abort', () =>
+      reject(new DOMException('Качването беше прекъснато.', 'AbortError')));
+
+    options.signal?.addEventListener('abort', () => zayavka.abort(), { once: true });
+
+    zayavka.send(forma);
+  });
+}
+
+function greshkaOtXhr(zayavka: XMLHttpRequest): ApiError {
+  let title = zayavka.status === 0 ? 'Няма връзка със сървъра.' : `Грешка ${zayavka.status}`;
+  let code: string | undefined;
+  let errors: Record<string, string[]> | undefined;
+
+  try {
+    const problem = JSON.parse(zayavka.responseText) as ProblemDetails;
+    title = problem.title ?? title;
+    code = problem.code;
+    errors = problem.errors;
+  } catch {
+    // тялото не е ProblemDetails
+  }
+
+  return new ApiError(title, zayavka.status, code, errors);
+}

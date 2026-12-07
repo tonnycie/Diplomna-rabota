@@ -1,0 +1,162 @@
+import { api, uploadFile } from './client';
+import type { PagedResult } from './client';
+
+/** Имената на вариантите. Трябва да съвпадат с `MediaVariants` на сървъра. */
+export const VARIANTI = ['thumb', 'card', 'gallery', 'zoom'] as const;
+
+export type Variant = (typeof VARIANTI)[number];
+
+export interface MediaRendition {
+  variant: string;
+  width: number;
+  height: number;
+  format: string;
+  sizeBytes: number;
+  url: string;
+}
+
+export interface MediaListItem {
+  id: string;
+  kind: string;
+  originalFileName: string;
+  contentType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  altText: string | null;
+  title: string | null;
+  createdAt: string;
+
+  /** Оригиналът. */
+  url: string;
+
+  /**
+   * Миниатюрата, или null за снимка, толкова малка, че версия „thumb“ не е
+   * правена. Решетката тогава показва оригинала — той и без това е дребен.
+   */
+  thumbUrl: string | null;
+}
+
+export interface MediaDetail extends Omit<MediaListItem, 'thumbUrl'> {
+  sha256: string;
+  shortDescription: string | null;
+  longDescription: string | null;
+  uploadedByUserId: string | null;
+  updatedAt: string | null;
+  renditions: MediaRendition[];
+}
+
+/**
+ * `alreadyExisted` казва, че файлът вече е бил в библиотеката и е върнат
+ * същият запис. Без него панелът показва „качено“, а в решетката не се
+ * появява нова плочка и човекът не разбира защо.
+ */
+export interface MediaUploadResult {
+  media: MediaDetail;
+  alreadyExisted: boolean;
+}
+
+export interface MediaFilters {
+  search: string;
+  page: number;
+  pageSize: number;
+}
+
+export function tarsiMediya(filtri: MediaFilters): Promise<PagedResult<MediaListItem>> {
+  const zapitvane = new URLSearchParams({
+    page: String(filtri.page),
+    pageSize: String(filtri.pageSize),
+  });
+
+  const tarsene = filtri.search.trim();
+
+  if (tarsene) {
+    zapitvane.set('search', tarsene);
+  }
+
+  return api.get<PagedResult<MediaListItem>>(`/api/media?${zapitvane}`);
+}
+
+export function vzemiFayl(id: string): Promise<MediaDetail> {
+  return api.get<MediaDetail>(`/api/media/${id}`);
+}
+
+export function kachiFayl(
+  file: File,
+  onProgress?: (procent: number) => void,
+  signal?: AbortSignal,
+): Promise<MediaUploadResult> {
+  return uploadFile<MediaUploadResult>('/api/media', file, { onProgress, signal });
+}
+
+export interface MediaChange {
+  altText: string | null;
+  title: string | null;
+  shortDescription: string | null;
+  longDescription: string | null;
+}
+
+export function redaktirayFayl(id: string, promyana: MediaChange): Promise<MediaDetail> {
+  return api.put<MediaDetail>(`/api/media/${id}`, promyana);
+}
+
+export function iztriyFayl(id: string): Promise<void> {
+  return api.delete<void>(`/api/media/${id}`);
+}
+
+/**
+ * Приетите формати, за атрибута `accept` на полето за файл. Това е само
+ * удобство в диалога за избор — истинската проверка е на сървъра, по
+ * подписа на самото съдържание.
+ */
+export const PRIETI_TIPOVE = 'image/jpeg,image/png,image/gif,image/webp,image/avif';
+
+/** Таванът на файла. Същото число като `MediaLimits.MaxFileBytes`. */
+export const TAVAN_BAYTOVE = 15 * 1024 * 1024;
+
+const FORMAT_RAZMER = new Intl.NumberFormat('bg-BG', { maximumFractionDigits: 1 });
+
+/** Размер за човек: „2,4 MB“, „184 KB“. */
+export function razmerPaleno(baytove: number): string {
+  if (baytove < 1024) {
+    return `${baytove} B`;
+  }
+
+  if (baytove < 1024 * 1024) {
+    return `${FORMAT_RAZMER.format(baytove / 1024)} KB`;
+  }
+
+  return `${FORMAT_RAZMER.format(baytove / (1024 * 1024))} MB`;
+}
+
+/**
+ * Адресът за показване в решетката. Миниатюрата, ако има такава; иначе
+ * оригиналът.
+ */
+export function adresZaPlochka(red: MediaListItem): string {
+  return red.thumbUrl ?? red.url;
+}
+
+/**
+ * Проверка преди изпращане. Връща текста на грешката или null. Дублира
+ * част от проверките на сървъра нарочно: по-добре да се откаже тук,
+ * отколкото човекът да чака петнайсет мегабайта да минат по мрежата, за
+ * да му се каже същото.
+ */
+export function kakvoNeENaredSFayla(file: File): string | null {
+  if (file.size === 0) {
+    return `„${file.name}“ е празен файл.`;
+  }
+
+  if (file.size > TAVAN_BAYTOVE) {
+    return `„${file.name}“ е ${razmerPaleno(file.size)}, а таванът е ${razmerPaleno(TAVAN_BAYTOVE)}.`;
+  }
+
+  // Типът от браузъра не е доказателство — затова и сървърът не му вярва.
+  // Тук служи само да отбие очевидното: PDF или видео, пуснато в зоната.
+  if (file.type && !PRIETI_TIPOVE.includes(file.type)) {
+    return `„${file.name}“ не изглежда като снимка в приет формат.`;
+  }
+
+  return null;
+}

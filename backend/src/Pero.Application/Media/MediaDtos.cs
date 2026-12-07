@@ -1,0 +1,93 @@
+namespace Pero.Application.Media;
+
+/// <summary>Ред в библиотеката — толкова, колкото трябва на решетката с плочки.</summary>
+public record MediaListItem(
+    Guid Id,
+    string Kind,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    int Width,
+    int Height,
+    string? AltText,
+    string? Title,
+    DateTimeOffset CreatedAt,
+    string Url,
+    string? ThumbUrl);
+
+public record MediaRenditionItem(
+    string Variant,
+    int Width,
+    int Height,
+    string Format,
+    long SizeBytes,
+    string Url);
+
+public record MediaDetail(
+    Guid Id,
+    string Kind,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    int Width,
+    int Height,
+    string Sha256,
+    string? AltText,
+    string? Title,
+    string? ShortDescription,
+    string? LongDescription,
+    Guid? UploadedByUserId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    string Url,
+    IReadOnlyList<MediaRenditionItem> Renditions);
+
+/// <summary>
+/// Файл за качване. Нарочно не е `IFormFile`: приложният слой не бива да
+/// знае, че отсреща има HTTP — утре същото качване може да дойде от фонов
+/// внос на каталог.
+/// </summary>
+public record MediaUpload(string FileName, long Length, Stream Content);
+
+/// <summary>
+/// Резултатът от качване. `AlreadyExisted` казва, че файлът вече е бил в
+/// библиотеката и е върнат същият запис (решение Р16) — без това панелът
+/// показва „готово“, а в решетката няма нова плочка и човекът не разбира защо.
+/// </summary>
+public record MediaUploadResult(MediaDetail Media, bool AlreadyExisted);
+
+/// <summary>
+/// Файл, готов за отдаване. `ETag` и `LastModified` идват оттук, а не от
+/// контролера: той не знае, че хешът е на целия запис и че две версии на един
+/// запис имат едно и също SHA — с общ ETag браузърът би показал миниатюрата
+/// там, където се иска голямата снимка.
+/// </summary>
+public record MediaFile(
+    Stream Content,
+    string ContentType,
+    string FileName,
+    string ETag,
+    DateTimeOffset LastModified);
+
+public class MediaQuery
+{
+    /// <summary>Търси в името на файла, алт текста и заглавието.</summary>
+    public string? Search { get; set; }
+
+    public string? Kind { get; set; }
+
+    public int Page { get; set; } = 1;
+
+    /// <summary>Двайсет и четири се дели на 2, 3, 4 и 6 — всяка решетка излиза пълна.</summary>
+    public int PageSize { get; set; } = 24;
+}
+
+/// <summary>
+/// Четирите SEO полета от Ф1.3. Само те се редактират: размерите, типът и
+/// хешът идват от самия файл и промяната им би ги направила лъжа.
+/// </summary>
+public record MediaUpdateRequest(
+    string? AltText,
+    string? Title,
+    string? ShortDescription,
+    string? LongDescription);

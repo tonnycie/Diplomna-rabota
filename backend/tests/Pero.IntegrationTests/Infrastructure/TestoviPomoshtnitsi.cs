@@ -82,6 +82,63 @@ public sealed record PotrebitelDetailTyalo(
     int ActiveSessions,
     AuditRedTyalo[] RecentActivity);
 
+/// <summary>Версия в отговора на библиотеката.</summary>
+public sealed record MediaVersiyaTyalo(
+    string Variant,
+    int Width,
+    int Height,
+    string Format,
+    long SizeBytes,
+    string Url);
+
+/// <summary>Отговорът на /api/media/{id} — целият запис със версиите.</summary>
+public sealed record MediaDetailTyalo(
+    Guid Id,
+    string Kind,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    int Width,
+    int Height,
+    string Sha256,
+    string? AltText,
+    string? Title,
+    string? ShortDescription,
+    string? LongDescription,
+    Guid? UploadedByUserId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    string Url,
+    MediaVersiyaTyalo[] Renditions);
+
+/// <summary>
+/// Отговорът на качване. `AlreadyExisted` различава новия запис от върнатия
+/// стар при дедупликация по хеш.
+/// </summary>
+public sealed record KachenoTyalo(MediaDetailTyalo Media, bool AlreadyExisted);
+
+/// <summary>Ред от /api/media.</summary>
+public sealed record MediaRedTyalo(
+    Guid Id,
+    string Kind,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    int Width,
+    int Height,
+    string? AltText,
+    string? Title,
+    DateTimeOffset CreatedAt,
+    string Url,
+    string? ThumbUrl);
+
+public sealed record MediaStranicaTyalo(
+    MediaRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

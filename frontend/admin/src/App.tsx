@@ -10,6 +10,8 @@ import { DobreDoshliPage } from './pages/DobreDoshliPage';
 import { ProduktiPage } from './pages/ProduktiPage';
 import { ProduktForm } from './pages/ProduktForm';
 import { ProduktDetail } from './pages/ProduktDetail';
+import { MediyaDetail } from './pages/MediyaDetail';
+import { MediyaPage } from './pages/MediyaPage';
 import { PotrebiteliPage } from './pages/PotrebiteliPage';
 import { PotrebitelDetail } from './pages/PotrebitelDetail';
 import { PotrebitelNov } from './pages/PotrebitelNov';
@@ -73,6 +75,24 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={REDAKTORI}>
             <ProduktDetail />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'mediya',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager, ROLES.editor]}>
+            <MediyaPage />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'mediya/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager, ROLES.editor]}>
+            <MediyaDetail />
           </ProtectedRoute>
         ),
       },

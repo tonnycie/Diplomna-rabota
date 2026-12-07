@@ -498,5 +498,10 @@ appsettings.Local.json
 # качени и генерирани изображения
 backend/src/Pero.Api/wwwroot/media/
 
+# Хранилището на медийната библиотека (решение Р14: извън wwwroot). Качените
+# файлове са данни, не код — в git влиза само схемата, която ги описва.
+media-store/
+backend/src/Pero.Api/media-store/
+
 # логове на Serilog
 logs/

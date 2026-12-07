@@ -14,6 +14,9 @@ export interface NavItem {
 export const NAVIGATION: NavItem[] = [
   { path: '/', label: 'Табло', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
   { path: '/produkti', label: 'Продукти', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  // Политиката на сървъра е „медия“ — обединението на „каталог“ и
+  // „съдържание“. Трите роли, защото снимки искат и продуктът, и блогът.
+  { path: '/mediya', label: 'Медия', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
   { path: '/porachki', label: 'Поръчки', roles: [ROLES.administrator, ROLES.manager] },
   { path: '/klienti', label: 'Клиенти', roles: [ROLES.administrator, ROLES.manager] },
   { path: '/sadarzhanie', label: 'Съдържание', roles: [ROLES.administrator, ROLES.editor] },

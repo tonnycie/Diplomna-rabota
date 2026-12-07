@@ -1,0 +1,331 @@
+.mediya {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mediya__glava {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mediya__zaglavie {
+  margin: 0;
+  font-size: 26px;
+}
+
+.mediya__opisanie {
+  margin: 6px 0 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
+.mediya__skrito-pole {
+  /* display: none би го извадило от реда на фокусиране, а полето се
+     задейства програмно от бутона — скрито, но живо. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mediya__lenta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.mediya__tarsene {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 14px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  font-family: var(--font-text);
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+
+.mediya__tarsene:focus-visible {
+  border-color: var(--ink);
+  background: var(--white);
+}
+
+/* --- Качвания в момента --- */
+
+.mediya__kachvaniya {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--line2);
+  overflow: hidden;
+}
+
+.mediya__kachvane {
+  padding: 10px 14px;
+  background: var(--white);
+  font-size: 13px;
+}
+
+.mediya__kachvane-red {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mediya__kachvane-ime {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mediya__kachvane-sastoyanie {
+  flex: 0 0 auto;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mediya__kachvane--gotovo .mediya__kachvane-sastoyanie {
+  color: var(--success);
+}
+
+.mediya__kachvane--veche .mediya__kachvane-sastoyanie {
+  color: var(--gold-dark);
+}
+
+.mediya__kachvane--greshka .mediya__kachvane-sastoyanie {
+  color: var(--error);
+}
+
+.mediya__kachvane-greshka {
+  margin: 6px 0 0;
+  color: var(--error);
+  font-size: 12.5px;
+}
+
+.mediya__kachvane--deystvie {
+  text-align: right;
+}
+
+.mediya__lentichka {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--cream);
+  overflow: hidden;
+}
+
+.mediya__lentichka-pulnezh {
+  height: 100%;
+  background: var(--ink);
+
+  /* Преходът изглажда скоковете: при голям файл събитията идват на
+     неравни интервали и лентата би подскачала. */
+  transition: width 140ms linear;
+}
+
+/* --- Зоната с решетката --- */
+
+.mediya__zona {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.mediya__zona--vlachi {
+  border-color: var(--ink);
+  border-style: dashed;
+}
+
+.mediya__pokrivalo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--white) 86%, transparent);
+  font-size: 15px;
+  font-weight: 600;
+
+  /* Покривалото не бива да приема събитията на влаченето: щом се появи, то
+     застава под показалеца, зоната получава dragleave и покривалото
+     изчезва — и така на всеки кадър. */
+  pointer-events: none;
+}
+
+.mediya__reshetka {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mediya__plochka {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: inherit;
+  text-decoration: none;
+}
+
+.mediya__plochka:hover {
+  border-color: var(--ink);
+}
+
+.mediya__kadar {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: calc(var(--radius) - 4px);
+
+  /* Крем, не --bg: --bg е #FFFFFF, също като картона на плочката, и PNG с
+     прозрачен фон би се слял с него — не се вижда докъде стига снимката. */
+  background: var(--cream);
+  overflow: hidden;
+}
+
+.mediya__kadar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  /* contain, не cover: в библиотеката човек търси коя снимка е, а
+     изрязването отрязва точно това, по което я познава. */
+  object-fit: contain;
+}
+
+.mediya__plochka-ime {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mediya__plochka-red {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mediya__znak {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--cream);
+  color: var(--gold-dark);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* --- Празно и странициране --- */
+
+.mediya__prazno {
+  padding: 48px 24px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  text-align: center;
+}
+
+.mediya__prazno h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.mediya__prazno p {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
+.mediya__stranici {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mediya__broyach {
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.mediya__butoni {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mediya__butone {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mediya__butone:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.mediya__butone:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mediya__butone--glaven {
+  flex: 0 0 auto;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+
+.mediya__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+  cursor: pointer;
+}
+
+.mediya__link:hover {
+  text-decoration-color: currentColor;
+}
