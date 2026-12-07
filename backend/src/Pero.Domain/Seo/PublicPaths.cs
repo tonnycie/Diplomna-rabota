@@ -1,3 +1,5 @@
+using Pero.Domain.Catalog;
+
 namespace Pero.Domain.Seo;
 
 /// <summary>
@@ -12,6 +14,8 @@ public static class PublicPaths
 
     public const string BrandPrefix = "/marka/";
 
+    public const string TagPrefix = "/podaraci/";
+
     public static string Category(string slug) => CategoryPrefix + slug;
 
     public static string Brand(string slug) => BrandPrefix + slug;
@@ -23,4 +27,29 @@ public static class PublicPaths
     /// </summary>
     public static string Series(string brandSlug, string seriesSlug) =>
         BrandPrefix + brandSlug + "/" + seriesSlug;
+
+    /// <summary>
+    /// Адресът на тага, или null за свободните етикети: те са за вътрешна
+    /// употреба и нямат страница, значи няма и какво да се пренасочва.
+    ///
+    /// Адресът носи вида, защото slug-ът е уникален само в рамките на вида:
+    /// „Коледа“ може да е и повод, и свободен етикет с друго значение.
+    /// </summary>
+    public static string? Tag(TagKind kind, string slug) =>
+        OtrezakNaVida(kind) is { } otrezak
+            ? TagPrefix + otrezak + "/" + slug
+            : null;
+
+    /// <summary>
+    /// Отрезъкът на вида в адреса. Етап 7 строи маршрутите на витрината
+    /// оттук, а не от свои низове — иначе пренасочванията, записани от днес,
+    /// ще сочат към адреси, които никой не сервира.
+    /// </summary>
+    public static string? OtrezakNaVida(TagKind kind) => kind switch
+    {
+        TagKind.Occasion => "povod",
+        TagKind.Recipient => "poluchatel",
+        TagKind.Profession => "profesiya",
+        _ => null,
+    };
 }

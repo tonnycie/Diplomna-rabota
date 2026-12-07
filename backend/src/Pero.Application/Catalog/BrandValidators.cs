@@ -1,4 +1,5 @@
 using FluentValidation;
+using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 
 namespace Pero.Application.Catalog;
@@ -39,6 +40,17 @@ internal static class TaxonomyRules
         pravilo
             .NotEmpty().WithMessage("Името е задължително.")
             .MaximumLength(200).WithMessage("Името е до 200 знака.");
+
+    /// <summary>
+    /// Видът на тага. Проверява се тук, за да е грешка по поле: услугата
+    /// после го разбора без уговорки.
+    /// </summary>
+    public static IRuleBuilderOptions<T, string> Vid<T>(IRuleBuilder<T, string> pravilo) =>
+        pravilo
+            .NotEmpty().WithMessage("Видът е задължителен.")
+            .Must(vid => Enum.TryParse<TagKind>(vid, ignoreCase: true, out _))
+            .WithMessage("Непознат вид таг. Възможните са: "
+                + string.Join(", ", Enum.GetNames<TagKind>()));
 
     public static IRuleBuilderOptions<T, string> Adres<T>(IRuleBuilder<T, string> pravilo) =>
         pravilo

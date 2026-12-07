@@ -219,6 +219,40 @@ public sealed record SeriyaDetailTyalo(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
+/// <summary>Ред от таблицата с тагове.</summary>
+public sealed record TagRedTyalo(
+    Guid Id,
+    string Kind,
+    string Name,
+    string Slug,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt);
+
+public sealed record TagStranicaTyalo(
+    TagRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Отговорът на /api/tags/{id}. `Url` е null за свободните етикети.</summary>
+public sealed record TagDetailTyalo(
+    Guid Id,
+    string Kind,
+    string Name,
+    string Slug,
+    string? Url,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
 /// <summary>Ред от UrlRedirects, прочетен направо от базата.</summary>
 public sealed record PrenasochvaneRed(string FromPath, string ToPath, int StatusCode);
 
