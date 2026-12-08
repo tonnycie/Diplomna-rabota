@@ -21,6 +21,8 @@ public static class DependencyInjection
         services.AddScoped<IBrandService, BrandService>();
         services.AddScoped<ISeriesService, SeriesService>();
         services.AddScoped<ITagService, TagService>();
+        services.AddScoped<IAttributeGroupService, AttributeGroupService>();
+        services.AddScoped<IAttributeService, AttributeService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

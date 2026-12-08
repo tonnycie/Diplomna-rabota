@@ -42,4 +42,23 @@ public interface ICategoryService
         CancellationToken cancellationToken = default);
 
     Task<Result<bool>> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Филтрите на категорията, подредени. Когато категорията няма свои,
+    /// връща тези на най-близкия предшественик, който има — вижте
+    /// <see cref="CategoryAttributesResult"/>.
+    /// </summary>
+    Task<Result<CategoryAttributesResult>> GetAttributesAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Цялата връзка наведнъж: списъкът заменя предишния и редът му става
+    /// редът на филтрите. Записва се върху самата категория, дори когато
+    /// дотогава е наследявала.
+    /// </summary>
+    Task<Result<CategoryAttributesResult>> SetAttributesAsync(
+        Guid id,
+        CategoryAttributesRequest request,
+        CancellationToken cancellationToken = default);
 }

@@ -87,3 +87,27 @@ public class CategoryReorderRequestValidator : AbstractValidator<CategoryReorder
             .NotEqual(Guid.Empty).WithMessage("Празно ид в подредбата.");
     }
 }
+
+public class CategoryAttributesRequestValidator : AbstractValidator<CategoryAttributesRequest>
+{
+    public CategoryAttributesRequestValidator()
+    {
+        RuleFor(request => request.Attributes)
+            .NotNull().WithMessage("Липсва списъкът с филтрите.");
+
+        RuleForEach(request => request.Attributes)
+            .Must(vrazka => vrazka.AttributeId != Guid.Empty)
+            .WithMessage("Празно ид в списъка с филтрите.");
+
+        // Един атрибут два пъти значи два филтъра с едно име в лентата
+        // отстрани. Тук става грешка по поле, вместо изненада от съставния
+        // ключ в базата.
+        RuleFor(request => request.Attributes)
+            .Must(spisak => spisak
+                .Select(vrazka => vrazka.AttributeId)
+                .Distinct()
+                .Count() == spisak.Count)
+            .When(request => request.Attributes is not null)
+            .WithMessage("Един атрибут е посочен два пъти.");
+    }
+}

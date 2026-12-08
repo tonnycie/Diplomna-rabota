@@ -13,6 +13,7 @@ import { Pole } from '../components/Pole';
 import { PoleSnimka } from '../components/PoleSnimka';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
+import { KategoriyaFiltri } from './KategoriyaFiltri';
 import './TaksonomiyaForma.css';
 
 interface Stoynosti {
@@ -326,9 +327,21 @@ export function KategoriyaForm() {
     </>
   );
 
+  // Филтрите се пишат по своя крайна точка и всяко действие там записва
+  // веднага, затова табът не участва в „има несъхранени промени“ на формата.
+  const filtri = nova ? (
+    <p className="forma__podskazka">
+      Филтрите се избират след записа на категорията: връзката иска и двете страни.
+      Докато ги няма, категорията наследява тези на родителя си.
+    </p>
+  ) : (
+    <KategoriyaFiltri kategoriyaId={id ?? ''} />
+  );
+
   const tabove: FormTab[] = [
     { id: 'osnovni', label: 'Основни', errors: greshkiVOsnovni, content: osnovni },
     { id: 'seo', label: 'SEO', errors: greshkiVSeo, content: seo },
+    { id: 'filtri', label: 'Филтри', content: filtri },
   ];
 
   return (

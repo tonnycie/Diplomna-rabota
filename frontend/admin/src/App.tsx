@@ -18,6 +18,9 @@ import { MarkiPage } from './pages/MarkiPage';
 import { MarkaForm } from './pages/MarkaForm';
 import { TagovePage } from './pages/TagovePage';
 import { TagForm } from './pages/TagForm';
+import { AtributiPage } from './pages/AtributiPage';
+import { AtributForm } from './pages/AtributForm';
+import { AtributniGrupiPage } from './pages/AtributniGrupiPage';
 import { PotrebiteliPage } from './pages/PotrebiteliPage';
 import { PotrebitelDetail } from './pages/PotrebitelDetail';
 import { PotrebitelNov } from './pages/PotrebitelNov';
@@ -163,6 +166,41 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <TagForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'atributi',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <AtributiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Пред atributi/:id, иначе „nov“ се чете като ид.
+        path: 'atributi/nov',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <AtributForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Също пред atributi/:id — „grupi“ не е ид.
+        path: 'atributi/grupi',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <AtributniGrupiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'atributi/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <AtributForm />
           </ProtectedRoute>
         ),
       },

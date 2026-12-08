@@ -90,6 +90,52 @@ export function premestiKategoriya(id: string, telo: CategoryMove): Promise<Cate
   return api.post<CategoryDetail>(`/api/categories/${id}/move`, telo);
 }
 
+/**
+ * Един филтър в категорията. Връзката носи реда и свитостта, останалото идва
+ * от атрибута, за да не се чете всеки атрибут поотделно.
+ */
+export interface CategoryAttributeItem {
+  attributeId: string;
+  name: string;
+  slug: string;
+  inputKind: string;
+  helpText: string | null;
+  unit: string | null;
+  isVariantAxis: boolean;
+  valueCount: number;
+  sortOrder: number;
+  isCollapsed: boolean;
+  isActive: boolean;
+}
+
+/**
+ * Филтрите на категорията. Когато няма свои, сървърът връща тези на
+ * най-близкия предшественик и казва чии са — `inheritedFromCategoryId`.
+ */
+export interface CategoryAttributesResult {
+  categoryId: string;
+  inheritedFromCategoryId: string | null;
+  inheritedFromName: string | null;
+  attributes: CategoryAttributeItem[];
+}
+
+export interface CategoryAttributeBinding {
+  attributeId: string;
+  isCollapsed: boolean;
+}
+
+export function vzemiFiltrite(id: string): Promise<CategoryAttributesResult> {
+  return api.get<CategoryAttributesResult>(`/api/categories/${id}/attributes`);
+}
+
+/** Цялата връзка наведнъж: редът в списъка става редът на филтрите. */
+export function zadaiFiltrite(
+  id: string,
+  attributes: CategoryAttributeBinding[],
+): Promise<CategoryAttributesResult> {
+  return api.put<CategoryAttributesResult>(`/api/categories/${id}/attributes`, { attributes });
+}
+
 export function iztriyKategoriya(id: string): Promise<void> {
   return api.delete<void>(`/api/categories/${id}`);
 }

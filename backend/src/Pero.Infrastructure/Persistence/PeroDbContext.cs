@@ -83,6 +83,14 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<Tag> Tags => Set<Tag>();
 
+    public DbSet<AttributeGroup> AttributeGroups => Set<AttributeGroup>();
+
+    public DbSet<ProductAttribute> Attributes => Set<ProductAttribute>();
+
+    public DbSet<AttributeValue> AttributeValues => Set<AttributeValue>();
+
+    public DbSet<CategoryAttribute> CategoryAttributes => Set<CategoryAttribute>();
+
     public DbSet<UrlRedirect> UrlRedirects => Set<UrlRedirect>();
 
     protected override void OnModelCreating(ModelBuilder builder)

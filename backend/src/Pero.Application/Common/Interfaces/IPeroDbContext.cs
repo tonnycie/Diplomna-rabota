@@ -52,6 +52,18 @@ public interface IPeroDbContext
 
     DbSet<Tag> Tags { get; }
 
+    /// <summary>Групите за спецификациите: „Писане“, „Размери“.</summary>
+    DbSet<AttributeGroup> AttributeGroups { get; }
+
+    /// <summary>Атрибутите — четвъртата ос: свойството.</summary>
+    DbSet<ProductAttribute> Attributes { get; }
+
+    /// <summary>Речникът на стойностите за списък, множество и мостра.</summary>
+    DbSet<AttributeValue> AttributeValues { get; }
+
+    /// <summary>Кои атрибути са филтри в коя категория и в какъв ред.</summary>
+    DbSet<CategoryAttribute> CategoryAttributes { get; }
+
     /// <summary>
     /// Пренасочванията. Пълни се от Етап 3, чете се от Етап 7 — всяка
     /// заявка, която иначе би станала 404, първо пита тук.

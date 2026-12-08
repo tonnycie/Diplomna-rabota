@@ -253,6 +253,65 @@ public sealed record TagDetailTyalo(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
+/// <summary>Група за спецификациите.</summary>
+public sealed record GrupaTyalo(Guid Id, string Name, int SortOrder, int AttributeCount);
+
+/// <summary>Стойност от речника на атрибут.</summary>
+public sealed record StoynostTyalo(
+    Guid Id,
+    Guid AttributeId,
+    string Name,
+    string? ShortLabel,
+    string Slug,
+    string? SwatchHex,
+    string? SwatchHex2,
+    Guid? SwatchMediaAssetId,
+    int SortOrder,
+    bool IsActive);
+
+/// <summary>Ред от таблицата с атрибути.</summary>
+public sealed record AtributRedTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string InputKind,
+    Guid? AttributeGroupId,
+    string? GroupName,
+    bool IsVariantAxis,
+    bool IsFilterable,
+    string? Unit,
+    int ValueCount,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt);
+
+public sealed record AtributStranicaTyalo(
+    AtributRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Отговорът на /api/attributes/{id}.</summary>
+public sealed record AtributDetailTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string InputKind,
+    Guid? AttributeGroupId,
+    string? GroupName,
+    bool IsVariantAxis,
+    bool IsFilterable,
+    string? HelpText,
+    string? Unit,
+    int SortOrder,
+    bool IsActive,
+    bool AllowsValues,
+    bool CanBeVariantAxis,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    StoynostTyalo[] Values);
+
 /// <summary>Ред от UrlRedirects, прочетен направо от базата.</summary>
 public sealed record PrenasochvaneRed(string FromPath, string ToPath, int StatusCode);
 
@@ -275,6 +334,27 @@ public sealed record KategoriyaDetailTyalo(
     DateTimeOffset? UpdatedAt,
     TrohaTyalo[] Breadcrumbs,
     KategoriyaVazelTyalo[] Children);
+
+/// <summary>Един филтър в категория.</summary>
+public sealed record KategoriyaFiltarTyalo(
+    Guid AttributeId,
+    string Name,
+    string Slug,
+    string InputKind,
+    string? HelpText,
+    string? Unit,
+    bool IsVariantAxis,
+    int ValueCount,
+    int SortOrder,
+    bool IsCollapsed,
+    bool IsActive);
+
+/// <summary>Отговорът на /api/categories/{id}/attributes.</summary>
+public sealed record KategoriyaFiltriTyalo(
+    Guid CategoryId,
+    Guid? InheritedFromCategoryId,
+    string? InheritedFromName,
+    KategoriyaFiltarTyalo[] Attributes);
 
 public static class TestoviPomoshtnitsi
 {
