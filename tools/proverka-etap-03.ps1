@@ -294,25 +294,32 @@ if ($shtarkel.Kod -eq 201) { $slugShtarkel = ($shtarkel.Telo | ConvertFrom-Json)
 Otchet '8. Golyamata bukva i shtu-to izlizat pravilno' `
     ($slugShtarkel -eq $SLUG_SHTARKEL) ('poluchen: ' + $slugShtarkel)
 
-# Sedmo nivo: tavanat e shest (CategoryTree.MaxDepth).
+# Tavanat e shest nivata (CategoryTree.MaxDepth), znachi nay-dalbokoto
+# pozvoleno nivo e dalbochina 5 - koren plus pet.
+#
+# Proveryava se DALBOCHINATA, ne kolko pati e minal cikalat: broyat na
+# uspeshnite sazdavaniya zavisi ot tova kolko dalboko e veche `p03-drug-koren`,
+# a zakovan broi bi bil tvardenie za dannite, ne za povedenieto. Parviyat vid
+# na tazi proverka chakashe chetiri i padashe, dokato kodat e veren.
 $predishen = $idDrug
-$nivata = 0
+$nayDalboko = -1
 $posledenKod = 0
 
-for ($nivo = 2; $nivo -le 7; $nivo++) {
+for ($nivo = 1; $nivo -le 7; $nivo++) {
     $ime = $PREFIKS + 'nivo-' + $nivo
     $otg = SazdayKategoriya $ime $ime $predishen
     $posledenKod = $otg.Kod
 
     if ($otg.Kod -ne 201) { break }
 
-    $predishen = ($otg.Telo | ConvertFrom-Json).id
-    $nivata++
+    $razbrano = $otg.Telo | ConvertFrom-Json
+    $predishen = $razbrano.id
+    $nayDalboko = [int]$razbrano.depth
 }
 
-Otchet '9. Sedmoto nivo se otkazva' `
-    ($posledenKod -eq 400 -and $nivata -eq 4) `
-    ('posleden kod: ' + $posledenKod + ', dobaveni nivata: ' + $nivata)
+Otchet '9. Darvoto spira na shesto nivo' `
+    ($posledenKod -eq 400 -and $nayDalboko -eq 5) `
+    ('posleden kod: ' + $posledenKod + ', nay-dalboko sazdadeno: ' + $nayDalboko)
 
 if ($tokenRedaktor) {
     $chetene = Zayavka ($api + '/api/categories') 'GET' $null $tokenRedaktor
