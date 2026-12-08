@@ -431,6 +431,208 @@ public class CategoryService : ICategoryService
         return Result<bool>.Success(true);
     }
 
+    public async Task<Result<CategoryAttributesResult>> GetAttributesAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var kategoriya = await _context.Categories
+            .AsNoTracking()
+            .FirstOrDefaultAsync(red => red.Id == id, cancellationToken);
+
+        if (kategoriya is null)
+        {
+            return Result<CategoryAttributesResult>.Failure(
+                "category.not_found", "Няма такава категория.");
+        }
+
+        var svoi = await FiltriAsync([id], cancellationToken);
+
+        if (svoi.TryGetValue(id, out var moi))
+        {
+            return Result<CategoryAttributesResult>.Success(
+                new CategoryAttributesResult(id, null, null, moi));
+        }
+
+        // Няма свои: търси се най-близкият предшественик с връзка. Пътят е от
+        // корена надолу, затова се обхожда отзад напред — а всички
+        // предшественици се питат с една заявка, не с по една на ниво.
+        var predshestvenici = CategoryTree.IdsInPath(kategoriya.Path)
+            .Where(predshestvenik => predshestvenik != id)
+            .ToList();
+
+        if (predshestvenici.Count > 0)
+        {
+            var nagore = await FiltriAsync(predshestvenici, cancellationToken);
+
+            for (var nomer = predshestvenici.Count - 1; nomer >= 0; nomer--)
+            {
+                if (!nagore.TryGetValue(predshestvenici[nomer], out var nasledeni))
+                {
+                    continue;
+                }
+
+                var ime = await _context.Categories
+                    .AsNoTracking()
+                    .Where(red => red.Id == predshestvenici[nomer])
+                    .Select(red => red.Name)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                return Result<CategoryAttributesResult>.Success(
+                    new CategoryAttributesResult(
+                        id, predshestvenici[nomer], ime, nasledeni));
+            }
+        }
+
+        return Result<CategoryAttributesResult>.Success(
+            new CategoryAttributesResult(id, null, null, []));
+    }
+
+    public async Task<Result<CategoryAttributesResult>> SetAttributesAsync(
+        Guid id,
+        CategoryAttributesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Categories.AnyAsync(red => red.Id == id, cancellationToken))
+        {
+            return Result<CategoryAttributesResult>.Failure(
+                "category.not_found", "Няма такава категория.");
+        }
+
+        var poiskani = request.Attributes;
+        var idta = poiskani.Select(vrazka => vrazka.AttributeId).ToList();
+
+        // Проверката за повторения е и във валидатора, за да стане грешка по
+        // поле. Тук е втори път, защото услугата се вика и от сеитбата: при
+        // повторение съставният ключ би гръмнал с изключение от базата.
+        if (idta.Distinct().Count() != idta.Count)
+        {
+            return Result<CategoryAttributesResult>.Failure(
+                "category.attributes_mismatch",
+                "Един атрибут е посочен два пъти в списъка с филтрите.");
+        }
+
+        var namereni = await _context.Attributes
+            .AsNoTracking()
+            .Where(atribut => idta.Contains(atribut.Id))
+            .Select(atribut => new { atribut.Id, atribut.Name, atribut.IsFilterable })
+            .ToListAsync(cancellationToken);
+
+        if (namereni.Count != idta.Count)
+        {
+            return Result<CategoryAttributesResult>.Failure(
+                "attribute.not_found",
+                "Един от посочените атрибути го няма. Отвори списъка пак и опитай.");
+        }
+
+        // Атрибут, който не е отметнат като филтър, не става филтър тук:
+        // „IsFilterable“ казва дали свойството въобще се филтрира — има ли
+        // помощен текст, става ли за лента отстрани. Връзката казва само къде
+        // и в какъв ред. Инак категория би имала филтър, който самият атрибут
+        // отрича, и витрината в Етап 7 не би знала на кое да вярва.
+        var nefiltar = namereni.Find(atribut => !atribut.IsFilterable);
+
+        if (nefiltar is not null)
+        {
+            return Result<CategoryAttributesResult>.Failure(
+                "attribute.not_filterable",
+                $"„{nefiltar.Name}“ не е отметнат като филтър. Отметни го в атрибута.");
+        }
+
+        var sega = await _context.CategoryAttributes
+            .Where(vrazka => vrazka.CategoryId == id)
+            .ToListAsync(cancellationToken);
+
+        var poId = sega.ToDictionary(vrazka => vrazka.AttributeId);
+        var zapazeni = new HashSet<Guid>();
+
+        // Съществуващите редове се ПРОМЕНЯТ, а не се трият и създават наново:
+        // ключът е съставен (категория, атрибут), а изтриване и вкарване на
+        // същия ключ в едно записване зависи от реда, в който EF ги нарежда.
+        for (var nomer = 0; nomer < poiskani.Count; nomer++)
+        {
+            var iskan = poiskani[nomer];
+
+            zapazeni.Add(iskan.AttributeId);
+
+            if (poId.TryGetValue(iskan.AttributeId, out var vrazka))
+            {
+                vrazka.SortOrder = nomer;
+                vrazka.IsCollapsed = iskan.IsCollapsed;
+
+                continue;
+            }
+
+            _context.CategoryAttributes.Add(new CategoryAttribute
+            {
+                CategoryId = id,
+                AttributeId = iskan.AttributeId,
+                SortOrder = nomer,
+                IsCollapsed = iskan.IsCollapsed,
+            });
+        }
+
+        foreach (var vrazka in sega.Where(red => !zapazeni.Contains(red.AttributeId)))
+        {
+            _context.CategoryAttributes.Remove(vrazka);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetAttributesAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Филтрите на изброените категории, с данните на атрибута. Една заявка за
+    /// целия списък: наследяването пита цял път наведнъж, а по една заявка на
+    /// ниво прави шест заявки за една страница на витрината.
+    /// </summary>
+    private async Task<Dictionary<Guid, List<CategoryAttributeItem>>> FiltriAsync(
+        IReadOnlyList<Guid> kategorii,
+        CancellationToken cancellationToken)
+    {
+        // Анонимен тип, после `ToString()` в паметта — видът е enum с
+        // преобразуване към низ, а превода му в SQL не бива да се разчита.
+        var redove = await _context.CategoryAttributes
+            .AsNoTracking()
+            .Where(vrazka => kategorii.Contains(vrazka.CategoryId))
+            .OrderBy(vrazka => vrazka.SortOrder)
+            .Select(vrazka => new
+            {
+                vrazka.CategoryId,
+                vrazka.AttributeId,
+                vrazka.Attribute!.Name,
+                Slug = vrazka.Attribute!.Slug,
+                Kind = vrazka.Attribute!.InputKind,
+                HelpText = vrazka.Attribute!.HelpText,
+                Unit = vrazka.Attribute!.Unit,
+                IsVariantAxis = vrazka.Attribute!.IsVariantAxis,
+                ValueCount = vrazka.Attribute!.Values.Count,
+                vrazka.SortOrder,
+                vrazka.IsCollapsed,
+                IsActive = vrazka.Attribute!.IsActive,
+            })
+            .ToListAsync(cancellationToken);
+
+        return redove
+            .GroupBy(red => red.CategoryId)
+            .ToDictionary(
+                grupa => grupa.Key,
+                grupa => grupa
+                    .Select(red => new CategoryAttributeItem(
+                        red.AttributeId,
+                        red.Name,
+                        red.Slug,
+                        red.Kind.ToString(),
+                        red.HelpText,
+                        red.Unit,
+                        red.IsVariantAxis,
+                        red.ValueCount,
+                        red.SortOrder,
+                        red.IsCollapsed,
+                        red.IsActive))
+                    .ToList());
+    }
+
     /// <summary>
     /// Слага възела на поискания номер между новите му братя и пренумерира
     /// всички от нула. Пренумеруването е нарочно: иначе два възела остават с

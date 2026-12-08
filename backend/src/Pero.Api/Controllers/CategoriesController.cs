@@ -92,6 +92,30 @@ public class CategoriesController : ApiControllerBase
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         BezSadarzhanie(await _kategorii.DeleteAsync(id, cancellationToken));
 
+    /// <summary>
+    /// Филтрите на категорията, подредени. Отговорът казва и чии са, когато
+    /// категорията ги наследява от предшественик.
+    /// </summary>
+    [HttpGet("{id:guid}/attributes")]
+    public async Task<IActionResult> GetAttributes(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _kategorii.GetAttributesAsync(id, cancellationToken));
+
+    /// <summary>
+    /// Цялата връзка наведнъж — редът в списъка е редът на филтрите. Отделна
+    /// точка от PUT на категорията, а не поле в него: филтрите се подреждат с
+    /// влачене и се пращат десетина пъти, докато името и SEO полетата се
+    /// пишат веднъж, и двете неща не бива да минават през една заявка.
+    /// </summary>
+    [HttpPut("{id:guid}/attributes")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> SetAttributes(
+        Guid id,
+        CategoryAttributesRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _kategorii.SetAttributesAsync(id, request, cancellationToken));
+
     private IActionResult Otgovor<T>(Result<T> rezultat) => rezultat.Succeeded
         ? Ok(rezultat.Value)
         : Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);

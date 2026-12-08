@@ -335,6 +335,27 @@ public sealed record KategoriyaDetailTyalo(
     TrohaTyalo[] Breadcrumbs,
     KategoriyaVazelTyalo[] Children);
 
+/// <summary>Един филтър в категория.</summary>
+public sealed record KategoriyaFiltarTyalo(
+    Guid AttributeId,
+    string Name,
+    string Slug,
+    string InputKind,
+    string? HelpText,
+    string? Unit,
+    bool IsVariantAxis,
+    int ValueCount,
+    int SortOrder,
+    bool IsCollapsed,
+    bool IsActive);
+
+/// <summary>Отговорът на /api/categories/{id}/attributes.</summary>
+public sealed record KategoriyaFiltriTyalo(
+    Guid CategoryId,
+    Guid? InheritedFromCategoryId,
+    string? InheritedFromName,
+    KategoriyaFiltarTyalo[] Attributes);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>
