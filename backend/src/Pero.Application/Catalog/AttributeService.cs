@@ -1,0 +1,730 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Pero.Application.Common.Interfaces;
+using Pero.Application.Common.Models;
+using Pero.Domain.Catalog;
+using Pero.Domain.Common;
+
+namespace Pero.Application.Catalog;
+
+/// <summary>
+/// Атрибутите и речниците им. Стойностите са тук, а не в отделна услуга,
+/// защото всяко действие по тях минава през едно и също питане: носи ли този
+/// ВИД атрибут речник изобщо. Разделени, проверката щеше да е на две места.
+/// </summary>
+public class AttributeService : IAttributeService
+{
+    private readonly IPeroDbContext _context;
+    private readonly ILogger<AttributeService> _logger;
+
+    public AttributeService(IPeroDbContext context, ILogger<AttributeService> logger)
+    {
+        _context = context;
+        _logger = logger;
+    }
+
+    public async Task<PagedResult<AttributeListItem>> SearchAsync(
+        AttributeQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var atributi = _context.Attributes.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var tarsene = $"%{query.Search.Trim()}%";
+
+            atributi = atributi.Where(atribut =>
+                EF.Functions.Like(atribut.Name, tarsene)
+                || EF.Functions.Like(atribut.Slug, tarsene));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Kind)
+            && Enum.TryParse<AttributeInputKind>(query.Kind, ignoreCase: true, out var vid))
+        {
+            atributi = atributi.Where(atribut => atribut.InputKind == vid);
+        }
+
+        if (query.GroupId is { } grupa)
+        {
+            atributi = atributi.Where(atribut => atribut.AttributeGroupId == grupa);
+        }
+
+        if (query.IsVariantAxis is { } os)
+        {
+            atributi = atributi.Where(atribut => atribut.IsVariantAxis == os);
+        }
+
+        if (query.IsFilterable is { } filtar)
+        {
+            atributi = atributi.Where(atribut => atribut.IsFilterable == filtar);
+        }
+
+        if (query.IsActive is { } aktivni)
+        {
+            atributi = atributi.Where(atribut => atribut.IsActive == aktivni);
+        }
+
+        var obshto = await atributi.CountAsync(cancellationToken);
+
+        // Анонимен тип, после `ToString()` в паметта — видът е enum с
+        // преобразуване към низ, а превода му в SQL не бива да се разчита.
+        var stranica = await Podredi(atributi, query)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(atribut => new
+            {
+                atribut.Id,
+                atribut.Name,
+                atribut.Slug,
+                atribut.InputKind,
+                atribut.AttributeGroupId,
+                GroupName = atribut.Group == null ? null : atribut.Group.Name,
+                atribut.IsVariantAxis,
+                atribut.IsFilterable,
+                atribut.Unit,
+                ValueCount = atribut.Values.Count,
+                atribut.SortOrder,
+                atribut.IsActive,
+                atribut.CreatedAt,
+            })
+            .ToListAsync(cancellationToken);
+
+        var redove = stranica
+            .Select(atribut => new AttributeListItem(
+                atribut.Id,
+                atribut.Name,
+                atribut.Slug,
+                atribut.InputKind.ToString(),
+                atribut.AttributeGroupId,
+                atribut.GroupName,
+                atribut.IsVariantAxis,
+                atribut.IsFilterable,
+                atribut.Unit,
+                atribut.ValueCount,
+                atribut.SortOrder,
+                atribut.IsActive,
+                atribut.CreatedAt))
+            .ToList();
+
+        return new PagedResult<AttributeListItem>(redove, query.Page, query.PageSize, obshto);
+    }
+
+    public async Task<Result<AttributeDetail>> GetAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var atribut = await _context.Attributes
+            .AsNoTracking()
+            .Include(red => red.Group)
+            .FirstOrDefaultAsync(red => red.Id == id, cancellationToken);
+
+        if (atribut is null)
+        {
+            return Result<AttributeDetail>.Failure("attribute.not_found", "Няма такъв атрибут.");
+        }
+
+        var stoynosti = await StoynostiAsync(id, cancellationToken);
+
+        return Result<AttributeDetail>.Success(Podroben(atribut, stoynosti));
+    }
+
+    public async Task<Result<AttributeDetail>> CreateAsync(
+        AttributeCreateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        // Видът минава през валидатора, значи стигне ли дотук, се разбора.
+        var vid = Enum.Parse<AttributeInputKind>(request.InputKind, ignoreCase: true);
+
+        var prechka = ProveriSachetanieto(vid, request.IsVariantAxis, request.IsFilterable,
+            request.HelpText, request.Unit);
+
+        if (prechka is not null)
+        {
+            return Result<AttributeDetail>.Failure(prechka.Value.Kod, prechka.Value.Greshka);
+        }
+
+        if (request.AttributeGroupId is { } grupa
+            && !await _context.AttributeGroups.AnyAsync(red => red.Id == grupa, cancellationToken))
+        {
+            return Result<AttributeDetail>.Failure(
+                "attribute_group.not_found", "Избраната група не съществува.");
+        }
+
+        var slug = Slug.Create(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
+
+        if (await SlugEZaetAsync(slug, null, cancellationToken))
+        {
+            return Result<AttributeDetail>.Failure("taxonomy.slug_taken", ZaetSaobshtenie(slug));
+        }
+
+        var id = Guid.CreateVersion7();
+
+        var atribut = new ProductAttribute
+        {
+            Id = id,
+            AttributeGroupId = request.AttributeGroupId,
+            Name = request.Name.Trim(),
+            Slug = slug,
+            InputKind = vid,
+            IsVariantAxis = request.IsVariantAxis,
+            IsFilterable = request.IsFilterable,
+            HelpText = Prazno(request.HelpText),
+            Unit = Prazno(request.Unit),
+            SortOrder = await SledvashtaPoziciyaAsync(request.AttributeGroupId, cancellationToken),
+            IsActive = request.IsActive,
+        };
+
+        _context.Attributes.Add(atribut);
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException greshka)
+        {
+            if (await SlugEZaetAsync(slug, id, cancellationToken))
+            {
+                _logger.LogWarning(greshka, "Два атрибута с адрес {Slug}", slug);
+
+                return Result<AttributeDetail>.Failure(
+                    "taxonomy.slug_taken", ZaetSaobshtenie(slug));
+            }
+
+            throw;
+        }
+
+        return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<Result<AttributeDetail>> UpdateAsync(
+        Guid id,
+        AttributeUpdateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var atribut = await _context.Attributes
+            .FirstOrDefaultAsync(red => red.Id == id, cancellationToken);
+
+        if (atribut is null)
+        {
+            return Result<AttributeDetail>.Failure("attribute.not_found", "Няма такъв атрибут.");
+        }
+
+        var vid = Enum.Parse<AttributeInputKind>(request.InputKind, ignoreCase: true);
+
+        var prechka = ProveriSachetanieto(vid, request.IsVariantAxis, request.IsFilterable,
+            request.HelpText, request.Unit);
+
+        if (prechka is not null)
+        {
+            return Result<AttributeDetail>.Failure(prechka.Value.Kod, prechka.Value.Greshka);
+        }
+
+        // Смяна на вид към такъв без речник, при вече въведени стойности.
+        // Отказва се: стойностите не се губят тихо, а човекът решава дали да
+        // ги изтрие.
+        if (vid != atribut.InputKind && !AttributeRules.AllowsValues(vid))
+        {
+            var imaStoynosti = await _context.AttributeValues
+                .AnyAsync(stoynost => stoynost.AttributeId == id, cancellationToken);
+
+            if (imaStoynosti)
+            {
+                return Result<AttributeDetail>.Failure(
+                    "attribute.has_values",
+                    $"Атрибутът има стойности, а вид „{vid}“ не носи речник. "
+                    + "Изтрий стойностите или остави вида.");
+            }
+        }
+
+        if (request.AttributeGroupId is { } grupa
+            && !await _context.AttributeGroups.AnyAsync(red => red.Id == grupa, cancellationToken))
+        {
+            return Result<AttributeDetail>.Failure(
+                "attribute_group.not_found", "Избраната група не съществува.");
+        }
+
+        var starSlug = atribut.Slug;
+
+        var novSlug = string.IsNullOrWhiteSpace(request.Slug)
+            ? starSlug
+            : Slug.Create(request.Slug);
+
+        if (!string.Equals(novSlug, starSlug, StringComparison.Ordinal)
+            && await SlugEZaetAsync(novSlug, id, cancellationToken))
+        {
+            return Result<AttributeDetail>.Failure("taxonomy.slug_taken", ZaetSaobshtenie(novSlug));
+        }
+
+        atribut.AttributeGroupId = request.AttributeGroupId;
+        atribut.Name = request.Name.Trim();
+        atribut.Slug = novSlug;
+        atribut.InputKind = vid;
+        atribut.IsVariantAxis = request.IsVariantAxis;
+        atribut.IsFilterable = request.IsFilterable;
+        atribut.HelpText = Prazno(request.HelpText);
+        atribut.Unit = Prazno(request.Unit);
+        atribut.SortOrder = request.SortOrder ?? atribut.SortOrder;
+        atribut.IsActive = request.IsActive;
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException greshka)
+        {
+            if (await SlugEZaetAsync(novSlug, id, cancellationToken))
+            {
+                _logger.LogWarning(greshka, "Два атрибута с адрес {Slug}", novSlug);
+
+                return Result<AttributeDetail>.Failure(
+                    "taxonomy.slug_taken", ZaetSaobshtenie(novSlug));
+            }
+
+            throw;
+        }
+
+        return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<Result<int>> DeleteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var atribut = await _context.Attributes
+            .FirstOrDefaultAsync(red => red.Id == id, cancellationToken);
+
+        if (atribut is null)
+        {
+            return Result<int>.Failure("attribute.not_found", "Няма такъв атрибут.");
+        }
+
+        // Стойностите отиват с него — чуждият ключ е каскада, защото стойност
+        // без атрибут е безсмислена. Тук се брои само колко, за да го каже
+        // панелът предварително. Проверката за продукти („attribute.has_products“)
+        // влиза в Етап 5.
+        var stoynosti = await _context.AttributeValues
+            .CountAsync(stoynost => stoynost.AttributeId == id, cancellationToken);
+
+        _context.Attributes.Remove(atribut);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<int>.Success(stoynosti);
+    }
+
+    // --- Стойности ------------------------------------------------------
+
+    public async Task<Result<IReadOnlyList<AttributeValueItem>>> ListValuesAsync(
+        Guid attributeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Attributes.AnyAsync(red => red.Id == attributeId, cancellationToken))
+        {
+            return Result<IReadOnlyList<AttributeValueItem>>.Failure(
+                "attribute.not_found", "Няма такъв атрибут.");
+        }
+
+        var stoynosti = await StoynostiAsync(attributeId, cancellationToken);
+
+        return Result<IReadOnlyList<AttributeValueItem>>.Success(stoynosti);
+    }
+
+    public async Task<Result<AttributeValueItem>> CreateValueAsync(
+        Guid attributeId,
+        AttributeValueCreateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var atribut = await _context.Attributes
+            .AsNoTracking()
+            .FirstOrDefaultAsync(red => red.Id == attributeId, cancellationToken);
+
+        if (atribut is null)
+        {
+            return Result<AttributeValueItem>.Failure("attribute.not_found", "Няма такъв атрибут.");
+        }
+
+        if (!AttributeRules.AllowsValues(atribut.InputKind))
+        {
+            return Result<AttributeValueItem>.Failure(
+                "attribute.values_not_allowed",
+                $"Вид „{atribut.InputKind}“ не носи речник от стойности. "
+                + "Стойността му се въвежда при продукта.");
+        }
+
+        var snimka = await ProveriSnimkaAsync(request.SwatchMediaAssetId, cancellationToken);
+
+        if (snimka is not null)
+        {
+            return Result<AttributeValueItem>.Failure(snimka.Value.Kod, snimka.Value.Greshka);
+        }
+
+        var slug = Slug.Create(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
+
+        if (await StoynostZaetaAsync(attributeId, slug, null, cancellationToken))
+        {
+            return Result<AttributeValueItem>.Failure(
+                "taxonomy.slug_taken",
+                $"„{atribut.Name}“ вече има стойност с адрес „{slug}“.");
+        }
+
+        var stoynost = new AttributeValue
+        {
+            Id = Guid.CreateVersion7(),
+            AttributeId = attributeId,
+            Name = request.Name.Trim(),
+            ShortLabel = Prazno(request.ShortLabel),
+            Slug = slug,
+            SwatchHex = Prazno(request.SwatchHex),
+            SwatchHex2 = Prazno(request.SwatchHex2),
+            SwatchMediaAssetId = request.SwatchMediaAssetId,
+            SortOrder = await SledvashtaStoynostAsync(attributeId, cancellationToken),
+            IsActive = request.IsActive,
+        };
+
+        _context.AttributeValues.Add(stoynost);
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException greshka)
+        {
+            if (await StoynostZaetaAsync(attributeId, slug, stoynost.Id, cancellationToken))
+            {
+                _logger.LogWarning(
+                    greshka, "Две стойности на {Atribut} с адрес {Slug}", attributeId, slug);
+
+                return Result<AttributeValueItem>.Failure(
+                    "taxonomy.slug_taken",
+                    $"„{atribut.Name}“ вече има стойност с адрес „{slug}“.");
+            }
+
+            throw;
+        }
+
+        return Result<AttributeValueItem>.Success(Elemente(stoynost));
+    }
+
+    public async Task<Result<AttributeValueItem>> UpdateValueAsync(
+        Guid valueId,
+        AttributeValueUpdateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var stoynost = await _context.AttributeValues
+            .FirstOrDefaultAsync(red => red.Id == valueId, cancellationToken);
+
+        if (stoynost is null)
+        {
+            return Result<AttributeValueItem>.Failure(
+                "attribute_value.not_found", "Няма такава стойност.");
+        }
+
+        var snimka = await ProveriSnimkaAsync(request.SwatchMediaAssetId, cancellationToken);
+
+        if (snimka is not null)
+        {
+            return Result<AttributeValueItem>.Failure(snimka.Value.Kod, snimka.Value.Greshka);
+        }
+
+        var novSlug = string.IsNullOrWhiteSpace(request.Slug)
+            ? stoynost.Slug
+            : Slug.Create(request.Slug);
+
+        if (!string.Equals(novSlug, stoynost.Slug, StringComparison.Ordinal)
+            && await StoynostZaetaAsync(stoynost.AttributeId, novSlug, valueId, cancellationToken))
+        {
+            return Result<AttributeValueItem>.Failure(
+                "taxonomy.slug_taken", $"Вече има стойност с адрес „{novSlug}“ под този атрибут.");
+        }
+
+        stoynost.Name = request.Name.Trim();
+        stoynost.ShortLabel = Prazno(request.ShortLabel);
+        stoynost.Slug = novSlug;
+        stoynost.SwatchHex = Prazno(request.SwatchHex);
+        stoynost.SwatchHex2 = Prazno(request.SwatchHex2);
+        stoynost.SwatchMediaAssetId = request.SwatchMediaAssetId;
+        stoynost.SortOrder = request.SortOrder ?? stoynost.SortOrder;
+        stoynost.IsActive = request.IsActive;
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException greshka)
+        {
+            if (await StoynostZaetaAsync(stoynost.AttributeId, novSlug, valueId, cancellationToken))
+            {
+                _logger.LogWarning(greshka, "Две стойности с адрес {Slug}", novSlug);
+
+                return Result<AttributeValueItem>.Failure(
+                    "taxonomy.slug_taken",
+                    $"Вече има стойност с адрес „{novSlug}“ под този атрибут.");
+            }
+
+            throw;
+        }
+
+        return Result<AttributeValueItem>.Success(Elemente(stoynost));
+    }
+
+    public async Task<Result<bool>> ReorderValuesAsync(
+        Guid attributeId,
+        AttributeValueReorderRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Attributes.AnyAsync(red => red.Id == attributeId, cancellationToken))
+        {
+            return Result<bool>.Failure("attribute.not_found", "Няма такъв атрибут.");
+        }
+
+        var stoynosti = await _context.AttributeValues
+            .Where(red => red.AttributeId == attributeId)
+            .ToListAsync(cancellationToken);
+
+        var poiskani = request.Ids;
+
+        if (poiskani.Count != stoynosti.Count
+            || poiskani.Distinct().Count() != poiskani.Count
+            || stoynosti.Exists(red => !poiskani.Contains(red.Id)))
+        {
+            return Result<bool>.Failure(
+                "attribute_value.reorder_mismatch",
+                "Подредбата трябва да изброи всички стойности на този атрибут, всяка по веднъж.");
+        }
+
+        var poId = stoynosti.ToDictionary(red => red.Id);
+
+        for (var nomer = 0; nomer < poiskani.Count; nomer++)
+        {
+            poId[poiskani[nomer]].SortOrder = nomer;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<bool>> DeleteValueAsync(
+        Guid valueId,
+        CancellationToken cancellationToken = default)
+    {
+        var stoynost = await _context.AttributeValues
+            .FirstOrDefaultAsync(red => red.Id == valueId, cancellationToken);
+
+        if (stoynost is null)
+        {
+            return Result<bool>.Failure("attribute_value.not_found", "Няма такава стойност.");
+        }
+
+        // Проверката за продукти („attribute_value.has_products“) влиза в
+        // Етап 5: тогава изтриването на стойност, която вариант носи, ще се
+        // отказва с 409.
+        _context.AttributeValues.Remove(stoynost);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    // --- Общо -----------------------------------------------------------
+
+    /// <summary>
+    /// Трите правила от <see cref="AttributeRules"/>, приложени към едно
+    /// съчетание. Панелът не бива да стига дотук — там отметката „ос“ е
+    /// изключена, когато видът не може, а полето за единица се показва само
+    /// при число. Това е преградата отзад.
+    /// </summary>
+    private static (string Kod, string Greshka)? ProveriSachetanieto(
+        AttributeInputKind vid,
+        bool os,
+        bool filtar,
+        string? pomosht,
+        string? edinica)
+    {
+        if (os && !AttributeRules.CanBeVariantAxis(vid))
+        {
+            return ("attribute.axis_requires_list",
+                "Ос на вариация може да е само списък или мостра: вариантите са бутони, "
+                + "а бутон без краен списък от стойности не съществува.");
+        }
+
+        if (AttributeRules.RequiresHelpText(os, filtar) && string.IsNullOrWhiteSpace(pomosht))
+        {
+            return ("attribute.help_required",
+                "Ос и филтър искат помощен текст: „стъб перо“ е дума, която купувачът "
+                + "на първа писалка не знае.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(edinica) && !AttributeRules.AllowsUnit(vid))
+        {
+            return ("attribute.unit_not_allowed",
+                "Единица има само числото. При списък единицата влиза в името на стойността.");
+        }
+
+        return null;
+    }
+
+    private static IQueryable<ProductAttribute> Podredi(
+        IQueryable<ProductAttribute> atributi,
+        AttributeQuery query) =>
+        query.Sort switch
+        {
+            AttributeSortFields.Name => PoKlyuch(atributi, atribut => atribut.Name, query.Desc),
+            AttributeSortFields.Slug => PoKlyuch(atributi, atribut => atribut.Slug, query.Desc),
+            AttributeSortFields.Kind => PoKlyuch(atributi, atribut => atribut.InputKind, query.Desc),
+            AttributeSortFields.SortOrder =>
+                PoKlyuch(atributi, atribut => atribut.SortOrder, query.Desc),
+            AttributeSortFields.Values =>
+                PoKlyuch(atributi, atribut => atribut.Values.Count, query.Desc),
+            AttributeSortFields.CreatedAt =>
+                PoKlyuch(atributi, atribut => atribut.CreatedAt, query.Desc),
+
+            // Празно: по група, после по ръчната подредба — както ще изглежда
+            // таблицата със спецификации.
+            _ => atributi
+                .OrderBy(atribut => atribut.SortOrder)
+                .ThenBy(atribut => atribut.Name)
+                .ThenBy(atribut => atribut.Id),
+        };
+
+    private static IQueryable<ProductAttribute> PoKlyuch<TKlyuch>(
+        IQueryable<ProductAttribute> atributi,
+        Expression<Func<ProductAttribute, TKlyuch>> klyuch,
+        bool obratno) =>
+        (obratno ? atributi.OrderByDescending(klyuch) : atributi.OrderBy(klyuch))
+            .ThenBy(atribut => atribut.Id);
+
+    private Task<List<AttributeValueItem>> StoynostiAsync(
+        Guid attributeId,
+        CancellationToken cancellationToken) =>
+        _context.AttributeValues
+            .AsNoTracking()
+            .Where(stoynost => stoynost.AttributeId == attributeId)
+            .OrderBy(stoynost => stoynost.SortOrder)
+            .ThenBy(stoynost => stoynost.Name)
+            .Select(stoynost => new AttributeValueItem(
+                stoynost.Id,
+                stoynost.AttributeId,
+                stoynost.Name,
+                stoynost.ShortLabel,
+                stoynost.Slug,
+                stoynost.SwatchHex,
+                stoynost.SwatchHex2,
+                stoynost.SwatchMediaAssetId,
+                stoynost.SortOrder,
+                stoynost.IsActive))
+            .ToListAsync(cancellationToken);
+
+    private async Task<int> SledvashtaPoziciyaAsync(
+        Guid? grupa,
+        CancellationToken cancellationToken)
+    {
+        var zapitvane = grupa is null
+            ? _context.Attributes.Where(atribut => atribut.AttributeGroupId == null)
+            : _context.Attributes.Where(atribut => atribut.AttributeGroupId == grupa);
+
+        var posleden = await zapitvane
+            .Select(atribut => (int?)atribut.SortOrder)
+            .MaxAsync(cancellationToken);
+
+        return (posleden ?? -1) + 1;
+    }
+
+    private async Task<int> SledvashtaStoynostAsync(
+        Guid attributeId,
+        CancellationToken cancellationToken)
+    {
+        var posleden = await _context.AttributeValues
+            .Where(stoynost => stoynost.AttributeId == attributeId)
+            .Select(stoynost => (int?)stoynost.SortOrder)
+            .MaxAsync(cancellationToken);
+
+        return (posleden ?? -1) + 1;
+    }
+
+    private Task<bool> SlugEZaetAsync(
+        string slug,
+        Guid? izklyuchi,
+        CancellationToken cancellationToken)
+    {
+        var zapitvane = _context.Attributes.Where(atribut => atribut.Slug == slug);
+
+        if (izklyuchi is { } id)
+        {
+            zapitvane = zapitvane.Where(atribut => atribut.Id != id);
+        }
+
+        return zapitvane.AnyAsync(cancellationToken);
+    }
+
+    private Task<bool> StoynostZaetaAsync(
+        Guid attributeId,
+        string slug,
+        Guid? izklyuchi,
+        CancellationToken cancellationToken)
+    {
+        var zapitvane = _context.AttributeValues
+            .Where(stoynost => stoynost.AttributeId == attributeId && stoynost.Slug == slug);
+
+        if (izklyuchi is { } id)
+        {
+            zapitvane = zapitvane.Where(stoynost => stoynost.Id != id);
+        }
+
+        return zapitvane.AnyAsync(cancellationToken);
+    }
+
+    private async Task<(string Kod, string Greshka)?> ProveriSnimkaAsync(
+        Guid? idNaSnimka,
+        CancellationToken cancellationToken)
+    {
+        if (idNaSnimka is not { } id)
+        {
+            return null;
+        }
+
+        var ima = await _context.MediaAssets.AnyAsync(red => red.Id == id, cancellationToken);
+
+        return ima ? null : ("media.not_found", "Избраната снимка я няма в библиотеката.");
+    }
+
+    private static AttributeDetail Podroben(
+        ProductAttribute atribut,
+        IReadOnlyList<AttributeValueItem> stoynosti) => new(
+        atribut.Id,
+        atribut.Name,
+        atribut.Slug,
+        atribut.InputKind.ToString(),
+        atribut.AttributeGroupId,
+        atribut.Group?.Name,
+        atribut.IsVariantAxis,
+        atribut.IsFilterable,
+        atribut.HelpText,
+        atribut.Unit,
+        atribut.SortOrder,
+        atribut.IsActive,
+        AttributeRules.AllowsValues(atribut.InputKind),
+        AttributeRules.CanBeVariantAxis(atribut.InputKind),
+        atribut.CreatedAt,
+        atribut.UpdatedAt,
+        stoynosti);
+
+    private static AttributeValueItem Elemente(AttributeValue stoynost) => new(
+        stoynost.Id,
+        stoynost.AttributeId,
+        stoynost.Name,
+        stoynost.ShortLabel,
+        stoynost.Slug,
+        stoynost.SwatchHex,
+        stoynost.SwatchHex2,
+        stoynost.SwatchMediaAssetId,
+        stoynost.SortOrder,
+        stoynost.IsActive);
+
+    private static string ZaetSaobshtenie(string slug) =>
+        $"Адресът „{slug}“ вече е зает от друг атрибут.";
+
+    private static string? Prazno(string? stoynost) =>
+        string.IsNullOrWhiteSpace(stoynost) ? null : stoynost.Trim();
+}
