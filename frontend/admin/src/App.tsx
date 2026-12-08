@@ -20,6 +20,7 @@ import { TagovePage } from './pages/TagovePage';
 import { TagForm } from './pages/TagForm';
 import { AtributiPage } from './pages/AtributiPage';
 import { AtributForm } from './pages/AtributForm';
+import { AtributniGrupiPage } from './pages/AtributniGrupiPage';
 import { PotrebiteliPage } from './pages/PotrebiteliPage';
 import { PotrebitelDetail } from './pages/PotrebitelDetail';
 import { PotrebitelNov } from './pages/PotrebitelNov';
@@ -183,6 +184,15 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <AtributForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Също пред atributi/:id — „grupi“ не е ид.
+        path: 'atributi/grupi',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <AtributniGrupiPage />
           </ProtectedRoute>
         ),
       },

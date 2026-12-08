@@ -61,3 +61,82 @@
   flex: 1 1 0;
   min-width: 0;
 }
+
+/* --- Табът „Филтри“ в екрана на категорията ---------------------------- */
+
+/*
+ * Наследените филтри се различават на вид от своите: иначе редакторът
+ * пренарежда чужд списък и се чуди защо не се променя нищо.
+ */
+.kat-filtri__nasledeni {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line2);
+  border-left: 3px solid var(--gold);
+  background: var(--cream);
+}
+
+.kat-filtri__nasledeni p {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.kat-filtri__dobavyane {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 16px 0 10px;
+}
+
+.kat-filtri__dobavyane .forma__vhod {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* --- Екранът с групите ------------------------------------------------- */
+
+.grupi {
+  max-width: 820px;
+}
+
+.grupi__nazad {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: var(--ink2);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.grupi__nazad:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.grupi__glava {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.grupi__glava h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.grupi__glava p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--ink2);
+  font-size: 14px;
+  line-height: 1.6;
+}

@@ -122,11 +122,17 @@ export function AtributiPage() {
       title="Атрибути"
       description="Четвъртата ос: свойството. Перото и цветът правят варианти, останалите са филтри и спецификации."
       primaryAction={
-        mozheDaPishe ? (
-          <Link to="/atributi/nov" className="tabl__butone">
-            Нов атрибут
+        <>
+          <Link to="/atributi/grupi" className="tabl__vrazka">
+            Групи
           </Link>
-        ) : undefined
+
+          {mozheDaPishe && (
+            <Link to="/atributi/nov" className="tabl__butone">
+              Нов атрибут
+            </Link>
+          )}
+        </>
       }
       filters={
         <>
