@@ -70,5 +70,35 @@ public interface IPeroDbContext
     /// </summary>
     DbSet<UrlRedirect> UrlRedirects { get; }
 
+    /// <summary>Продуктите. Мястото, където се събират четирите оси.</summary>
+    DbSet<Product> Products { get; }
+
+    /// <summary>
+    /// Вариантите — онова, което клиентът слага в количката. Цената, SKU-то и
+    /// наличността са тук, не на продукта (Р40).
+    /// </summary>
+    DbSet<ProductVariant> ProductVariants { get; }
+
+    /// <summary>По кои оси се различава вариантът: по един ред на ос.</summary>
+    DbSet<ProductVariantValue> ProductVariantValues { get; }
+
+    /// <summary>Галерията, с подредба и роля на всяка снимка.</summary>
+    DbSet<ProductImage> ProductImages { get; }
+
+    /// <summary>Спецификациите: стойност от речник или сурова стойност.</summary>
+    DbSet<ProductAttributeValue> ProductAttributeValues { get; }
+
+    /// <summary>
+    /// История на цените. Пълни се от Етап 5, чете се от Етап 8 за правилото
+    /// „най-ниската от последните 30 дни“ — наваксване няма.
+    /// </summary>
+    DbSet<ProductPriceHistory> ProductPriceHistory { get; }
+
+    /// <summary>Съвместимост: кой консуматив пасва на кой инструмент.</summary>
+    DbSet<ProductCompatibility> ProductCompatibility { get; }
+
+    /// <summary>Таговете на продукта — третата ос получава употреба.</summary>
+    DbSet<ProductTag> ProductTags { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

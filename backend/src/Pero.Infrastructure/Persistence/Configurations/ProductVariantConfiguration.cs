@@ -1,0 +1,51 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Pero.Domain.Catalog;
+
+namespace Pero.Infrastructure.Persistence.Configurations;
+
+public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVariant>
+{
+    public void Configure(EntityTypeBuilder<ProductVariant> builder)
+    {
+        builder.ToTable("ProductVariants");
+
+        builder.HasKey(variant => variant.Id);
+
+        builder.Property(variant => variant.Sku).HasMaxLength(64).IsRequired();
+
+        // 450 знака е таванът за индексирана колона в SQL Server. Четирите
+        // оси на `VariantAxisKey.MaxAxes` дават най-много 263 — таванът на
+        // осите пази и този индекс.
+        builder.Property(variant => variant.AxisKey).HasMaxLength(450).IsRequired();
+
+        builder.Property(variant => variant.Price).HasPrecision(18, 2);
+        builder.Property(variant => variant.SalePrice).HasPrecision(18, 2);
+
+        // Артикулният номер е видим на страницата и влиза във фийдовете
+        // (Етап 21), значи е уникален в целия магазин, не в продукта.
+        builder.HasIndex(variant => variant.Sku).IsUnique();
+
+        // Сърцевината на решение Р39: едно съчетание — един вариант. Два
+        // варианта „черен лак + перо F“ биха минали всяка проверка в
+        // услугата при две едновременни заявки, а магазинът би продавал един
+        // артикул под две имена, с две наличности.
+        //
+        // Пази и продукта без оси: неговият подпис е празен низ, значи втори
+        // такъв вариант би се ударил в същия индекс.
+        builder.HasIndex(variant => new { variant.ProductId, variant.AxisKey }).IsUnique();
+
+        builder.HasIndex(variant => new { variant.ProductId, variant.SortOrder });
+
+        // Указател към ред от галерията на продукта. Без чужд ключ: SQL Server
+        // отказва два пътя на каскада към една таблица (продукт → варианти и
+        // продукт → снимки), а услугата и без това изчиства указателя, когато
+        // снимката излезе от галерията.
+        builder.HasIndex(variant => variant.ProductImageId);
+
+        builder.HasOne(variant => variant.Product)
+            .WithMany(produkt => produkt.Variants)
+            .HasForeignKey(variant => variant.ProductId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
