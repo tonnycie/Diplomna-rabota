@@ -29,8 +29,20 @@ public class AttributeGroupsController : ApiControllerBase
     [Authorize(Policy = Policies.Catalog)]
     public async Task<IActionResult> Create(
         AttributeGroupCreateRequest request,
-        CancellationToken cancellationToken) =>
-        Otgovor(await _grupi.CreateAsync(request, cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _grupi.CreateAsync(request, cancellationToken);
+
+        if (!rezultat.Succeeded)
+        {
+            return Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
+        }
+
+        // 201, както всяко друго създаване в проекта. Без заглавка „Location“:
+        // групите се четат като списък и нямат адрес по едно ид, а маршрут,
+        // който никой не вика, е по-лошо от липсваща незадължителна заглавка.
+        return StatusCode(StatusCodes.Status201Created, rezultat.Value);
+    }
 
     [HttpPut("{id:guid}")]
     [Authorize(Policy = Policies.Catalog)]

@@ -321,7 +321,7 @@ public class AttributesTests
 
         using var otgovorGrupa = await klient.SendAsync(zayavkaGrupa);
 
-        otgovorGrupa.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Created, otgovorGrupa.StatusCode);
 
         var grupa = await otgovorGrupa.Content.ReadFromJsonAsync<GrupaTyalo>();
 
@@ -344,7 +344,8 @@ public class AttributesTests
 
         using var iztrito = await klient.SendAsync(triene);
 
-        iztrito.EnsureSuccessStatusCode();
+        // 200 с число, не 204: панелът казва колко атрибута остават без група.
+        Assert.Equal(HttpStatusCode.OK, iztrito.StatusCode);
 
         // Връща колко атрибута остават без група — панелът го казва
         // предварително.
