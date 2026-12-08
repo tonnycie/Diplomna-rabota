@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { kogaPalno } from '../api/audit';
+import { greshkiPoPoleta } from '../api/greshki';
 import { ApiError } from '../api/client';
 import { iztriyFayl, razmerPaleno, redaktirayFayl, vzemiFayl } from '../api/media';
 import type { MediaChange, MediaDetail } from '../api/media';
@@ -416,31 +417,6 @@ function adresNaPregleda(fayl: MediaDetail): string {
   const galeriya = fayl.renditions.find((versiya) => versiya.variant === 'gallery');
 
   return galeriya?.url ?? fayl.url;
-}
-
-/**
- * Грешките по полета от сървъра. ModelState ги връща с имената на свойствата
- * на C# — тоест с главна буква (`AltText`), а полетата във формата са с малка.
- * Без това привеждане грешката пристига, но не се показва под нито едно поле
- * и човекът вижда форма, която мълчаливо отказва да се запише.
- */
-function greshkiPoPoleta(problem: unknown): Record<string, string> {
-  if (!(problem instanceof ApiError) || !problem.errors) {
-    return {};
-  }
-
-  const spisak: Record<string, string> = {};
-
-  for (const [pole, sashtnosti] of Object.entries(problem.errors)) {
-    const ime = pole.charAt(0).toLowerCase() + pole.slice(1);
-    const parva = sashtnosti[0];
-
-    if (parva) {
-      spisak[ime] = parva;
-    }
-  }
-
-  return spisak;
 }
 
 function opishiGreshka(problem: unknown): string {

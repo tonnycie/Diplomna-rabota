@@ -2,7 +2,9 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Audit;
 using Pero.Application.Auth;
+using Pero.Application.Catalog;
 using Pero.Application.Media;
+using Pero.Application.Seo;
 using Pero.Application.Users;
 
 namespace Pero.Application;
@@ -15,6 +17,14 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IMediaService, MediaService>();
+        services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<IBrandService, BrandService>();
+        services.AddScoped<ISeriesService, SeriesService>();
+        services.AddScoped<ITagService, TagService>();
+
+        // Пренасочванията пазят в себе си какво вече са записали в тази
+        // заявка, значи животът им е животът на заявката.
+        services.AddScoped<IRedirectWriter, RedirectWriter>();
 
         services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(ServiceLifetime.Scoped);
 

@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
+using Pero.Domain.Catalog;
 using Pero.Domain.Media;
+using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 
 namespace Pero.Application.Common.Interfaces;
@@ -36,6 +38,25 @@ public interface IPeroDbContext
     /// път не знае на кой запис принадлежи, докато не го намери.
     /// </summary>
     DbSet<MediaRendition> MediaRenditions { get; }
+
+    /// <summary>
+    /// Цялото дърво. Чете се наведнъж, а не възел по възел: категориите са
+    /// десетки, а обхождането надолу по заявка на ниво прави N+1 точно там,
+    /// където всяка страница на витрината минава.
+    /// </summary>
+    DbSet<Category> Categories { get; }
+
+    DbSet<Brand> Brands { get; }
+
+    DbSet<ProductSeries> ProductSeries { get; }
+
+    DbSet<Tag> Tags { get; }
+
+    /// <summary>
+    /// Пренасочванията. Пълни се от Етап 3, чете се от Етап 7 — всяка
+    /// заявка, която иначе би станала 404, първо пита тук.
+    /// </summary>
+    DbSet<UrlRedirect> UrlRedirects { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

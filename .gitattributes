@@ -32,3 +32,9 @@
 *.usdz binary
 *.mp4 binary
 *.webm binary
+# Генерираните файлове не се броят в статистиката на езиците и не се показват
+# в diff-а по подразбиране. Миграциите на EF Core са код, но го е написал
+# инструментът; package-lock.json се сменя с хиляди редове при всяко
+# обновяване и затрупва всеки друг diff в същия комит.
+*.Designer.cs      linguist-generated=true
+package-lock.json  linguist-generated=true -diff

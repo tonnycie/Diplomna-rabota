@@ -14,6 +14,11 @@ export interface NavItem {
 export const NAVIGATION: NavItem[] = [
   { path: '/', label: 'Табло', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
   { path: '/produkti', label: 'Продукти', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  // Трите роли: редакторът чете дървото, защото статия сочи към категория.
+  // Писането е под политика „каталог“ и екранът за промяна не е за него.
+  { path: '/kategorii', label: 'Категории', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  { path: '/marki', label: 'Марки', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  { path: '/tagove', label: 'Тагове', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
   // Политиката на сървъра е „медия“ — обединението на „каталог“ и
   // „съдържание“. Трите роли, защото снимки искат и продуктът, и блогът.
   { path: '/mediya', label: 'Медия', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },

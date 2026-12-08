@@ -12,6 +12,12 @@ import { ProduktForm } from './pages/ProduktForm';
 import { ProduktDetail } from './pages/ProduktDetail';
 import { MediyaDetail } from './pages/MediyaDetail';
 import { MediyaPage } from './pages/MediyaPage';
+import { KategoriiPage } from './pages/KategoriiPage';
+import { KategoriyaForm } from './pages/KategoriyaForm';
+import { MarkiPage } from './pages/MarkiPage';
+import { MarkaForm } from './pages/MarkaForm';
+import { TagovePage } from './pages/TagovePage';
+import { TagForm } from './pages/TagForm';
 import { PotrebiteliPage } from './pages/PotrebiteliPage';
 import { PotrebitelDetail } from './pages/PotrebitelDetail';
 import { PotrebitelNov } from './pages/PotrebitelNov';
@@ -75,6 +81,88 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={REDAKTORI}>
             <ProduktDetail />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'kategorii',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <KategoriiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Стои ПРЕД kategorii/:id, иначе „nova“ се чете като ид и екранът
+        // иска от сървъра категория с име „nova“.
+        //
+        // Без редактора: четенето на дървото е под политика „медия“, а
+        // писането под „каталог“. Форма, чийто бутон „Запази“ винаги връща
+        // 403, е по-лоша от липсваща форма.
+        path: 'kategorii/nova',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <KategoriyaForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'kategorii/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <KategoriyaForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'marki',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <MarkiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Пред marki/:id, иначе „nova“ се чете като ид.
+        path: 'marki/nova',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <MarkaForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'marki/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <MarkaForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: 'tagove',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <TagovePage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'tagove/nov',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <TagForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'tagove/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <TagForm />
           </ProtectedRoute>
         ),
       },

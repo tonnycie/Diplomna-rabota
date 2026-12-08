@@ -1,5 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pero.Infrastructure.Persistence;
 
 namespace Pero.IntegrationTests.Infrastructure;
 
@@ -139,6 +142,140 @@ public sealed record MediaStranicaTyalo(
     int Total,
     int Pages);
 
+/// <summary>Възел от дървото в отговора на /api/categories.</summary>
+public sealed record KategoriyaVazelTyalo(
+    Guid Id,
+    Guid? ParentId,
+    string Name,
+    string Slug,
+    int Depth,
+    int SortOrder,
+    bool IsActive,
+    bool ShowInMenu,
+    Guid? ImageMediaAssetId,
+    KategoriyaVazelTyalo[] Children);
+
+/// <summary>Звено от трохите.</summary>
+public sealed record TrohaTyalo(Guid Id, string Name, string Slug);
+
+/// <summary>Ред от таблицата с марки.</summary>
+public sealed record MarkaRedTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    Guid? LogoMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    int SeriesCount,
+    DateTimeOffset CreatedAt);
+
+public sealed record MarkaStranicaTyalo(
+    MarkaRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Ред от списъка със серии.</summary>
+public sealed record SeriyaRedTyalo(
+    Guid Id,
+    Guid BrandId,
+    string Name,
+    string Slug,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt);
+
+/// <summary>Отговорът на /api/brands/{id}.</summary>
+public sealed record MarkaDetailTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    Guid? LogoMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    SeriyaRedTyalo[] Series);
+
+/// <summary>Отговорът на /api/series/{id}.</summary>
+public sealed record SeriyaDetailTyalo(
+    Guid Id,
+    Guid BrandId,
+    string BrandName,
+    string BrandSlug,
+    string Name,
+    string Slug,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
+/// <summary>Ред от таблицата с тагове.</summary>
+public sealed record TagRedTyalo(
+    Guid Id,
+    string Kind,
+    string Name,
+    string Slug,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt);
+
+public sealed record TagStranicaTyalo(
+    TagRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Отговорът на /api/tags/{id}. `Url` е null за свободните етикети.</summary>
+public sealed record TagDetailTyalo(
+    Guid Id,
+    string Kind,
+    string Name,
+    string Slug,
+    string? Url,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
+/// <summary>Ред от UrlRedirects, прочетен направо от базата.</summary>
+public sealed record PrenasochvaneRed(string FromPath, string ToPath, int StatusCode);
+
+/// <summary>Отговорът на /api/categories/{id}.</summary>
+public sealed record KategoriyaDetailTyalo(
+    Guid Id,
+    Guid? ParentId,
+    string Name,
+    string Slug,
+    string Path,
+    int Depth,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    Guid? ImageMediaAssetId,
+    int SortOrder,
+    bool IsActive,
+    bool ShowInMenu,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    TrohaTyalo[] Breadcrumbs,
+    KategoriyaVazelTyalo[] Children);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>
@@ -191,6 +328,38 @@ public static class TestoviPomoshtnitsi
 
     public static async Task<ProblemTyalo?> ProblemAsync(this HttpResponseMessage otgovor) =>
         await otgovor.Content.ReadFromJsonAsync<ProblemTyalo>();
+
+    /// <summary>Заявка с токен и тяло в JSON.</summary>
+    public static HttpRequestMessage ZayavkaSTyalo(
+        HttpMethod metod,
+        string pat,
+        object tyalo,
+        string token)
+    {
+        var zayavka = Zayavka(metod, pat, accessToken: token);
+
+        zayavka.Content = JsonContent.Create(tyalo);
+
+        return zayavka;
+    }
+
+    /// <summary>
+    /// Пренасочванията с даден начален адрес, направо от базата: четенето им
+    /// по HTTP идва с витрината в Етап 7, а таблицата се пълни от сега.
+    /// </summary>
+    public static Task<List<PrenasochvaneRed>> PrenasochvaniyaAsync(
+        this PeroApiFactory fabrika,
+        string nachalo) =>
+        fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            return await baza.UrlRedirects
+                .AsNoTracking()
+                .Where(red => red.FromPath.StartsWith(nachalo))
+                .Select(red => new PrenasochvaneRed(red.FromPath, red.ToPath, red.StatusCode))
+                .ToListAsync();
+        });
 
     /// <summary>Заявка с подадена refresh бисквитка и/или access токен.</summary>
     public static HttpRequestMessage Zayavka(
