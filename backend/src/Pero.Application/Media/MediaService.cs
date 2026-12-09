@@ -543,8 +543,9 @@ public class MediaService : IMediaService
     private static string Megabayta(long baytove) =>
         (baytove / (1024.0 * 1024.0)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static string Adres(Guid id, string? variant) =>
-        variant is null ? $"/media/{id}" : $"/media/{id}/{variant}";
+    // Адресите стоят в `MediaUrls`: галерията на продукта (Етап 5.5) иска
+    // същите, а преписан адрес се разминава при първата промяна.
+    private static string Adres(Guid id, string? variant) => MediaUrls.Za(id, variant);
 
     private static MediaDetail Detail(MediaAsset zapis) => new(
         zapis.Id,

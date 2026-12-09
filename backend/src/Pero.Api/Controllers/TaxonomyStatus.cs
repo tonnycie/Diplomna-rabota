@@ -36,6 +36,7 @@ internal static class TaxonomyStatus
         "attribute_value.has_products" => StatusCodes.Status409Conflict,
         "product.sku_taken" => StatusCodes.Status409Conflict,
         "product.axis_combination_taken" => StatusCodes.Status409Conflict,
+        "product.image_in_use" => StatusCodes.Status409Conflict,
 
         // „media.not_found“ нарочно остава 400: не липсва ресурсът на този
         // адрес, а стойност в тялото сочи към снимка, която я няма.

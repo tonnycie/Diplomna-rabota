@@ -1,0 +1,43 @@
+using Pero.Application.Common.Models;
+
+namespace Pero.Application.Catalog;
+
+/// <summary>
+/// Галерията, спецификациите и съвместимостта: трите списъка, които висят на
+/// продукта и се записват НАВЕДНЪЖ (Етап 5.5).
+///
+/// Отделна услуга от `ProductService` нарочно. Трите списъка нямат нищо общо
+/// със състоянието на продукта и с правилото за публикуване — те само пълнят
+/// неговите табове. Докато бяха в едната услуга, тя трябваше да знае за
+/// медийната библиотека, за речниците на атрибутите и за другите продукти,
+/// тоест за почти целия каталог.
+/// </summary>
+public interface IProductContentService
+{
+    Task<Result<IReadOnlyList<ProductImageItem>>> ImagesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<ProductImageItem>>> SetImagesAsync(
+        Guid productId,
+        ProductImagesRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ProductSpecsResult>> SpecsAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ProductSpecsResult>> SetSpecsAsync(
+        Guid productId,
+        ProductSpecsRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ProductCompatibilityResult>> CompatibilityAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ProductCompatibilityResult>> SetCompatibilityAsync(
+        Guid productId,
+        ProductCompatibilityRequest request,
+        CancellationToken cancellationToken = default);
+}

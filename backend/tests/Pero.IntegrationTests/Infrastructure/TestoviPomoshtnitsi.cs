@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using ImageMagick;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Infrastructure.Persistence;
@@ -463,6 +464,68 @@ public sealed record IstoriyaTyalo(
     decimal? SalePrice,
     Guid? ChangedByUserId);
 
+/// <summary>Един ред от галерията на продукта.</summary>
+public sealed record SnimkaTyalo(
+    Guid Id,
+    Guid MediaAssetId,
+    int SortOrder,
+    string? Role,
+    string? AltText,
+    string? LibraryAltText,
+    string Url,
+    string? ThumbUrl,
+    int Width,
+    int Height,
+    Guid[] VariantIds);
+
+/// <summary>Една стойност на спецификация: от речника или сурова.</summary>
+public sealed record SvoystvoStoynostTyalo(
+    Guid? AttributeValueId,
+    string? ValueName,
+    string? ShortLabel,
+    string? SwatchHex,
+    string? SwatchHex2,
+    string? RawValue);
+
+/// <summary>Един атрибут със стойностите му за този продукт.</summary>
+public sealed record ProduktSvoystvoTyalo(
+    Guid AttributeId,
+    string Name,
+    string Slug,
+    string InputKind,
+    string? Unit,
+    Guid? AttributeGroupId,
+    string? GroupName,
+    int GroupSortOrder,
+    int SortOrder,
+    bool InCategorySet,
+    SvoystvoStoynostTyalo[] Values);
+
+public sealed record SvoystvaTyalo(
+    Guid ProductId,
+    Guid CategoryId,
+    Guid? InheritedFromCategoryId,
+    string? InheritedFromName,
+    ProduktSvoystvoTyalo[] Specs);
+
+/// <summary>Другият продукт в двойка по съвместимост.</summary>
+public sealed record SavmestimTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    string? BrandName,
+    Guid? MainImageMediaAssetId,
+    string? ThumbUrl,
+    decimal? MinPrice,
+    int SortOrder);
+
+/// <summary>Двете посоки на четене от една таблица (Р44).</summary>
+public sealed record SavmestimostTyalo(
+    SavmestimTyalo[] FitsOn,
+    SavmestimTyalo[] Consumables);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>
@@ -515,6 +578,48 @@ public static class TestoviPomoshtnitsi
 
     public static async Task<ProblemTyalo?> ProblemAsync(this HttpResponseMessage otgovor) =>
         await otgovor.Content.ReadFromJsonAsync<ProblemTyalo>();
+
+    /// <summary>
+    /// Качва снимка в библиотеката и връща записа. Тук, а не в един тестов
+    /// файл: галерията на продукта (Етап 5.5) иска истински записи, а
+    /// преписан помощник се разминава при първата промяна на крайната точка.
+    ///
+    /// Цветът е различен при всяко извикване нарочно: базата се чисти веднъж
+    /// на пускане, а дедупликацията по хеш би върнала чужд запис на всеки
+    /// следващ тест със същата снимка.
+    /// </summary>
+    public static async Task<KachenoTyalo> KachiSnimkaAsync(
+        HttpClient klient,
+        string token,
+        int shirochina,
+        int visochina)
+    {
+        var sluchayni = Guid.NewGuid().ToByteArray();
+
+        using var snimka = new MagickImage(
+            new MagickColor(sluchayni[0], sluchayni[1], sluchayni[2]),
+            (uint)shirochina,
+            (uint)visochina);
+
+        snimka.Format = MagickFormat.Jpeg;
+
+        var forma = new MultipartFormDataContent();
+        var fayl = new ByteArrayContent(snimka.ToByteArray());
+
+        fayl.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        forma.Add(fayl, "file", "snimka.jpg");
+
+        using var zayavka = Zayavka(HttpMethod.Post, "/api/media", accessToken: token);
+
+        zayavka.Content = forma;
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        otgovor.EnsureSuccessStatusCode();
+
+        return await otgovor.Content.ReadFromJsonAsync<KachenoTyalo>()
+            ?? throw new InvalidOperationException("Качването не върна тяло.");
+    }
 
     /// <summary>Заявка с токен и тяло в JSON.</summary>
     public static HttpRequestMessage ZayavkaSTyalo(

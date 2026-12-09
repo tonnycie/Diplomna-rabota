@@ -1,0 +1,143 @@
+namespace Pero.Application.Catalog;
+
+// --- Галерия --------------------------------------------------------------
+
+/// <summary>
+/// Един ред от галерията, както го чете панелът.
+///
+/// `LibraryAltText` е alt текстът от библиотеката, а `AltText` — този за
+/// конкретния продукт. Връщат се и двата: панелът показва библиотечния като
+/// заместващ текст в полето, за да се вижда какво ще отиде на страницата,
+/// когато собственият остане празен.
+/// </summary>
+public record ProductImageItem(
+    Guid Id,
+    Guid MediaAssetId,
+    int SortOrder,
+    string? Role,
+    string? AltText,
+    string? LibraryAltText,
+    string Url,
+    string? ThumbUrl,
+    int Width,
+    int Height,
+
+    // Вариантите, които показват тази снимка. Празно значи обща за продукта.
+    // Панелът ги брои, за да каже защо махането на реда е отказано.
+    IReadOnlyList<Guid> VariantIds);
+
+/// <summary>Един ред в заявката. Празно `Id` значи нов ред.</summary>
+public record ProductImageInput(
+    Guid? Id,
+    Guid MediaAssetId,
+    string? Role,
+    string? AltText);
+
+/// <summary>
+/// Цялата галерия наведнъж: редът в списъка е редът в галерията.
+///
+/// Същото съображение като при филтрите на категория и стойностите на
+/// атрибут. Редакторът влачи миниатюрите и натиска запис веднъж; крайна точка
+/// за един ред би значела, че подредбата зависи от това коя заявка е стигнала
+/// първа, а падане по средата би оставило галерия с две главни снимки.
+/// </summary>
+public record ProductImagesRequest(IReadOnlyList<ProductImageInput> Images);
+
+// --- Спецификации ---------------------------------------------------------
+
+/// <summary>
+/// Една стойност на спецификация: или от речника на атрибута, или сурова.
+/// Точно едната е попълнена — проверка и в базата (Р43).
+/// </summary>
+public record ProductSpecValue(
+    Guid? AttributeValueId,
+    string? ValueName,
+    string? ShortLabel,
+    string? SwatchHex,
+    string? SwatchHex2,
+    string? RawValue);
+
+/// <summary>
+/// Един атрибут със стойностите му за този продукт. Един ред на АТРИБУТ, не
+/// на стойност: „материал: месинг и лак“ е едно свойство с две стойности и
+/// панелът рисува един контрол за него.
+/// </summary>
+public record ProductSpecItem(
+    Guid AttributeId,
+    string Name,
+    string Slug,
+    string InputKind,
+    string? Unit,
+    Guid? AttributeGroupId,
+    string? GroupName,
+    int GroupSortOrder,
+    int SortOrder,
+
+    // Атрибутът е в набора на категорията. Невярно значи стойност, останала
+    // от предишна категория: продуктът е преместен, а стойността е още тук.
+    // Връща се нарочно, за да я види редакторът и да реши — тихото триене
+    // при преместване би изхвърлило работа без следа.
+    bool InCategorySet,
+    IReadOnlyList<ProductSpecValue> Values);
+
+/// <summary>
+/// Спецификациите на продукта. Наборът е онзи на категорията му (Р37), затова
+/// отговорът носи и от кого е наследен — панелът го показва както на екрана
+/// на самата категория.
+/// </summary>
+public record ProductSpecsResult(
+    Guid ProductId,
+    Guid CategoryId,
+    Guid? InheritedFromCategoryId,
+    string? InheritedFromName,
+    IReadOnlyList<ProductSpecItem> Specs);
+
+/// <summary>Един ред в заявката: атрибутът и едната от двете стойности.</summary>
+public record ProductSpecInput(
+    Guid AttributeId,
+    Guid? AttributeValueId,
+    string? RawValue);
+
+/// <summary>Всички спецификации наведнъж. Празен списък значи „никакви“.</summary>
+public record ProductSpecsRequest(IReadOnlyList<ProductSpecInput> Specs);
+
+// --- Съвместимост ---------------------------------------------------------
+
+/// <summary>
+/// Другият продукт в двойка по съвместимост, с толкова данни, колкото стигат
+/// за ред в таблица и за плочка на витрината.
+/// </summary>
+public record CompatibleProductItem(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    string? BrandName,
+    Guid? MainImageMediaAssetId,
+    string? ThumbUrl,
+    decimal? MinPrice,
+    int SortOrder);
+
+/// <summary>
+/// Двете посоки на четене от една таблица (Р44).
+///
+/// `FitsOn` са инструментите, на които този продукт пасва — „подходящо за“ на
+/// страницата на консуматива. `Consumables` е обратното четене: консумативите
+/// и аксесоарите, които пасват на този продукт — „съвместими консумативи“ на
+/// страницата на инструмента.
+///
+/// И двете се редактират от този екран. Редакторът попълва съвместимостта
+/// веднъж, от страницата, на която е — иначе патрончетата се закачат само от
+/// страницата на патрончето, а той е на страницата на писалката.
+/// </summary>
+public record ProductCompatibilityResult(
+    IReadOnlyList<CompatibleProductItem> FitsOn,
+    IReadOnlyList<CompatibleProductItem> Consumables);
+
+/// <summary>
+/// Двата списъка наведнъж, всеки подреден. Редът на ид-тата е редът на показване.
+/// </summary>
+public record ProductCompatibilityRequest(
+    IReadOnlyList<Guid> FitsOn,
+    IReadOnlyList<Guid> Consumables);

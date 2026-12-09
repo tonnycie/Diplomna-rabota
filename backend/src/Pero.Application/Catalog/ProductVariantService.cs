@@ -81,6 +81,12 @@ public class ProductVariantService : IProductVariantService
                 "product.sku_taken", ZaetoSkuSaobshtenie(sku));
         }
 
+        if (await SnimkataNeEOtProduktaAsync(productId, request.ProductImageId, cancellationToken))
+        {
+            return Result<ProductVariantItem>.Failure(
+                "product.image_not_found", ChuzhdaSnimkaSaobshtenie());
+        }
+
         var id = Guid.CreateVersion7();
 
         var variant = new ProductVariant
@@ -177,6 +183,13 @@ public class ProductVariantService : IProductVariantService
         {
             return Result<ProductVariantItem>.Failure(
                 "product.sku_taken", ZaetoSkuSaobshtenie(sku));
+        }
+
+        if (await SnimkataNeEOtProduktaAsync(
+            variant.ProductId, request.ProductImageId, cancellationToken))
+        {
+            return Result<ProductVariantItem>.Failure(
+                "product.image_not_found", ChuzhdaSnimkaSaobshtenie());
         }
 
         // Историята се пише само при ПРОМЯНА на цена: инак всяко записване на
@@ -542,6 +555,31 @@ public class ProductVariantService : IProductVariantService
             ChangedByUserId = _potrebitel.UserId,
         });
     }
+
+    /// <summary>
+    /// Снимката на варианта е ред от галерията на СЪЩИЯ продукт, не от
+    /// библиотеката направо и не от чужда галерия. Чужд ключ няма (виж
+    /// `ProductVariant.ProductImageId`), затова проверката е тук — инак
+    /// витрината в Етап 8 би показала при варианта снимка на друг продукт,
+    /// без някъде да се е оплакало.
+    /// </summary>
+    private async Task<bool> SnimkataNeEOtProduktaAsync(
+        Guid productId,
+        Guid? productImageId,
+        CancellationToken cancellationToken)
+    {
+        if (productImageId is not { } snimka)
+        {
+            return false;
+        }
+
+        return !await _context.ProductImages.AnyAsync(
+            red => red.Id == snimka && red.ProductId == productId,
+            cancellationToken);
+    }
+
+    private static string ChuzhdaSnimkaSaobshtenie() =>
+        "Избраната снимка не е от галерията на този продукт.";
 
     private async Task<(string Kod, string Greshka)?> ProveriOsiteAsync(
         IReadOnlyList<VariantAxisInput> osi,
