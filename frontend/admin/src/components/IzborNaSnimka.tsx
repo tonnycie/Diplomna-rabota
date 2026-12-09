@@ -12,6 +12,17 @@ interface IzborNaSnimkaProps {
   izbrano: string | null;
   onIzbor: (id: string | null) => void;
   onZatvori: () => void;
+
+  /**
+   * Множествен избор: плочките се трупат и се потвърждават наведнъж.
+   *
+   * Галерията на продукта (Етап 5) иска поне шест снимки — по една на диалог
+   * значат шест отваряния, шест търсения и шест затваряния за едно действие.
+   * Единичният избор остава по подразбиране: трите оси на таксономията искат
+   * точно една снимка.
+   */
+  mnozhestven?: boolean;
+  onIzborNaNyakolko?: (ids: string[]) => void;
 }
 
 /**
@@ -22,9 +33,17 @@ interface IzborNaSnimkaProps {
  * същият код за опашка, прогрес и дедупликация би трябвало да живее на две
  * места, а разминаването между тях щеше да се види едва при голям файл.
  */
-export function IzborNaSnimka({ otvoren, izbrano, onIzbor, onZatvori }: IzborNaSnimkaProps) {
+export function IzborNaSnimka({
+  otvoren,
+  izbrano,
+  onIzbor,
+  onZatvori,
+  mnozhestven = false,
+  onIzborNaNyakolko,
+}: IzborNaSnimkaProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState('');
+  const [izbrani, setIzbrani] = useState<string[]>([]);
 
   const otlozheno = useOtlozheno(search);
 
@@ -45,6 +64,9 @@ export function IzborNaSnimka({ otvoren, izbrano, onIzbor, onZatvori }: IzborNaS
     }
 
     if (otvoren && !node.open) {
+      // Изборът се изчиства при отваряне: остатък от предишния път би
+      // добавил снимки, които човекът не вижда избрани.
+      setIzbrani([]);
       node.showModal();
     }
 
@@ -91,13 +113,30 @@ export function IzborNaSnimka({ otvoren, izbrano, onIzbor, onZatvori }: IzborNaS
               <button
                 type="button"
                 className={
-                  'izbor__plochka' + (red.id === izbrano ? ' izbor__plochka--izbrana' : '')
+                  'izbor__plochka'
+                  + (mnozhestven
+                    ? izbrani.includes(red.id)
+                      ? ' izbor__plochka--izbrana'
+                      : ''
+                    : red.id === izbrano
+                      ? ' izbor__plochka--izbrana'
+                      : '')
                 }
                 onClick={() => {
+                  if (mnozhestven) {
+                    setIzbrani((predishni) =>
+                      predishni.includes(red.id)
+                        ? predishni.filter((edno) => edno !== red.id)
+                        : [...predishni, red.id],
+                    );
+
+                    return;
+                  }
+
                   onIzbor(red.id);
                   onZatvori();
                 }}
-                aria-pressed={red.id === izbrano}
+                aria-pressed={mnozhestven ? izbrani.includes(red.id) : red.id === izbrano}
               >
                 <img
                   className="izbor__snimka"
@@ -113,7 +152,23 @@ export function IzborNaSnimka({ otvoren, izbrano, onIzbor, onZatvori }: IzborNaS
       )}
 
       <div className="izbor__butoni">
-        {izbrano && (
+        {mnozhestven && (
+          <button
+            type="button"
+            className="izbor__butone"
+            disabled={izbrani.length === 0}
+            onClick={() => {
+              onIzborNaNyakolko?.(izbrani);
+              onZatvori();
+            }}
+          >
+            {izbrani.length === 0
+              ? 'Избери снимки'
+              : `Добави избраните (${izbrani.length})`}
+          </button>
+        )}
+
+        {!mnozhestven && izbrano && (
           <button
             type="button"
             className="izbor__butone"

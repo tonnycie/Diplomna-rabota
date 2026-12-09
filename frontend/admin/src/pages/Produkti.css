@@ -1,0 +1,571 @@
+/*
+ * Продуктите (Етап 5). Общо за списъка и за осемте таба на формата: списъкът
+ * показва същите неща в колона — плочка, състояние, цена, наличност — и две
+ * различни дефиниции на „състояние“ биха се разминали при първата поправка.
+ */
+
+/* --- Списъкът ---------------------------------------------------------- */
+
+.prod-plochka {
+  display: block;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line2);
+  border-radius: 2px;
+  object-fit: cover;
+  background: var(--cream);
+}
+
+/*
+ * Квадратче на мястото на липсващата снимка. Без него редът без изображение
+ * мести съседните колони и таблицата подскача при превъртане.
+ */
+.prod-plochka--prazna {
+  background: var(--cream);
+}
+
+.prod-ime {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.prod-ime__red {
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Буквата на типа. Цялото име не се чете в колона, но стои в подсказката. */
+.prod-vid {
+  display: inline-block;
+  width: 22px;
+  border: 1px solid var(--line2);
+  border-radius: 2px;
+  background: var(--cream);
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.prod-varianti {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+/* Ниската наличност е и текст, и цвят: само цвят не е достъпен. */
+.prod-nalichnost--nisko {
+  color: var(--error);
+  font-weight: 500;
+}
+
+.prod-sastoyanie {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.prod-sastoyanie--published {
+  border-color: var(--success);
+  background: var(--white);
+  color: var(--success);
+}
+
+.prod-sastoyanie--hidden {
+  border-color: var(--line);
+  color: var(--ink2);
+}
+
+.prod-otmetka {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--ink2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* --- Лентата със състоянието над формата -------------------------------- */
+
+.prod-lenta {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line2);
+  border-left: 3px solid var(--gold);
+  background: var(--card);
+}
+
+.prod-lenta__gore {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.prod-lenta__data {
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.prod-lenta__butoni {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.prod-lenta__lipsi {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line2);
+}
+
+.prod-lenta__lipsi p {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.prod-lenta__lipsi ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/*
+ * Липсата е бутон, не ред текст: щракването отваря таба, в който се оправя.
+ * Иначе редакторът чете „липсва снимка“ и търси къде е галерията.
+ */
+.prod-lenta__vrazka {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-dark);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.prod-lenta__vrazka:hover {
+  color: var(--ink);
+}
+
+/* --- Общо за табовете --------------------------------------------------- */
+
+.prod-reshetka {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.prod-pole--shiroko {
+  grid-column: 1 / -1;
+}
+
+.prod-fieldset {
+  margin: 20px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line2);
+  background: var(--cream);
+}
+
+.prod-fieldset legend {
+  padding: 0 6px;
+  background: var(--card2, var(--card));
+}
+
+.prod-otmetki {
+  display: flex;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.prod-prazno {
+  margin: 8px 0;
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.prod-grupa {
+  margin-top: 24px;
+}
+
+.prod-grupa__zaglavie {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.prod-edinica {
+  color: var(--ink2);
+  font-weight: 400;
+}
+
+/* --- Галерията ---------------------------------------------------------- */
+
+.prod-galeriya__spisak {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prod-galeriya__red {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+  grid-template-columns: 64px 1fr auto;
+  padding: 12px 0;
+  border-top: 1px solid var(--line2);
+}
+
+.prod-galeriya__snimka {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line2);
+  border-radius: 2px;
+  object-fit: cover;
+  background: var(--cream);
+}
+
+.prod-galeriya__polya {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 180px 1fr;
+}
+
+.prod-galeriya__pole {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prod-galeriya__pole--shiroko {
+  min-width: 0;
+}
+
+.prod-galeriya__butoni {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.prod-galeriya__belezhka {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.prod-galeriya__dolu {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+/* --- Вариантите --------------------------------------------------------- */
+
+.prod-tabl-obvivka {
+  margin: 12px 0 0;
+  overflow-x: auto;
+}
+
+.prod-tabl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.prod-tabl th,
+.prod-tabl td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line2);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.prod-tabl thead th {
+  border-bottom: 1px solid var(--line);
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.prod-tabl__dyasno {
+  text-align: right;
+}
+
+.prod-tabl__os {
+  font-weight: 400;
+}
+
+.prod-tabl__deystviya {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Заглавие само за екранен четец: колоната с бутоните няма видимо име. */
+.prod-tabl__skrito {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.prod-osi {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.prod-os {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.prod-promociya {
+  color: var(--gold-dark);
+  font-size: 13px;
+}
+
+.prod-variant-polya {
+  margin-top: 12px;
+}
+
+.prod-variant-polya__dolu {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.prod-varianti__dolu {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.prod-dialog {
+  width: min(760px, 92vw);
+}
+
+.prod-izhod {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line2);
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* --- Матрицата ---------------------------------------------------------- */
+
+.prod-matrica {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid var(--line2);
+  background: var(--cream);
+}
+
+.prod-matrica__osi {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prod-matrica__osi > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line2);
+}
+
+.prod-matrica__broy {
+  margin-left: 8px;
+  color: var(--line);
+  font-size: 12px;
+}
+
+.prod-matrica__stoynosti {
+  display: flex;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  margin: 8px 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- Историята на цената ------------------------------------------------ */
+
+.prod-istoriya {
+  margin-top: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--line2);
+  background: var(--cream);
+}
+
+.prod-istoriya__zaglavie {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.prod-istoriya__spisak {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.prod-istoriya__spisak li {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-top: 1px solid var(--line2);
+}
+
+.prod-istoriya__data {
+  flex: 0 0 150px;
+  color: var(--ink2);
+}
+
+/* --- Съвместимостта ----------------------------------------------------- */
+
+.prod-savmestimost__spisak {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prod-savmestimost__spisak > li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line2);
+}
+
+.prod-savmestimost__ime {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.prod-savmestimost__tarsene {
+  margin-top: 12px;
+}
+
+.prod-savmestimost__predlozheni {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- Редакторът на описанието ------------------------------------------- */
+
+.red-tekst {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.red-tekst__lenta {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.red-tekst__but {
+  padding: 4px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 2px;
+  background: var(--white);
+  color: var(--ink2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.red-tekst__but:hover {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.red-tekst__but--akt {
+  border-color: var(--gold);
+  color: var(--gold-dark);
+}
+
+.red-tekst__pole {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.red-tekst__pregled {
+  padding: 14px 16px;
+  border: 1px solid var(--line2);
+  background: var(--cream);
+}
+
+.red-tekst__nadpis {
+  margin: 0 0 8px;
+  color: var(--ink2);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.red-tekst__sadarzhanie {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.red-tekst__sadarzhanie h3,
+.red-tekst__sadarzhanie h4 {
+  margin: 18px 0 6px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.red-tekst__sadarzhanie p {
+  margin: 0 0 10px;
+}
+
+.red-tekst__sadarzhanie ul,
+.red-tekst__sadarzhanie ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}

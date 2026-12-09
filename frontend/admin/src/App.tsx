@@ -9,7 +9,6 @@ import { NovaParolaPage } from './pages/NovaParolaPage';
 import { DobreDoshliPage } from './pages/DobreDoshliPage';
 import { ProduktiPage } from './pages/ProduktiPage';
 import { ProduktForm } from './pages/ProduktForm';
-import { ProduktDetail } from './pages/ProduktDetail';
 import { MediyaDetail } from './pages/MediyaDetail';
 import { MediyaPage } from './pages/MediyaPage';
 import { KategoriiPage } from './pages/KategoriiPage';
@@ -72,18 +71,25 @@ const router = createBrowserRouter([
         ),
       },
       {
+        // Стои ПРЕД produkti/:id, иначе „nov“ се чете като ид и екранът иска
+        // от сървъра продукт с име „nov“.
+        //
+        // Без редактора: създаването е под политика „каталог“. Форма, чийто
+        // бутон „Запази“ винаги връща 403, е по-лоша от липсваща форма.
         path: 'produkti/nov',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <ProduktForm />
           </ProtectedRoute>
         ),
       },
       {
+        // Трите роли: четенето е под „служител“, защото блог статия сочи към
+        // продукт. Самата форма заключва полетата за редактора.
         path: 'produkti/:id',
         element: (
           <ProtectedRoute roles={REDAKTORI}>
-            <ProduktDetail />
+            <ProduktForm />
           </ProtectedRoute>
         ),
       },

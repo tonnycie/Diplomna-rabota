@@ -1,0 +1,266 @@
+import { api } from './client';
+import type { PagedResult } from './client';
+
+/**
+ * Ред от таблицата с продукти. Носи и пресметнатото за вариантите — цена
+ * „от–до“, обща наличност, под прага ли е — защото таблицата показва точно
+ * него, а не продукта сам.
+ */
+export interface ProductListItem {
+  id: string;
+  name: string;
+  slug: string;
+  kind: string;
+  status: string;
+  categoryId: string;
+  categoryName: string;
+  brandId: string;
+  brandName: string;
+  seriesName: string | null;
+  mainImageMediaAssetId: string | null;
+  variantCount: number;
+  minPrice: number | null;
+  maxPrice: number | null;
+  totalStock: number;
+  belowThreshold: boolean;
+  createdAt: string;
+}
+
+/** Една липса за публикуване: полето и обяснението. */
+export interface ProductPublishGap {
+  field: string;
+  message: string;
+}
+
+export interface ProductDetail {
+  id: string;
+  name: string;
+  slug: string;
+  kind: string;
+  status: string;
+  categoryId: string;
+  categoryName: string;
+  brandId: string;
+  brandName: string;
+  productSeriesId: string | null;
+  seriesName: string | null;
+  shortDescription: string;
+  description: string;
+  metaTitle: string | null;
+  metaDescription: string | null;
+  manufacturerName: string;
+  manufacturerAddress: string;
+  euResponsibleName: string | null;
+  euResponsibleAddress: string | null;
+  safetyWarnings: string | null;
+  engravingAllowed: boolean;
+  engravingMaxChars: number | null;
+  engravingPrice: number | null;
+  engravingExtraDays: number | null;
+  tagIds: string[];
+  publishedAt: string | null;
+  sortOrder: number;
+
+  /**
+   * Какво липсва, за да бъде публикуван. Идва и при чернова, и при публикуван
+   * продукт, затова лентата горе казва „остават три неща“, без да пита втори
+   * път.
+   */
+  publishGaps: ProductPublishGap[];
+
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export interface ProductCreate {
+  name: string;
+  slug: string | null;
+  kind: string;
+  categoryId: string;
+  brandId: string;
+  productSeriesId: string | null;
+  shortDescription: string | null;
+  description: string | null;
+  metaTitle: string | null;
+  metaDescription: string | null;
+  manufacturerName: string | null;
+  manufacturerAddress: string | null;
+  euResponsibleName: string | null;
+  euResponsibleAddress: string | null;
+  safetyWarnings: string | null;
+  engravingAllowed: boolean;
+  engravingMaxChars: number | null;
+  engravingPrice: number | null;
+  engravingExtraDays: number | null;
+  tagIds: string[];
+
+  /** Първият вариант: всеки продукт има поне един (Р40). */
+  sku: string | null;
+  price: number | null;
+  stock: number | null;
+}
+
+/** Без полетата на първия вариант: той се променя през екрана „Варианти“. */
+export type ProductUpdate = Omit<ProductCreate, 'sku' | 'price' | 'stock'> & {
+  sortOrder?: number | null;
+};
+
+/**
+ * Петте типа от проучването (11.2). Типът не е украшение: матрицата 11.3
+ * показва, че двайсет и двете секции на продуктовата страница се включват и
+ * изключват според него, затова е поле, което се избира при въвеждането.
+ */
+export const VIDOVE_PRODUKTI = [
+  { kod: 'Instrument', etiket: 'A · Луксозен инструмент с вариации' },
+  { kod: 'InstrumentSimple', etiket: 'B · Достъпен инструмент без вариации' },
+  { kod: 'Consumable', etiket: 'C · Консуматив' },
+  { kod: 'GiftSet', etiket: 'D · Комплект' },
+  { kod: 'Accessory', etiket: 'E · Аксесоар' },
+] as const;
+
+export const SASTOYANIYA_PRODUKTI = [
+  { kod: 'Draft', etiket: 'Чернова' },
+  { kod: 'Published', etiket: 'Публикуван' },
+  { kod: 'Hidden', etiket: 'Скрит' },
+] as const;
+
+export function imeNaVidProdukt(kod: string): string {
+  return VIDOVE_PRODUKTI.find((vid) => vid.kod === kod)?.etiket ?? kod;
+}
+
+/** Кратък етикет за таблицата: буквата стига, цялото име не се чете в колона. */
+export function bukvaNaVid(kod: string): string {
+  const nameren = VIDOVE_PRODUKTI.findIndex((vid) => vid.kod === kod);
+
+  return nameren < 0 ? '?' : ('ABCDE'[nameren] ?? '?');
+}
+
+export function imeNaSastoyanie(kod: string): string {
+  return SASTOYANIYA_PRODUKTI.find((edno) => edno.kod === kod)?.etiket ?? kod;
+}
+
+/**
+ * Полетата, по които сървърът подрежда. Същите низове като
+ * `ProductSortFields` — непознато поле получава 400, не тиха подредба по
+ * подразбиране.
+ */
+export const PODREDBA_PRODUKTI = {
+  name: 'name',
+  slug: 'slug',
+  price: 'price',
+  stock: 'stock',
+  status: 'status',
+  sortOrder: 'sortOrder',
+  createdAt: 'createdAt',
+} as const;
+
+export interface ProductFilters {
+  search: string;
+  categoryId: string;
+  includeSubcategories: boolean;
+  brandId: string;
+  tagId: string;
+  kind: string;
+  status: string;
+  lowStock: string;
+  sort: string | null;
+  desc: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<ProductListItem>> {
+  const zapitvane = new URLSearchParams({
+    page: String(filtri.page),
+    pageSize: String(filtri.pageSize),
+  });
+
+  const tarsene = filtri.search.trim();
+
+  if (tarsene) {
+    zapitvane.set('search', tarsene);
+  }
+
+  if (filtri.categoryId) {
+    zapitvane.set('categoryId', filtri.categoryId);
+
+    // Изпраща се само с избрана категория: без нея полето не значи нищо, а
+    // празен параметър в адреса обърква четенето на мрежовия дневник.
+    if (filtri.includeSubcategories) {
+      zapitvane.set('includeSubcategories', 'true');
+    }
+  }
+
+  if (filtri.brandId) {
+    zapitvane.set('brandId', filtri.brandId);
+  }
+
+  if (filtri.tagId) {
+    zapitvane.set('tagId', filtri.tagId);
+  }
+
+  if (filtri.kind) {
+    zapitvane.set('kind', filtri.kind);
+  }
+
+  if (filtri.status) {
+    zapitvane.set('status', filtri.status);
+  }
+
+  if (filtri.lowStock) {
+    zapitvane.set('lowStock', filtri.lowStock);
+  }
+
+  if (filtri.sort) {
+    zapitvane.set('sort', filtri.sort);
+    zapitvane.set('desc', String(filtri.desc));
+  }
+
+  return api.get<PagedResult<ProductListItem>>(`/api/products?${zapitvane}`);
+}
+
+export function vzemiProdukt(id: string): Promise<ProductDetail> {
+  return api.get<ProductDetail>(`/api/products/${id}`);
+}
+
+export function sazdayProdukt(telo: ProductCreate): Promise<ProductDetail> {
+  return api.post<ProductDetail>('/api/products', telo);
+}
+
+export function redaktirayProdukt(id: string, telo: ProductUpdate): Promise<ProductDetail> {
+  return api.put<ProductDetail>(`/api/products/${id}`, telo);
+}
+
+export function iztriyProdukt(id: string): Promise<void> {
+  return api.delete<void>(`/api/products/${id}`);
+}
+
+/**
+ * Публикува. При непълен продукт сървърът отказва с 400 и `errors` по поле —
+ * същата форма като грешките от валидатора, затова екранът ги показва със
+ * същия код, с който оцветява полетата.
+ */
+export function publikuvayProdukt(id: string): Promise<ProductDetail> {
+  return api.post<ProductDetail>(`/api/products/${id}/publish`);
+}
+
+export function skriyProdukt(id: string): Promise<ProductDetail> {
+  return api.post<ProductDetail>(`/api/products/${id}/unpublish`);
+}
+
+/**
+ * Цената „от–до“ за таблицата. Продукт с един вариант показва едно число;
+ * с няколко — обхвата, защото „от 749 лв.“ без горна граница казва по-малко
+ * от „749 – 899 лв.“, когато разликата е в перото.
+ */
+export function cenoviObhvat(red: ProductListItem, pari: Intl.NumberFormat): string {
+  if (red.minPrice === null) {
+    return '—';
+  }
+
+  if (red.maxPrice === null || red.maxPrice === red.minPrice) {
+    return pari.format(red.minPrice);
+  }
+
+  return `${pari.format(red.minPrice)} – ${pari.format(red.maxPrice)}`;
+}
