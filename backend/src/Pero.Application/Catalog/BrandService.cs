@@ -265,7 +265,6 @@ public class BrandService : IBrandService
         // е Restrict, значи базата би отказала изтриването с грешка, която
         // панелът не може да обясни. По-добре разбираем отказ.
         //
-        // Проверката за продукти („brand.has_products“) влиза в Етап 5.
         var braySerii = await _context.ProductSeries
             .CountAsync(seriya => seriya.BrandId == id, cancellationToken);
 
@@ -274,6 +273,19 @@ public class BrandService : IBrandService
             return Result<bool>.Failure(
                 "brand.has_series",
                 $"„{marka.Name}“ има {braySerii} серии. Изтрий първо тях или скрий марката.");
+        }
+
+        // Етап 5: продукт без марка не съществува (чуждият ключ е
+        // задължителен), затова марка с продукти не се трие.
+        var brayProdukti = await _context.Products
+            .CountAsync(produkt => produkt.BrandId == id, cancellationToken);
+
+        if (brayProdukti > 0)
+        {
+            return Result<bool>.Failure(
+                "brand.has_products",
+                $"„{marka.Name}“ има {brayProdukti} продукта."
+                + " Премести ги на друга марка или скрий тази.");
         }
 
         _context.Brands.Remove(marka);

@@ -823,7 +823,6 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Sku")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
@@ -841,7 +840,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProductImageId");
 
                     b.HasIndex("Sku")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Sku] IS NOT NULL");
 
                     b.HasIndex("ProductId", "AxisKey")
                         .IsUnique();

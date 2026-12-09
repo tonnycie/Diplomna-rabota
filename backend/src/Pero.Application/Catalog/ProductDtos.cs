@@ -1,0 +1,196 @@
+namespace Pero.Application.Catalog;
+
+/// <summary>
+/// Ред от таблицата с продукти. Носи и пресметнатото за вариантите — цена
+/// „от–до“, обща наличност, под прага ли е — защото панелът показва точно
+/// него, а не продукта сам.
+/// </summary>
+public record ProductListItem(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid BrandId,
+    string BrandName,
+    string? SeriesName,
+    Guid? MainImageMediaAssetId,
+    int VariantCount,
+    decimal? MinPrice,
+    decimal? MaxPrice,
+    int TotalStock,
+    bool BelowThreshold,
+    DateTimeOffset CreatedAt);
+
+/// <summary>Една липса за публикуване: полето и обяснението.</summary>
+public record ProductPublishGapDto(string Field, string Message);
+
+public record ProductDetail(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid BrandId,
+    string BrandName,
+    Guid? ProductSeriesId,
+    string? SeriesName,
+    string ShortDescription,
+    string Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    string ManufacturerName,
+    string ManufacturerAddress,
+    string? EuResponsibleName,
+    string? EuResponsibleAddress,
+    string? SafetyWarnings,
+    bool EngravingAllowed,
+    int? EngravingMaxChars,
+    decimal? EngravingPrice,
+    int? EngravingExtraDays,
+    IReadOnlyList<Guid> TagIds,
+    DateTimeOffset? PublishedAt,
+    int SortOrder,
+
+    // Какво липсва, за да бъде публикуван. Връща се и при чернова, и при
+    // публикуван продукт: екранът показва лентата „остават три неща“, без да
+    // трябва да пита втори път.
+    IReadOnlyList<ProductPublishGapDto> PublishGaps,
+
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
+/// <summary>
+/// Резултатът от опит за публикуване.
+///
+/// Опитът винаги УСПЯВА — проверката е свършила работата си. Дали продуктът е
+/// публикуван, е отговор, не грешка. Затова състоянието е в резултата, а не в
+/// код на отказ: липсващите полета не са повреда в заявката.
+/// </summary>
+public record ProductPublishOutcome(
+    bool Published,
+    ProductDetail Product,
+    IReadOnlyList<ProductPublishGapDto> Gaps);
+
+/// <summary>
+/// Общото между създаването и промяната. Съществува само за да не се пишат
+/// правилата за гравирането два пъти и да се разминат при първата промяна.
+/// </summary>
+public interface IGravirane
+{
+    bool EngravingAllowed { get; }
+
+    int? EngravingMaxChars { get; }
+
+    decimal? EngravingPrice { get; }
+
+    int? EngravingExtraDays { get; }
+}
+
+public record ProductCreateRequest(
+    string Name,
+    string? Slug,
+    string Kind,
+    Guid CategoryId,
+    Guid BrandId,
+    Guid? ProductSeriesId,
+    string? ShortDescription,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? ManufacturerName,
+    string? ManufacturerAddress,
+    string? EuResponsibleName,
+    string? EuResponsibleAddress,
+    string? SafetyWarnings,
+    bool EngravingAllowed,
+    int? EngravingMaxChars,
+    decimal? EngravingPrice,
+    int? EngravingExtraDays,
+    IReadOnlyList<Guid>? TagIds,
+
+    // Първият вариант. Всеки продукт има поне един (Р40), затова той се
+    // създава заедно с продукта — празните полета са законни при чернова и се
+    // искат при публикуване.
+    string? Sku,
+    decimal? Price,
+    int? Stock) : IGravirane;
+
+/// <summary>`SortOrder` празен значи „остави както е“ — иначе PUT без полето мести продукта.</summary>
+public record ProductUpdateRequest(
+    string Name,
+    string? Slug,
+    string Kind,
+    Guid CategoryId,
+    Guid BrandId,
+    Guid? ProductSeriesId,
+    string? ShortDescription,
+    string? Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? ManufacturerName,
+    string? ManufacturerAddress,
+    string? EuResponsibleName,
+    string? EuResponsibleAddress,
+    string? SafetyWarnings,
+    bool EngravingAllowed,
+    int? EngravingMaxChars,
+    decimal? EngravingPrice,
+    int? EngravingExtraDays,
+    IReadOnlyList<Guid>? TagIds,
+    int? SortOrder) : IGravirane;
+
+/// <summary>
+/// Полетата, по които сървърът подрежда. Непознато поле получава 400, не тиха
+/// подредба по подразбиране — както при марките, таговете и атрибутите.
+/// </summary>
+public static class ProductSortFields
+{
+    public const string Name = "name";
+    public const string Slug = "slug";
+    public const string Price = "price";
+    public const string Stock = "stock";
+    public const string Status = "status";
+    public const string SortOrder = "sortOrder";
+    public const string CreatedAt = "createdAt";
+
+    public static readonly string[] Vsichki =
+        [Name, Slug, Price, Stock, Status, SortOrder, CreatedAt];
+}
+
+public class ProductQuery
+{
+    public string? Search { get; init; }
+
+    public Guid? CategoryId { get; init; }
+
+    /// <summary>
+    /// Включва и подкатегориите. Ползва материализирания път от Етап 3:
+    /// „Писалки“ показва и онова в „Писалки / Lamy“. Без него филтърът по
+    /// категория лъже всеки път, когато дървото има повече от едно ниво.
+    /// </summary>
+    public bool IncludeSubcategories { get; init; }
+
+    public Guid? BrandId { get; init; }
+
+    public Guid? TagId { get; init; }
+
+    public string? Kind { get; init; }
+
+    public string? Status { get; init; }
+
+    /// <summary>Само продуктите с вариант под прага за ниска наличност.</summary>
+    public bool? LowStock { get; init; }
+
+    public string? Sort { get; init; }
+
+    public bool Desc { get; init; }
+
+    public int Page { get; init; } = 1;
+
+    public int PageSize { get; init; } = 25;
+}

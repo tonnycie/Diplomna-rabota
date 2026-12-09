@@ -356,6 +356,68 @@ public sealed record KategoriyaFiltriTyalo(
     string? InheritedFromName,
     KategoriyaFiltarTyalo[] Attributes);
 
+/// <summary>Една липса за публикуване.</summary>
+public sealed record ProduktLipsaTyalo(string Field, string Message);
+
+/// <summary>Ред от списъка с продукти.</summary>
+public sealed record ProduktRedTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid BrandId,
+    string BrandName,
+    string? SeriesName,
+    Guid? MainImageMediaAssetId,
+    int VariantCount,
+    decimal? MinPrice,
+    decimal? MaxPrice,
+    int TotalStock,
+    bool BelowThreshold,
+    DateTimeOffset CreatedAt);
+
+public sealed record ProduktStranicaTyalo(
+    ProduktRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+public sealed record ProduktDetailTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid BrandId,
+    string BrandName,
+    Guid? ProductSeriesId,
+    string? SeriesName,
+    string ShortDescription,
+    string Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    string ManufacturerName,
+    string ManufacturerAddress,
+    string? EuResponsibleName,
+    string? EuResponsibleAddress,
+    string? SafetyWarnings,
+    bool EngravingAllowed,
+    int? EngravingMaxChars,
+    decimal? EngravingPrice,
+    int? EngravingExtraDays,
+    Guid[] TagIds,
+    DateTimeOffset? PublishedAt,
+    int SortOrder,
+    ProduktLipsaTyalo[] PublishGaps,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

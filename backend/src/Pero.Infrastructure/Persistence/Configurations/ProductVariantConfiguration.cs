@@ -12,7 +12,7 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
 
         builder.HasKey(variant => variant.Id);
 
-        builder.Property(variant => variant.Sku).HasMaxLength(64).IsRequired();
+        builder.Property(variant => variant.Sku).HasMaxLength(64);
 
         // 450 знака е таванът за индексирана колона в SQL Server. Четирите
         // оси на `VariantAxisKey.MaxAxes` дават най-много 263 — таванът на
@@ -24,7 +24,13 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
 
         // Артикулният номер е видим на страницата и влиза във фийдовете
         // (Етап 21), значи е уникален в целия магазин, не в продукта.
-        builder.HasIndex(variant => variant.Sku).IsUnique();
+        //
+        // ФИЛТРИРАН индекс, защото номерът е празен при чернова: SQL Server
+        // брои два NULL-а за еднакви в уникален индекс, тоест без филтъра
+        // магазинът би допускал точно една чернова без номер.
+        builder.HasIndex(variant => variant.Sku)
+            .IsUnique()
+            .HasFilter("[Sku] IS NOT NULL");
 
         // Сърцевината на решение Р39: едно съчетание — един вариант. Два
         // варианта „черен лак + перо F“ биха минали всяка проверка в

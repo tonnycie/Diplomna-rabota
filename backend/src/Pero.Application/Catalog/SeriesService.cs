@@ -234,8 +234,21 @@ public class SeriesService : ISeriesService
             return Result<bool>.Failure("series.not_found", "Няма такава серия.");
         }
 
-        // Серията няма деца. Проверката за продукти („series.has_products“)
-        // влиза в Етап 5, когато има какво да се брои.
+        // Серията няма деца, но от Етап 5 има продукти. Серията е
+        // НЕЗАДЪЛЖИТЕЛНА при продукта, затова тук би било възможно и
+        // „изчисти серията на продуктите“ — отказът обаче е по-честен: кой
+        // продукт в коя серия е решение на редактора, не на изтриването.
+        var brayProdukti = await _context.Products
+            .CountAsync(produkt => produkt.ProductSeriesId == id, cancellationToken);
+
+        if (brayProdukti > 0)
+        {
+            return Result<bool>.Failure(
+                "series.has_products",
+                $"„{seriya.Name}“ има {brayProdukti} продукта."
+                + " Премести ги в друга серия или ги остави без серия.");
+        }
+
         _context.ProductSeries.Remove(seriya);
 
         await _context.SaveChangesAsync(cancellationToken);

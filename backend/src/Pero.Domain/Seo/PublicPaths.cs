@@ -16,9 +16,20 @@ public static class PublicPaths
 
     public const string TagPrefix = "/podaraci/";
 
+    public const string ProductPrefix = "/produkt/";
+
     public static string Category(string slug) => CategoryPrefix + slug;
 
     public static string Brand(string slug) => BrandPrefix + slug;
+
+    /// <summary>
+    /// Адресът на продукта е плосък: `/produkt/<slug>`, без категорията в
+    /// него. Проучването иска трохите да показват каталожна пътека, но
+    /// адресът не бива да я носи — продукт, преместен в друга категория, инак
+    /// сменя адреса си без причина и трупа пренасочвания при всяко
+    /// пренареждане на дървото.
+    /// </summary>
+    public static string Product(string slug) => ProductPrefix + slug;
 
     /// <summary>
     /// Адресът на серията съдържа адреса на марката: „Sonnet“ сам не значи
