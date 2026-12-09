@@ -9,14 +9,14 @@ namespace Pero.Api.Controllers;
 /// <summary>
 /// Категорийното дърво (Ф2.1).
 ///
-/// Четенето е под политика „медия“, тоест и редакторът: блог статия сочи към
+/// Четенето е под политика „служител“, тоест и редакторът: блог статия сочи към
 /// категория, значи редакторът трябва да види дървото, за да избере. Писането
 /// иска „каталог“ — атрибутът на метода се НАТРУПВА върху този на класа и
 /// двата са „И“, което тук е точно каквото трябва, защото „каталог“ е
-/// подмножество на „медия“.
+/// подмножество на „служител“.
 /// </summary>
 [Route("api/categories")]
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class CategoriesController : ApiControllerBase
 {
     private readonly ICategoryService _kategorii;

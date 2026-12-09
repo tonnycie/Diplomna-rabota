@@ -13,7 +13,7 @@ namespace Pero.Api.Controllers;
 ///
 /// Затова и класът е без общ `[Route]` — всеки метод носи целия си път.
 /// </summary>
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class SeriesController : ApiControllerBase
 {
     private readonly ISeriesService _serii;

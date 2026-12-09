@@ -8,11 +8,11 @@ using Pero.Domain.Media;
 namespace Pero.Api.Controllers;
 
 /// <summary>
-/// Медийната библиотека (Ф1.3). Политиката е „медия“ — обединението на
+/// Медийната библиотека (Ф1.3). Политиката е „служител“ — обединението на
 /// „каталог“ и „съдържание“: снимки искат и продуктът, и блог статията.
 /// </summary>
 [Route("api/media")]
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class MediaController : ApiControllerBase
 {
     private readonly IMediaService _media;
@@ -81,13 +81,13 @@ public class MediaController : ApiControllerBase
         Otgovor(await _media.UpdateAsync(id, request, cancellationToken));
 
     /// <summary>
-    /// Изтриването иска „каталог“, не само „медия“: то маха файла за всички,
+    /// Изтриването иска „каталог“, не само „служител“: то маха файла за всички,
     /// включително от продуктови страници, които редакторът не вижда и не
     /// може да провери.
     ///
     /// Атрибутът на метода се НАТРУПВА върху този на класа — двата са „И“.
     /// Тук това е точно каквото трябва, защото „каталог“ е подмножество на
-    /// „медия“: управител минава и двете, редактор минава само първото.
+    /// „служител“: управител минава и двете, редактор минава само първото.
     /// </summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = Policies.Catalog)]

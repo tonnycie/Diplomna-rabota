@@ -8,7 +8,7 @@ using Pero.Domain.Common;
 namespace Pero.Api.Controllers;
 
 /// <summary>
-/// Продуктите (Ф1.2). Четенето е под политика „медия“, писането под
+/// Продуктите (Ф1.2). Четенето е под политика „служител“, писането под
 /// „каталог“ — като при четирите оси.
 ///
 /// Публикуването е отделна точка, не поле в PUT: то е решение („това вече
@@ -16,7 +16,7 @@ namespace Pero.Api.Controllers;
 /// PUT би значело, че всяко записване минава през проверката за публикуване,
 /// а чернова се записва десет пъти, преди да е пълна.
 /// </summary>
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class ProductsController : ApiControllerBase
 {
     private readonly IProductService _produkti;

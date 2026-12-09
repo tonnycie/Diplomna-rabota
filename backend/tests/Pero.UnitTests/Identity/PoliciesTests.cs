@@ -41,17 +41,18 @@ public class PoliciesTests
     }
 
     [Fact]
-    public void Media_e_obedinenieto_na_katalog_i_sadarzhanie()
+    public void Staff_e_obedinenieto_na_katalog_i_sadarzhanie()
     {
-        // Решението от Етап 2: снимки искат и продуктът, и блог статията.
-        // Проверява се обединението, не изброяване на трите роли — ако утре
-        // „каталог“ или „съдържание“ смени ролите си, „медия“ трябва да го
-        // последва, иначе някой губи достъп до библиотеката тихо.
+        // Решението от Етап 2, преименувано в Етап 5 (Р38): едни и същи
+        // неща искат и двете страни. Проверява се обединението, не
+        // изброяване на трите роли — ако утре „каталог“ или „съдържание“
+        // смени ролите си, „служител“ трябва да го последва, иначе някой
+        // губи достъп тихо.
         var ochakvani = Policies.RolesByPolicy[Policies.Catalog]
             .Union(Policies.RolesByPolicy[Policies.Content], StringComparer.Ordinal)
             .OrderBy(rolya => rolya, StringComparer.Ordinal);
 
-        var deystvitelni = Policies.RolesByPolicy[Policies.Media]
+        var deystvitelni = Policies.RolesByPolicy[Policies.Staff]
             .OrderBy(rolya => rolya, StringComparer.Ordinal);
 
         Assert.Equal(ochakvani, deystvitelni);
@@ -112,13 +113,14 @@ public class PoliciesTests
     [Fact]
     public void Redaktorat_nyama_dostap_do_katalog_i_porachki()
     {
-        // „Редактор (само съдържание)“ по т. 1.1. Медията е изключението и
-        // то е нарочно: блог статията иска снимки. Затова `Media` не е в
-        // този списък, а изтриването на файл остава под „каталог“.
+        // „Редактор (само съдържание)“ по т. 1.1. „Служител“ е изключението
+        // и то е нарочно: блог статията иска снимки и сочи към категория.
+        // Затова `Staff` не е в този списък, а всяка промяна — изтриването
+        // на файл включително — остава под „каталог“.
         Assert.DoesNotContain(Roles.Editor, Policies.RolesByPolicy[Policies.Catalog]);
         Assert.DoesNotContain(Roles.Editor, Policies.RolesByPolicy[Policies.Orders]);
         Assert.DoesNotContain(Roles.Editor, Policies.RolesByPolicy[Policies.Admin]);
-        Assert.Contains(Roles.Editor, Policies.RolesByPolicy[Policies.Media]);
+        Assert.Contains(Roles.Editor, Policies.RolesByPolicy[Policies.Staff]);
     }
 
     [Fact]
@@ -127,6 +129,6 @@ public class PoliciesTests
         // „Управител на магазина (продукти и поръчки)“ по т. 1.1.
         Assert.DoesNotContain(Roles.Manager, Policies.RolesByPolicy[Policies.Content]);
         Assert.DoesNotContain(Roles.Manager, Policies.RolesByPolicy[Policies.Admin]);
-        Assert.Contains(Roles.Manager, Policies.RolesByPolicy[Policies.Media]);
+        Assert.Contains(Roles.Manager, Policies.RolesByPolicy[Policies.Staff]);
     }
 }

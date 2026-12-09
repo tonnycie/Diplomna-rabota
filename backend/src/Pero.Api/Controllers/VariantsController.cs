@@ -14,7 +14,7 @@ namespace Pero.Api.Controllers;
 /// марка и стойностите на атрибут. Вариант без продукт не съществува, но
 /// панелът не бива да помни чий е даден вариант, за да му смени цената.
 /// </summary>
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class VariantsController : ApiControllerBase
 {
     private readonly IProductVariantService _varianti;

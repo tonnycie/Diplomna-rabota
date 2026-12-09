@@ -14,7 +14,7 @@ namespace Pero.Api.Controllers;
 /// крайни точки за един ред биха значели подредба, която зависи от това коя
 /// заявка е стигнала първа.
 /// </summary>
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class ProductContentController : ApiControllerBase
 {
     private readonly IProductContentService _sadarzhanie;

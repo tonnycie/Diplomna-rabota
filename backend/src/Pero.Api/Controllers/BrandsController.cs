@@ -7,12 +7,12 @@ using Pero.Domain.Common;
 namespace Pero.Api.Controllers;
 
 /// <summary>
-/// Марките (Ф2.1). Четенето е под политика „медия“ — значи и редакторът, по
+/// Марките (Ф2.1). Четенето е под политика „служител“ — значи и редакторът, по
 /// същата причина като при категориите: статия сочи към марка. Писането иска
 /// „каталог“.
 /// </summary>
 [Route("api/brands")]
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class BrandsController : ApiControllerBase
 {
     private readonly IBrandService _marki;

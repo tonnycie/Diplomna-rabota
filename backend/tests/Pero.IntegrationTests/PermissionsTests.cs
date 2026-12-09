@@ -32,19 +32,19 @@ public class PermissionsTests
     }
 
     [Fact]
-    public async Task Upravitelyat_poluchava_katalog_porachki_i_mediya()
+    public async Task Upravitelyat_poluchava_katalog_porachki_i_sluzhitel()
     {
         var politiki = await PolitikiAsync(PeroApiFactory.UpravitelImeyl);
 
         Assert.Contains(Policies.Catalog, politiki);
         Assert.Contains(Policies.Orders, politiki);
-        Assert.Contains(Policies.Media, politiki);
+        Assert.Contains(Policies.Staff, politiki);
         Assert.DoesNotContain(Policies.Admin, politiki);
         Assert.DoesNotContain(Policies.Content, politiki);
     }
 
     [Fact]
-    public async Task Redaktorat_poluchava_sadarzhanie_i_mediya()
+    public async Task Redaktorat_poluchava_sadarzhanie_i_sluzhitel()
     {
         var politiki = await PolitikiAsync(PeroApiFactory.RedaktorImeyl);
 
@@ -52,7 +52,7 @@ public class PermissionsTests
         // политика, без да е открило грешка, а точно тази грешка — тиха
         // промяна в правата на редактора — трябва да се вижда.
         Assert.Contains(Policies.Content, politiki);
-        Assert.Contains(Policies.Media, politiki);
+        Assert.Contains(Policies.Staff, politiki);
         Assert.DoesNotContain(Policies.Admin, politiki);
         Assert.DoesNotContain(Policies.Catalog, politiki);
         Assert.DoesNotContain(Policies.Orders, politiki);
