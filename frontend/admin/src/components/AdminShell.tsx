@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -67,7 +67,18 @@ export function AdminShell() {
         </header>
 
         <main className="shell__content" id="sadarzhanie">
-          <Outlet />
+          {/* Екраните се зареждат по заявка (виж App.tsx), затова тук трябва
+              граница: без нея React хвърля при първото отваряне на екран,
+              чийто набор още пътува. */}
+          <Suspense
+            fallback={
+              // Без клас от страница: нейният стил пътува заедно с нея и при
+              // първото показване още го няма.
+              <p style={{ color: 'var(--ink2)', fontSize: 14 }}>Зарежда екрана…</p>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 
