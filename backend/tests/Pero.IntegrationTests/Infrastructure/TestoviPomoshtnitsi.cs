@@ -418,6 +418,51 @@ public sealed record ProduktDetailTyalo(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
+/// <summary>Стойността на вариант по една ос.</summary>
+public sealed record VariantOsTyalo(
+    Guid AttributeId,
+    string AttributeName,
+    Guid AttributeValueId,
+    string ValueName,
+    string? ShortLabel,
+    string? SwatchHex,
+    string? SwatchHex2);
+
+/// <summary>Един вариант — редът, който клиентът слага в количката.</summary>
+public sealed record VariantTyalo(
+    Guid Id,
+    Guid ProductId,
+    string? Sku,
+    string AxisKey,
+    decimal Price,
+    decimal? SalePrice,
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt,
+    int Stock,
+    int? LowStockThreshold,
+    Guid? ProductImageId,
+    int? PackSize,
+    bool IsActive,
+    int SortOrder,
+    VariantOsTyalo[] Axes);
+
+/// <summary>
+/// Отговорът на матрицата. Числата са част от договора: редакторът трябва да
+/// види колко реда са станали и колко са прескочени.
+/// </summary>
+public sealed record MatricaTyalo(
+    int Created,
+    int Skipped,
+    int RemovedEmpty,
+    VariantTyalo[] Variants);
+
+/// <summary>Ред от историята на цените.</summary>
+public sealed record IstoriyaTyalo(
+    DateTimeOffset ChangedAt,
+    decimal Price,
+    decimal? SalePrice,
+    Guid? ChangedByUserId);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

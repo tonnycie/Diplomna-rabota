@@ -22,17 +22,20 @@ public class ProductService : IProductService
     private readonly IPeroDbContext _context;
     private readonly IRedirectWriter _prenasochvaniya;
     private readonly IDateTime _chasovnik;
+    private readonly ICurrentUser _potrebitel;
     private readonly ILogger<ProductService> _logger;
 
     public ProductService(
         IPeroDbContext context,
         IRedirectWriter prenasochvaniya,
         IDateTime chasovnik,
+        ICurrentUser potrebitel,
         ILogger<ProductService> logger)
     {
         _context = context;
         _prenasochvaniya = prenasochvaniya;
         _chasovnik = chasovnik;
+        _potrebitel = potrebitel;
         _logger = logger;
     }
 
@@ -294,16 +297,34 @@ public class ProductService : IProductService
 
         // Първият вариант, с празен подпис: продукт без оси има точно един и
         // уникалният индекс пази точно този случай (Р40).
+        var variant = Guid.CreateVersion7();
+        var cena = request.Price ?? 0m;
+
         _context.ProductVariants.Add(new ProductVariant
         {
-            Id = Guid.CreateVersion7(),
+            Id = variant,
             ProductId = id,
             Sku = Prazno(request.Sku),
             AxisKey = string.Empty,
-            Price = request.Price ?? 0m,
+            Price = cena,
             Stock = request.Stock ?? 0,
             IsActive = true,
             SortOrder = 0,
+        });
+
+        // Първият ред в историята на цените (Р45). Пише се ТУК, а не при
+        // първата промяна: иначе продукт, на който цената никога не е
+        // пипана, стига до Етап 8 с празна история и правилото „най-ниската
+        // от последните 30 дни“ няма с какво да сравни. Историята започва от
+        // деня, в който цената е станала цена.
+        _context.ProductPriceHistory.Add(new ProductPriceHistory
+        {
+            Id = Guid.CreateVersion7(),
+            ProductVariantId = variant,
+            Price = cena,
+            SalePrice = null,
+            ChangedAt = _chasovnik.Now,
+            ChangedByUserId = _potrebitel.UserId,
         });
 
         foreach (var tag in request.TagIds ?? [])
