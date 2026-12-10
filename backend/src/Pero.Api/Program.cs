@@ -199,9 +199,6 @@ builder.Services.AddMemoryCache();
 builder.Services.Configure<SitemapOptions>(
     builder.Configuration.GetSection(SitemapOptions.SectionName));
 
-builder.Services.Configure<RedirectOptions>(
-    builder.Configuration.GetSection(RedirectOptions.SectionName));
-
 var ogranicheniya = builder.Configuration.GetSection(RateLimitOptions.SectionName)
     .Get<RateLimitOptions>() ?? new RateLimitOptions();
 

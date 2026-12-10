@@ -1,8 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Options;
 using Pero.Application.Common.Interfaces;
-using Pero.Application.Seo;
 
 namespace Pero.Api.Middleware;
 
@@ -12,15 +9,14 @@ namespace Pero.Api.Middleware;
 /// я четеше при заявка, тъй че старите адреси даваха 404 въпреки записания
 /// ред.
 ///
-/// Цялата таблица влиза в паметта наведнъж и се подновява по изтичане:
-/// редовете са десетки до няколко хиляди, докато адресите, които ги няма, са
-/// неограничено много — запитване по адрес би значело обръщение към базата за
-/// всяко обхождане от робот.
+/// Едно запитване по уникалния индекс `IX_UrlRedirects_FromPath` на заявка.
+/// Първата версия пазеше цялата таблица в паметта за минута, но тогава ново
+/// пренасочване влиза в сила до минута след записа — а човекът, който го е
+/// въвел, отваря адреса веднага, за да провери. Точкова справка по индекс е
+/// по-бърза от едно четене на страница от каталога.
 /// </summary>
 public class UrlRedirectMiddleware
 {
-    private const string Klyuch = "prenasochvaniya";
-
     private static readonly string[] Sluzhebni =
         ["/api/", "/hangfire", "/swagger", "/dev/", "/health"];
 
@@ -31,11 +27,7 @@ public class UrlRedirectMiddleware
         _sledvasht = sledvasht;
     }
 
-    public async Task InvokeAsync(
-        HttpContext context,
-        IPeroDbContext baza,
-        IMemoryCache kesh,
-        IOptions<RedirectOptions> opcii)
+    public async Task InvokeAsync(HttpContext context, IPeroDbContext baza)
     {
         if (!PodlezhiNaPrenasochvane(context.Request))
         {
@@ -44,14 +36,18 @@ public class UrlRedirectMiddleware
             return;
         }
 
-        var karta = await KartaAsync(baza, kesh, opcii.Value, context.RequestAborted);
-
         // Адресите се пазят с малки букви и без крайна черта — така ги пише
         // писателят от Етап 3 и така ги нормализира екранът.
         var pat = context.Request.Path.Value!;
         var klyuch = pat.Length > 1 ? pat.TrimEnd('/').ToLowerInvariant() : pat;
 
-        if (!karta.TryGetValue(klyuch, out var cel))
+        var cel = await baza.UrlRedirects
+            .AsNoTracking()
+            .Where(red => red.FromPath == klyuch)
+            .Select(red => new { red.ToPath, red.StatusCode })
+            .FirstOrDefaultAsync(context.RequestAborted);
+
+        if (cel is null)
         {
             await _sledvasht(context);
 
@@ -60,10 +56,8 @@ public class UrlRedirectMiddleware
 
         // Параметрите остават: връзка от кампания носи `utm_` опашка, а
         // загубата ѝ значи загубено измерване.
-        var adres = cel.ToPath + context.Request.QueryString;
-
         context.Response.StatusCode = cel.StatusCode;
-        context.Response.Headers.Location = adres;
+        context.Response.Headers.Location = cel.ToPath + context.Request.QueryString;
     }
 
     private static bool PodlezhiNaPrenasochvane(HttpRequest request)
@@ -80,38 +74,15 @@ public class UrlRedirectMiddleware
             return false;
         }
 
-        return !Sluzhebni.Any(sluzheben =>
-            pat.StartsWith(sluzheben, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static async Task<Dictionary<string, (string ToPath, int StatusCode)>> KartaAsync(
-        IPeroDbContext baza,
-        IMemoryCache kesh,
-        RedirectOptions opcii,
-        CancellationToken cancellationToken)
-    {
-        if (opcii.CacheSeconds > 0
-            && kesh.TryGetValue(Klyuch, out Dictionary<string, (string, int)>? gotova)
-            && gotova is not null)
+        if (Sluzhebni.Any(sluzheben => pat.StartsWith(sluzheben, StringComparison.OrdinalIgnoreCase)))
         {
-            return gotova;
+            return false;
         }
 
-        var redove = await baza.UrlRedirects
-            .AsNoTracking()
-            .Select(red => new { red.FromPath, red.ToPath, red.StatusCode })
-            .ToListAsync(cancellationToken);
+        // Адрес с разширение е файл, не страница: наборът на React и снимките
+        // от Етап 7 минават оттук при всяко отваряне на витрината.
+        var posleden = pat.LastIndexOf('/') + 1;
 
-        var karta = redove.ToDictionary(
-            red => red.FromPath,
-            red => (red.ToPath, red.StatusCode),
-            StringComparer.Ordinal);
-
-        if (opcii.CacheSeconds > 0)
-        {
-            kesh.Set(Klyuch, karta, TimeSpan.FromSeconds(opcii.CacheSeconds));
-        }
-
-        return karta;
+        return !pat[posleden..].Contains('.', StringComparison.Ordinal);
     }
 }
