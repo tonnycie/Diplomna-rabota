@@ -51,3 +51,19 @@ public sealed record SeoPregledTyalo(
     string Description,
     bool TitleFromTemplate,
     bool DescriptionFromTemplate);
+
+/// <summary>Един ред от списъка с пренасочвания (Етап 6.5).</summary>
+public sealed record PrenasochvaneTyalo(
+    Guid Id,
+    string FromPath,
+    string ToPath,
+    int StatusCode,
+    string Reason,
+    bool Manual,
+    DateTimeOffset CreatedAt);
+
+public sealed record PrenasochvaniyaStranicaTyalo(
+    PrenasochvaneTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total);

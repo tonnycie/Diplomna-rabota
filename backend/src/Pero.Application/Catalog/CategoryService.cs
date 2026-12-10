@@ -252,7 +252,7 @@ public class CategoryService : ICategoryService
                 PublicPaths.Category(starSlug),
                 PublicPaths.Category(novSlug),
                 UrlRedirect.ReasonCategorySlug,
-                cancellationToken);
+                cancellationToken: cancellationToken);
         }
 
         kategoriya.Name = request.Name.Trim();

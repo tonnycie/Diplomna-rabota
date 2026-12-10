@@ -213,7 +213,7 @@ public class TagService : ITagService
             if (starAdres is not null && novAdres is not null)
             {
                 await _prenasochvaniya.WriteAsync(
-                    starAdres, novAdres, UrlRedirect.ReasonTagSlug, cancellationToken);
+                    starAdres, novAdres, UrlRedirect.ReasonTagSlug, cancellationToken: cancellationToken);
             }
         }
 

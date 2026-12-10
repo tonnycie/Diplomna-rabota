@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IRedirectWriter, RedirectWriter>();
         services.AddScoped<ISeoSettingsService, SeoSettingsService>();
         services.AddScoped<ISitemapService, SitemapService>();
+        services.AddScoped<IRedirectService, RedirectService>();
 
         services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(ServiceLifetime.Scoped);
 
