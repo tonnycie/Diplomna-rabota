@@ -31,6 +31,7 @@ public static class DependencyInjection
         // заявка, значи животът им е животът на заявката.
         services.AddScoped<IRedirectWriter, RedirectWriter>();
         services.AddScoped<ISeoSettingsService, SeoSettingsService>();
+        services.AddScoped<ISitemapService, SitemapService>();
 
         services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(ServiceLifetime.Scoped);
 

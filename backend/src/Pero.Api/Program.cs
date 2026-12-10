@@ -17,6 +17,7 @@ using Pero.Api.Options;
 using Pero.Api.Services;
 using Pero.Application;
 using Pero.Application.Common.Interfaces;
+using Pero.Application.Seo;
 using Pero.Domain.Common;
 using Pero.Domain.Media;
 using Pero.Infrastructure;
@@ -190,6 +191,13 @@ foreach (var (politika, roli) in Policies.RolesByPolicy)
         .RequireAuthenticatedUser()
         .RequireRole(roli));
 }
+
+// Kartata na sayta se pazi v pametta za chas (SitemapOptions.CacheMinutes).
+// Nastroykata e nula v testovete: test, koyto sazdade produkt i vednaga
+// poiska kartata, inak shteshe da polucha kopie ot predishniya test.
+builder.Services.AddMemoryCache();
+builder.Services.Configure<SitemapOptions>(
+    builder.Configuration.GetSection(SitemapOptions.SectionName));
 
 var ogranicheniya = builder.Configuration.GetSection(RateLimitOptions.SectionName)
     .Get<RateLimitOptions>() ?? new RateLimitOptions();

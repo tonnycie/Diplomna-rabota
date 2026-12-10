@@ -97,22 +97,4 @@ public class SeoController : Controller
 
         return Content(text, "text/plain; charset=utf-8");
     }
-
-    [HttpGet("/sitemap.xml")]
-    public IActionResult Sitemap()
-    {
-        var origin = $"{Request.Scheme}://{Request.Host}";
-
-        // Засега само началната страница. От Етап 15 се генерира от базата.
-        var xml = $"""
-            <?xml version="1.0" encoding="UTF-8"?>
-            <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-              <url>
-                <loc>{origin}/</loc>
-              </url>
-            </urlset>
-            """;
-
-        return Content(xml, "application/xml; charset=utf-8");
-    }
 }

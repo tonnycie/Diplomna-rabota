@@ -50,6 +50,7 @@ public sealed class PeroApiFactory : WebApplicationFactory<global::Program>
         Environment.SetEnvironmentVariable("ConnectionStrings__PeroDb", RazrieshiVrazka());
         Environment.SetEnvironmentVariable("Jwt__Key", TestovKlyuch);
         Environment.SetEnvironmentVariable("Hangfire__Enabled", "false");
+        Environment.SetEnvironmentVariable("Sitemap__CacheMinutes", "0");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
