@@ -29,4 +29,18 @@ public interface ISeoSettingsService
         SeoPageKind kind,
         Guid? id,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Всичко, което `&lt;head&gt;` на витрината иска за една страница: заглавие,
+    /// описание, каноничен адрес, `meta robots` и трохите. Същият
+    /// път, който прави прегледа в панела — инак прегледът би показвал
+    /// едно, а страницата друго.
+    ///
+    /// Отказва с `page.not_found`, когато адресът не сочи към запис.
+    /// </summary>
+    Task<Result<PageMeta>> PageAsync(
+        SeoPageKind kind,
+        PageSelector izbor,
+        PageAddress adres,
+        CancellationToken cancellationToken = default);
 }

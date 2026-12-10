@@ -185,7 +185,7 @@ public class SeoSettingsService : ISeoSettingsService
         var shablon = nastroyki.Templates.First(red =>
             string.Equals(red.Kind, kind.ToString(), StringComparison.Ordinal));
 
-        var danni = await DanniAsync(kind, id, nastroyki, cancellationToken);
+        var danni = await DanniAsync(kind, PageSelector.PoId(id), nastroyki, cancellationToken);
 
         if (danni is null)
         {
@@ -194,23 +194,63 @@ public class SeoSettingsService : ISeoSettingsService
                 $"Няма запис за преглед при вид „{kind}“.");
         }
 
-        var (zapisId, ime, pat, stoynosti, svoeZaglavie, svoeOpisanie) = danni.Value;
-
-        var zaglavie = Prazno(svoeZaglavie) ?? SeoTemplate.Popalni(
-            Prazno(shablon.Title) ?? shablon.TitleDefault, stoynosti);
-
-        var opisanie = Prazno(svoeOpisanie) ?? SeoTemplate.Popalni(
-            Prazno(shablon.Description) ?? shablon.DescriptionDefault, stoynosti);
+        var (zaglavie, opisanie) = Tekstove(shablon, danni);
 
         return Result<SeoPreview>.Success(new SeoPreview(
             kind.ToString(),
-            zapisId,
-            ime,
-            pat,
+            danni.Id,
+            danni.Ime,
+            danni.Pat,
             zaglavie,
             opisanie,
-            Prazno(svoeZaglavie) is null,
-            Prazno(svoeOpisanie) is null));
+            Prazno(danni.SvoeZaglavie) is null,
+            Prazno(danni.SvoeOpisanie) is null));
+    }
+
+    public async Task<Result<PageMeta>> PageAsync(
+        SeoPageKind kind,
+        PageSelector izbor,
+        PageAddress adres,
+        CancellationToken cancellationToken = default)
+    {
+        var nastroyki = await GetAsync(cancellationToken);
+        var shablon = nastroyki.Templates.First(red =>
+            string.Equals(red.Kind, kind.ToString(), StringComparison.Ordinal));
+
+        var danni = await DanniAsync(kind, izbor, nastroyki, cancellationToken);
+
+        if (danni is null)
+        {
+            return Result<PageMeta>.Failure(
+                "page.not_found",
+                $"Няма страница на този адрес.");
+        }
+
+        var (zaglavie, opisanie) = Tekstove(shablon, danni);
+
+        // Двете решения се взимат от адреса, не от поле в базата (РР54):
+        // каноничният адрес задържа само `page`, а филтрираната страница
+        // носи `noindex, follow`.
+        var proizhod = string.IsNullOrWhiteSpace(nastroyki.Site.CanonicalOrigin)
+            ? adres.RequestOrigin
+            : nastroyki.Site.CanonicalOrigin;
+
+        var robots = MetaRobots.Reshi(new SeoRobotsFacts(
+            danni.Publikuvan,
+            CanonicalUrl.Filtriran(adres.Query),
+            nastroyki.IndexDrafts,
+            nastroyki.IndexFiltered));
+
+        return Result<PageMeta>.Success(new PageMeta(
+            kind.ToString(),
+            danni.Id,
+            danni.Ime,
+            zaglavie,
+            opisanie,
+            CanonicalUrl.Palen(proizhod, adres.Path, adres.Query),
+            robots,
+            danni.Publikuvan,
+            await TrohiAsync(kind, danni, cancellationToken)));
     }
 
     // --- Помощници --------------------------------------------------------
@@ -260,10 +300,24 @@ public class SeoSettingsService : ISeoSettingsService
             string.Equals(Cheti(SeoSettingKeys.IndeksiraFiltrirani), "true", StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task<(Guid? Id, string Ime, string Pat, Dictionary<string, string?> Stoynosti,
-        string? SvoeZaglavie, string? SvoeOpisanie)?> DanniAsync(
+    /// <summary>
+    /// Данните за една страница: името, адресът, стойностите за шаблона,
+    /// собствените мета полета, състоянието и откъде идват трохите.
+    /// </summary>
+    private sealed record StranicaDanni(
+        Guid? Id,
+        string Ime,
+        string Pat,
+        Dictionary<string, string?> Stoynosti,
+        string? SvoeZaglavie,
+        string? SvoeOpisanie,
+        bool Publikuvan,
+        Guid? KategoriyaId,
+        PageBreadcrumb? Roditel);
+
+    private async Task<StranicaDanni?> DanniAsync(
         SeoPageKind kind,
-        Guid? id,
+        PageSelector izbor,
         SeoSettings nastroyki,
         CancellationToken cancellationToken)
     {
@@ -272,25 +326,43 @@ public class SeoSettingsService : ISeoSettingsService
         switch (kind)
         {
             case SeoPageKind.Home:
-                return (null, ime, "/", new Dictionary<string, string?>(StringComparer.Ordinal)
-                {
-                    ["site"] = ime,
-                    ["tagline"] = nastroyki.Site.Tagline,
-                }, null, null);
+                return new StranicaDanni(
+                    null,
+                    ime,
+                    "/",
+                    new Dictionary<string, string?>(StringComparer.Ordinal)
+                    {
+                        ["site"] = ime,
+                        ["tagline"] = nastroyki.Site.Tagline,
+                    },
+                    null,
+                    null,
+                    true,
+                    null,
+                    null);
 
             case SeoPageKind.Product:
             {
-                var produkt = await _context.Products
-                    .AsNoTracking()
-                    .Where(red => id == null ? red.Status == ProductStatus.Published : red.Id == id)
+                var zapitvane = _context.Products.AsNoTracking();
+
+                zapitvane = izbor switch
+                {
+                    { Id: { } id } => zapitvane.Where(red => red.Id == id),
+                    { Slug: { } slug } => zapitvane.Where(red => red.Slug == slug),
+                    _ => zapitvane.Where(red => red.Status == ProductStatus.Published),
+                };
+
+                var produkt = await zapitvane
                     .OrderBy(red => red.Name)
                     .Select(red => new
                     {
                         red.Id,
                         red.Name,
                         red.Slug,
+                        red.Status,
                         red.MetaTitle,
                         red.MetaDescription,
+                        red.CategoryId,
                         BrandName = red.Brand == null ? null : red.Brand.Name,
                         SeriesName = red.ProductSeries == null ? null : red.ProductSeries.Name,
                         CategoryName = red.Category == null ? null : red.Category.Name,
@@ -305,7 +377,10 @@ public class SeoSettingsService : ISeoSettingsService
                     return null;
                 }
 
-                return (produkt.Id, produkt.Name, PublicPaths.Product(produkt.Slug),
+                return new StranicaDanni(
+                    produkt.Id,
+                    produkt.Name,
+                    PublicPaths.Product(produkt.Slug),
                     new Dictionary<string, string?>(StringComparer.Ordinal)
                     {
                         ["name"] = produkt.Name,
@@ -315,14 +390,25 @@ public class SeoSettingsService : ISeoSettingsService
                         ["price"] = produkt.MinPrice is { } cena ? Pari(cena) : null,
                         ["site"] = ime,
                     },
-                    produkt.MetaTitle, produkt.MetaDescription);
+                    produkt.MetaTitle,
+                    produkt.MetaDescription,
+                    produkt.Status == ProductStatus.Published,
+                    produkt.CategoryId,
+                    null);
             }
 
             case SeoPageKind.Category:
             {
-                var kategoriya = await _context.Categories
-                    .AsNoTracking()
-                    .Where(red => id == null ? red.IsActive : red.Id == id)
+                var zapitvane = _context.Categories.AsNoTracking();
+
+                zapitvane = izbor switch
+                {
+                    { Id: { } id } => zapitvane.Where(red => red.Id == id),
+                    { Slug: { } slug } => zapitvane.Where(red => red.Slug == slug),
+                    _ => zapitvane.Where(red => red.IsActive),
+                };
+
+                var kategoriya = await zapitvane
                     .OrderBy(red => red.Depth)
                     .ThenBy(red => red.SortOrder)
                     .Select(red => new
@@ -330,6 +416,7 @@ public class SeoSettingsService : ISeoSettingsService
                         red.Id,
                         red.Name,
                         red.Slug,
+                        red.IsActive,
                         red.MetaTitle,
                         red.MetaDescription,
                         ParentName = red.Parent == null ? null : red.Parent.Name,
@@ -341,23 +428,45 @@ public class SeoSettingsService : ISeoSettingsService
                     return null;
                 }
 
-                return (kategoriya.Id, kategoriya.Name, PublicPaths.Category(kategoriya.Slug),
+                return new StranicaDanni(
+                    kategoriya.Id,
+                    kategoriya.Name,
+                    PublicPaths.Category(kategoriya.Slug),
                     new Dictionary<string, string?>(StringComparer.Ordinal)
                     {
                         ["name"] = kategoriya.Name,
                         ["parent"] = kategoriya.ParentName,
                         ["site"] = ime,
                     },
-                    kategoriya.MetaTitle, kategoriya.MetaDescription);
+                    kategoriya.MetaTitle,
+                    kategoriya.MetaDescription,
+                    kategoriya.IsActive,
+                    kategoriya.Id,
+                    null);
             }
 
             case SeoPageKind.Brand:
             {
-                var marka = await _context.Brands
-                    .AsNoTracking()
-                    .Where(red => id == null ? red.IsActive : red.Id == id)
+                var zapitvane = _context.Brands.AsNoTracking();
+
+                zapitvane = izbor switch
+                {
+                    { Id: { } id } => zapitvane.Where(red => red.Id == id),
+                    { Slug: { } slug } => zapitvane.Where(red => red.Slug == slug),
+                    _ => zapitvane.Where(red => red.IsActive),
+                };
+
+                var marka = await zapitvane
                     .OrderBy(red => red.Name)
-                    .Select(red => new { red.Id, red.Name, red.Slug, red.MetaTitle, red.MetaDescription })
+                    .Select(red => new
+                    {
+                        red.Id,
+                        red.Name,
+                        red.Slug,
+                        red.IsActive,
+                        red.MetaTitle,
+                        red.MetaDescription,
+                    })
                     .FirstOrDefaultAsync(cancellationToken);
 
                 if (marka is null)
@@ -365,30 +474,53 @@ public class SeoSettingsService : ISeoSettingsService
                     return null;
                 }
 
-                return (marka.Id, marka.Name, PublicPaths.Brand(marka.Slug),
+                return new StranicaDanni(
+                    marka.Id,
+                    marka.Name,
+                    PublicPaths.Brand(marka.Slug),
                     new Dictionary<string, string?>(StringComparer.Ordinal)
                     {
                         ["name"] = marka.Name,
                         ["site"] = ime,
                     },
-                    marka.MetaTitle, marka.MetaDescription);
+                    marka.MetaTitle,
+                    marka.MetaDescription,
+                    marka.IsActive,
+                    null,
+                    null);
             }
 
             case SeoPageKind.Series:
             {
-                var seriya = await _context.ProductSeries
-                    .AsNoTracking()
-                    .Where(red => id == null ? red.IsActive : red.Id == id)
+                var zapitvane = _context.ProductSeries.AsNoTracking();
+
+                zapitvane = izbor switch
+                {
+                    { Id: { } id } => zapitvane.Where(red => red.Id == id),
+
+                    // Адресът на серията съдържа адреса на марката: „Sonnet“
+                    // сам не значи нищо и slug-ът е уникален само в марката.
+                    { Slug: { } slug, ParentSlug: { } marka } => zapitvane.Where(red =>
+                        red.Slug == slug && red.Brand != null && red.Brand.Slug == marka),
+
+                    { Slug: not null } => zapitvane.Where(red => false),
+
+                    _ => zapitvane.Where(red => red.IsActive),
+                };
+
+                var seriya = await zapitvane
                     .OrderBy(red => red.Name)
                     .Select(red => new
                     {
                         red.Id,
                         red.Name,
                         red.Slug,
+                        red.IsActive,
                         red.MetaTitle,
                         red.MetaDescription,
                         BrandName = red.Brand == null ? null : red.Brand.Name,
                         BrandSlug = red.Brand == null ? string.Empty : red.Brand.Slug,
+                        BrandActive = red.Brand != null && red.Brand.IsActive,
                     })
                     .FirstOrDefaultAsync(cancellationToken);
 
@@ -397,23 +529,80 @@ public class SeoSettingsService : ISeoSettingsService
                     return null;
                 }
 
-                return (seriya.Id, seriya.Name, PublicPaths.Series(seriya.BrandSlug, seriya.Slug),
+                return new StranicaDanni(
+                    seriya.Id,
+                    seriya.Name,
+                    PublicPaths.Series(seriya.BrandSlug, seriya.Slug),
                     new Dictionary<string, string?>(StringComparer.Ordinal)
                     {
                         ["name"] = seriya.Name,
                         ["brand"] = seriya.BrandName,
                         ["site"] = ime,
                     },
-                    seriya.MetaTitle, seriya.MetaDescription);
+                    seriya.MetaTitle,
+                    seriya.MetaDescription,
+
+                    // Скрита марка значи скрита серия: адресът ѝ минава през
+                    // марката, тъй че страницата не бива да се индексира.
+                    seriya.IsActive && seriya.BrandActive,
+                    null,
+                    seriya.BrandName is null
+                        ? null
+                        : new PageBreadcrumb(seriya.BrandName, PublicPaths.Brand(seriya.BrandSlug)));
             }
 
             case SeoPageKind.Tag:
             {
-                var tag = await _context.Tags
-                    .AsNoTracking()
-                    .Where(red => id == null ? red.IsActive && red.Kind != TagKind.Free : red.Id == id)
+                var zapitvane = _context.Tags.AsNoTracking();
+
+                if (izbor is { Id: null, Slug: { } slug })
+                {
+                    // Отрезъкът в адреса носи вида: slug-ът е уникален само в
+                    // рамките на вида. Непознат отрезък значи, че страницата
+                    // я няма, а не че тагът е друг.
+                    //
+                    // Търсенето е по нулева стойност нарочно: `FirstOrDefault` върху
+                    // самия енум връща първата стойност при несъвпадение, тъй че
+                    // „/podaraci/nepoznat-vid/koleda“ би показало таг от друг вид.
+                    if (izbor.ParentSlug is not { } otrezak)
+                    {
+                        return null;
+                    }
+
+                    var namereniya = Enum.GetValues<TagKind>()
+                        .Where(stoynost => string.Equals(
+                            PublicPaths.OtrezakNaVida(stoynost), otrezak, StringComparison.Ordinal))
+                        .Cast<TagKind?>()
+                        .FirstOrDefault();
+
+                    if (namereniya is not { } vid)
+                    {
+                        return null;
+                    }
+
+                    zapitvane = zapitvane.Where(red => red.Slug == slug && red.Kind == vid);
+                }
+                else
+                {
+                    zapitvane = izbor switch
+                    {
+                        { Id: { } id } => zapitvane.Where(red => red.Id == id),
+                        _ => zapitvane.Where(red => red.IsActive && red.Kind != TagKind.Free),
+                    };
+                }
+
+                var tag = await zapitvane
                     .OrderBy(red => red.Name)
-                    .Select(red => new { red.Id, red.Name, red.Slug, red.Kind, red.MetaTitle, red.MetaDescription })
+                    .Select(red => new
+                    {
+                        red.Id,
+                        red.Name,
+                        red.Slug,
+                        red.Kind,
+                        red.IsActive,
+                        red.MetaTitle,
+                        red.MetaDescription,
+                    })
                     .FirstOrDefaultAsync(cancellationToken);
 
                 if (tag is null)
@@ -421,27 +610,120 @@ public class SeoSettingsService : ISeoSettingsService
                     return null;
                 }
 
-                return (tag.Id, tag.Name, PublicPaths.Tag(tag.Kind, tag.Slug) ?? "/",
+                return new StranicaDanni(
+                    tag.Id,
+                    tag.Name,
+                    PublicPaths.Tag(tag.Kind, tag.Slug) ?? "/",
                     new Dictionary<string, string?>(StringComparer.Ordinal)
                     {
                         ["name"] = tag.Name,
                         ["kind"] = tag.Kind.ToString(),
                         ["site"] = ime,
                     },
-                    tag.MetaTitle, tag.MetaDescription);
+                    tag.MetaTitle,
+                    tag.MetaDescription,
+                    tag.IsActive && PublicPaths.Tag(tag.Kind, tag.Slug) is not null,
+                    null,
+                    null);
             }
 
             default:
                 // Статиите идват в Етап 15. Прегледът показва шаблона с
                 // примерно име, вместо да отказва: човекът пише шаблона днес.
-                return (null, "Статия", "/blog/primer",
+                // По адрес обаче няма какво да се върне.
+                if (izbor.Slug is not null)
+                {
+                    return null;
+                }
+
+                return new StranicaDanni(
+                    null,
+                    "Статия",
+                    "/blog/primer",
                     new Dictionary<string, string?>(StringComparer.Ordinal)
                     {
                         ["name"] = "Как се избира перо",
                         ["site"] = ime,
                     },
-                    null, null);
+                    null,
+                    null,
+                    true,
+                    null,
+                    null);
         }
+    }
+
+    /// <summary>
+    /// Заглавието и описанието: своето поле бие шаблона, шаблонът бие
+    /// подразбирането. На едно място, защото прегледът в панела и страницата
+    /// на витрината трябва да дават един и същ текст.
+    /// </summary>
+    private static (string Zaglavie, string Opisanie) Tekstove(
+        SeoTemplateItem shablon,
+        StranicaDanni danni)
+    {
+        var zaglavie = Prazno(danni.SvoeZaglavie) ?? SeoTemplate.Popalni(
+            Prazno(shablon.Title) ?? shablon.TitleDefault, danni.Stoynosti);
+
+        var opisanie = Prazno(danni.SvoeOpisanie) ?? SeoTemplate.Popalni(
+            Prazno(shablon.Description) ?? shablon.DescriptionDefault, danni.Stoynosti);
+
+        return (zaglavie, opisanie);
+    }
+
+    /// <summary>
+    /// Трохите. Категорията и продуктът ги вземат от материализирания път на
+    /// категорията — едно запитване за цялата верига, вместо по едно на ниво.
+    /// Началната страница няма трохи, а `BreadcrumbList` с един елемент не
+    /// казва нищо, тъй че решението какво да се отрази е на рендирането.
+    /// </summary>
+    private async Task<IReadOnlyList<PageBreadcrumb>> TrohiAsync(
+        SeoPageKind kind,
+        StranicaDanni danni,
+        CancellationToken cancellationToken)
+    {
+        if (kind == SeoPageKind.Home)
+        {
+            return [];
+        }
+
+        var trohi = new List<PageBreadcrumb>();
+
+        if (danni.KategoriyaId is { } kategoriya)
+        {
+            var pat = await _context.Categories
+                .AsNoTracking()
+                .Where(red => red.Id == kategoriya)
+                .Select(red => red.Path)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (pat is not null)
+            {
+                var idta = CategoryTree.IdsInPath(pat).ToList();
+
+                var veriga = await _context.Categories
+                    .AsNoTracking()
+                    .Where(red => idta.Contains(red.Id))
+                    .Select(red => new { red.Name, red.Slug, red.Depth })
+                    .ToListAsync(cancellationToken);
+
+                trohi.AddRange(veriga
+                    .OrderBy(red => red.Depth)
+                    .Select(red => new PageBreadcrumb(red.Name, PublicPaths.Category(red.Slug))));
+            }
+        }
+
+        if (danni.Roditel is { } roditel)
+        {
+            trohi.Add(roditel);
+        }
+
+        if (kind != SeoPageKind.Category)
+        {
+            trohi.Add(new PageBreadcrumb(danni.Ime, danni.Pat));
+        }
+
+        return trohi;
     }
 
     /// <summary>
