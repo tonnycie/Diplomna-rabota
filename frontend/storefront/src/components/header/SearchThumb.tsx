@@ -1,5 +1,9 @@
 /* Миниатюри за редовете в панела на търсенето, пренесени от макета.
-   В Етап 7 ги заменят истинските снимки на продуктите. */
+
+   От Етап 7 истинската снимка е първият избор — иконата остава за записите
+   без снимка. Затова ключовете са и видовете от отговора (`product`,
+   `category`, `brand`): подсказка за категория няма продуктова снимка и няма
+   да я има, значи за нея иконата не е резервен вариант, а истинският. */
 
 const paths: Record<string, React.ReactNode> = {
   pen: (
@@ -40,7 +44,16 @@ const paths: Record<string, React.ReactNode> = {
   ),
 };
 
+/** Видът от отговора → икона от макета. */
+const poVid: Record<string, string> = {
+  product: 'pen',
+  category: 'set',
+  brand: 'case',
+};
+
 export function SearchThumb({ icon }: { icon: string }) {
+  const klyuch = poVid[icon] ?? icon;
+
   return (
     <svg
       viewBox="0 0 120 120"
@@ -51,7 +64,7 @@ export function SearchThumb({ icon }: { icon: string }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {paths[icon] ?? paths.pen}
+      {paths[klyuch] ?? paths.pen}
     </svg>
   );
 }

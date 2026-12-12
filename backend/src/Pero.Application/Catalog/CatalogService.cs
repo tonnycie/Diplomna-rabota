@@ -129,6 +129,7 @@ public class CatalogService : ICatalogService
             {
                 produkt.Name,
                 produkt.Slug,
+                produkt.Kind,
                 Snimka = produkt.Images
                     .OrderByDescending(snimka => snimka.Role == ProductImageRole.Main)
                     .ThenBy(snimka => snimka.SortOrder)
@@ -161,6 +162,7 @@ public class CatalogService : ICatalogService
             produkti
                 .Select(red => new CatalogSuggestion(
                     "product",
+                    EtiketNaTipa(red.Kind),
                     red.Name,
                     PublicPaths.Product(red.Slug),
                     red.Snimka,
@@ -169,11 +171,18 @@ public class CatalogService : ICatalogService
                 .ToList(),
             kategorii
                 .Select(red => new CatalogSuggestion(
-                    "category", red.Name, PublicPaths.Category(red.Slug), null, null, null))
+                    "category",
+                    "Категория",
+                    red.Name,
+                    PublicPaths.Category(red.Slug),
+                    null,
+                    null,
+                    null))
                 .ToList(),
             marki
                 .Select(red => new CatalogSuggestion(
                     "brand",
+                    "Марка",
                     red.Name,
                     PublicPaths.Brand(red.Slug),
                     red.LogoMediaAssetId,
@@ -181,6 +190,21 @@ public class CatalogService : ICatalogService
                     null))
                 .ToList());
     }
+
+    /// <summary>
+    /// Етикетът на типа продукт, за реда под името в подсказката. Петте типа
+    /// от Р47 на български — изброени ТУК, а не в React, защото същият етикет
+    /// трябва да влезе и в сървърно рендираната страница (Р67).
+    /// </summary>
+    private static string EtiketNaTipa(ProductKind tip) => tip switch
+    {
+        ProductKind.Instrument => "Писалка",
+        ProductKind.InstrumentSimple => "Писалка",
+        ProductKind.Consumable => "Консуматив",
+        ProductKind.GiftSet => "Комплект",
+        ProductKind.Accessory => "Аксесоар",
+        _ => "Продукт",
+    };
 
     public async Task<CatalogHome> HomeAsync(CancellationToken cancellationToken = default)
     {
@@ -438,7 +462,7 @@ public class CatalogService : ICatalogService
     /// Три от четирите подредби ги прави базата. „Препоръчани“ се смята в
     /// паметта, защото правилото е чиста функция (Р64): четат се четири тънки
     /// колони за съвпадналите продукти, подреждат се и се реже страницата.
-    /// Цената е една заявка върху indexirани колони; печалбата е правило,
+    /// Цената е една заявка върху индексирани колони; печалбата е правило,
     /// покрито с единични тестове.
     /// </summary>
     private async Task<List<Guid>> IdtaNaStranicaAsync(

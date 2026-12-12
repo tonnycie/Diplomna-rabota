@@ -172,9 +172,17 @@ public record CatalogListPage(
     // праща страницата посетителя обратно в търсачката.
     IReadOnlyList<CatalogCard> Suggestions);
 
-/// <summary>Една подсказка от живото търсене: продукт, категория или марка.</summary>
+/// <summary>
+/// Една подсказка от търсенето в хедъра: продукт, категория или марка.
+///
+/// `Kind` е за кода (`product`, `category`, `brand`), `Label` — за човека
+/// („Писалка“, „Категория“, „Марка“). Двете са РАЗЛИЧНИ неща: макетът
+/// показва етикета под името, а иконата се избира по вида. Един низ за двете
+/// би направил или кода зависим от превода, или етикета неразбираем.
+/// </summary>
 public record CatalogSuggestion(
     string Kind,
+    string Label,
     string Name,
     string Url,
     Guid? ImageMediaAssetId,

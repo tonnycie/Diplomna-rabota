@@ -96,6 +96,7 @@ public sealed record KatalogStranicaTyalo(
 
 public sealed record KatalogPodskazkaTyalo(
     string Kind,
+    string Label,
     string Name,
     string Url,
     Guid? ImageMediaAssetId,
