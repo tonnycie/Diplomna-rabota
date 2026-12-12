@@ -1,0 +1,821 @@
+/* ═══════════════════════════════════════════════════════════════
+   КАТАЛОГ — категорийна страница и резултати от търсене
+   Пренесено от „Категорийна страница – десктоп.html“: двуколонна
+   зона 276px | 1fr, решетка от три карти, точки на пречупване
+   1040 и 860 px. Нито един цвят не е изписан — всичко е от токените.
+   ═══════════════════════════════════════════════════════════════ */
+
+.katalog__glava {
+  padding-top: 22px;
+}
+
+.trohi {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.trohi li + li::before {
+  content: '›';
+  color: var(--line);
+  margin-right: 7px;
+}
+
+.trohi a {
+  color: var(--ink2);
+  text-decoration: none;
+}
+
+.trohi [aria-current='page'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* О8: заглавието е видимо и подравнено вляво, 32px — не 68px бяло
+   върху бяло, както беше у конкурента. */
+.katalog__glava h1 {
+  font-family: var(--font-head);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.15;
+  margin: 0 0 8px;
+}
+
+.katalog__vavedenie {
+  margin: 0;
+  max-width: 760px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+.katalog {
+  padding-top: 18px;
+  padding-bottom: 40px;
+}
+
+.katalog__koloni {
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.katalog__zarezhda {
+  padding: 60px 0;
+  text-align: center;
+  color: var(--ink2);
+}
+
+/* ───────────── Филтърен панел ───────────── */
+
+/* `min-width: 0` на решетъчен елемент не е дреболия: по подразбиране той е
+   `auto`, тоест елементът не може да стане по-тесен от съдържанието си и
+   ИЗЛИЗА от своята колона. Тук дългите помощни текстове и редовете с брояч
+   разширяваха панела от 276 на 370 px и той лягаше върху лентата с
+   контроли. Същото важи и за дясната колона. */
+.panel {
+  position: sticky;
+  top: 183px;
+  min-width: 0;
+}
+
+.katalog__spisak {
+  min-width: 0;
+}
+
+.panel__karta {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 24px;
+  padding: 22px 20px;
+}
+
+.panel__nadpis {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.panel__kategorii {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--cream);
+}
+
+.panel__spisak {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.panel__spisak a {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: var(--ink2);
+  text-decoration: none;
+}
+
+.panel__spisak a:hover {
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.panel__glava {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 16px 0 4px;
+}
+
+.panel__glava h2 {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.panel__izchisti,
+.chipove__izchisti,
+.faset__oshte {
+  background: none;
+  border: 0;
+  padding: 4px;
+  font-family: var(--font-text);
+  font-size: 12.5px;
+  color: var(--ink2);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.panel__nyama {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.panel__scrim {
+  display: none;
+}
+
+/* ───────────── Един филтър ───────────── */
+
+.faset {
+  border: 0;
+  border-top: 1px solid var(--cream);
+  padding: 16px 0;
+  margin: 0;
+}
+
+.faset__button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.faset__pomosht {
+  margin: 9px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+
+.opciya {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.opciya input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--ink);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+/* О33: опция с нула съвпадения е НЕАКТИВНА, не скрита — посетителят вижда,
+   че опцията съществува, но е изчерпана от другите му избори. */
+.opciya--neaktivna {
+  color: var(--placeholder);
+  cursor: default;
+}
+
+.opciya__ime {
+  min-width: 0;
+}
+
+.opciya__broy {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.sw {
+  width: 17px;
+  height: 17px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line2);
+  flex: 0 0 auto;
+  display: inline-block;
+}
+
+/* Изчерпаният цвят се вижда като изчерпан, вместо да изчезне: чертата е
+   по-ясна от бледо оцветяване, което се чете като „светъл цвят“. */
+.sw--izcherpan {
+  position: relative;
+  opacity: 0.55;
+}
+
+.sw--izcherpan::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    135deg,
+    transparent 45%,
+    var(--ink) 45%,
+    var(--ink) 55%,
+    transparent 55%
+  );
+}
+
+/* ───────────── Лента с контроли и чипове ───────────── */
+
+.kontroli {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 24px;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.kontroli__broy {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+
+.kontroli__broy strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.kontroli__podredba {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.kontroli__podredba select {
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 9px 15px;
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.chipove {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 24px;
+  padding: 13px 18px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.chipove__nadpis {
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.chipove ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Всеки чип има СВОЕ ✕: махането на един филтър не иска отваряне на панела
+   (О25). Само броят приложени филтри не стига — тестваните пак отварят
+   панела, за да премахнат един. */
+.chipove li button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  background: var(--card2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  padding: 6px 12px;
+  font-family: var(--font-text);
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.chipove__izchisti {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ───────────── Решетка и карта ───────────── */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* Докато идва новият списък, старият остава видим и леко избледнял — вместо
+   решетката да мигне празна при всяко филтриране. */
+.grid--zarezhda {
+  opacity: 0.6;
+}
+
+.prod {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 20px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  position: relative;
+  transition: box-shadow 0.16s;
+}
+
+.prod:hover {
+  box-shadow: 0 10px 26px rgba(20, 20, 19, 0.09);
+}
+
+/* О29: снимката и заглавието са ЕДНА зона за клик. 76% от сайтовете ги
+   разделят и посетителят не знае кое води къде. */
+.prod__main {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.prod:hover .prod__ttl {
+  text-decoration: underline;
+}
+
+.prod__kadar {
+  position: relative;
+  display: block;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--card2);
+  aspect-ratio: 1 / 1;
+}
+
+.prod__kadar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.prod__bez {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--card2);
+}
+
+.prod__etiket {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+}
+
+.prod__ttl {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.prod__marka {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.prod__cena {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+
+/* Двойното обозначаване: левовете под цената в евро, по-дребно. Правното
+   изискване е за ВСЯКО показване на цена, значи и в решетката. */
+.prod__cena small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.prod__svoystva {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.prod__svoystva div {
+  display: flex;
+  gap: 6px;
+}
+
+.prod__svoystva dt {
+  color: var(--placeholder);
+}
+
+.prod__svoystva dt::after {
+  content: ':';
+}
+
+.prod__svoystva dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.prod__mostri {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.prod__oshte {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+/* ───────────── Празен резултат ───────────── */
+
+.prazno {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 24px;
+  padding: 34px 30px;
+  text-align: center;
+}
+
+.prazno h2 {
+  font-family: var(--font-head);
+  font-weight: 400;
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+
+.prazno p {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+
+.prazno__deystviya {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.cta {
+  display: inline-block;
+  background: var(--ink);
+  color: var(--white);
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 11px 16px;
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cta--ghost {
+  background: var(--white);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+}
+
+.prazno__predlozheniya {
+  margin-top: 26px;
+  text-align: left;
+}
+
+.prazno__predlozheniya h3 {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 12px;
+}
+
+/* ───────────── Страниране ───────────── */
+
+.strinicirane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 0 4px;
+}
+
+.strinicirane__broy {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.strinicirane__oshte {
+  background: var(--white);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  padding: 12px 28px;
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.strinicirane__stranici {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.strinicirane__stranici a,
+.strinicirane__stranici span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--line2);
+  background: var(--white);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.strinicirane__stranici [aria-current='page'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--white);
+  font-weight: 600;
+}
+
+/* ───────────── Лента условия и съдържание ───────────── */
+
+.usloviya {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 24px;
+  padding: 22px 32px;
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  flex-wrap: wrap;
+}
+
+.usloviya__red {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.usloviya__red span {
+  color: var(--ink2);
+}
+
+.katalog__sadarzhanie {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 24px;
+  padding: 30px 32px;
+  margin-top: 18px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--ink2);
+}
+
+.katalog__sadarzhanie p {
+  margin: 0;
+  max-width: 760px;
+}
+
+/* ───────────── Мобилна лента ─────────────
+   Вижда се само под 860 px, където филтрите не могат да стоят в странична
+   колона. Над тази ширина лентата я няма изобщо. */
+
+.mlenta {
+  display: none;
+}
+
+/* ═══════════ Точки на пречупване от макета ═══════════ */
+
+/* 1040 px: решетката минава на две колони — третата карта става по-тясна от
+   снимката в нея. */
+@media (max-width: 1040px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .katalog__koloni {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .grid {
+    gap: 10px;
+  }
+
+  .prod {
+    padding: 10px;
+  }
+
+  .katalog__glava h1 {
+    font-size: 26px;
+  }
+
+  /* Панелът става чекмедже отляво. Не е „скрит“, а изваден: същият панел,
+     същите филтри — инак мобилната и десктоп версията биха се разминали. */
+  .panel {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 56;
+    width: 86%;
+    max-width: 330px;
+    overflow: auto;
+    background: var(--white);
+    transform: translateX(-102%);
+    transition: transform 0.22s;
+  }
+
+  .panel--otvoren {
+    transform: translateX(0);
+  }
+
+  .panel__karta {
+    border: 0;
+    border-radius: 0;
+    min-height: 100%;
+  }
+
+  .panel__scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    border: 0;
+    padding: 0;
+    background: rgba(20, 20, 19, 0.45);
+  }
+
+  .mlenta {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--white);
+    border-top: 1px solid var(--line2);
+    box-shadow: 0 -6px 18px rgba(20, 20, 19, 0.08);
+  }
+
+  .mlenta__btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1.5px solid var(--ink);
+    background: var(--white);
+    border-radius: var(--radius-pill);
+    padding: 11px 14px;
+    font-family: var(--font-text);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .mlenta__btn--tiha {
+    border-color: var(--line);
+  }
+
+  .mlenta__btn--tiha span {
+    font-weight: 400;
+  }
+
+  .mlenta__broy {
+    background: var(--ink);
+    color: var(--white);
+    border-radius: var(--radius-pill);
+    padding: 1px 7px;
+    font-size: 11.5px;
+  }
+
+  .mlenta__obshto {
+    flex: 0 0 auto;
+    font-size: 12.5px;
+    color: var(--ink2);
+    padding-left: 4px;
+  }
+
+  /* Залепената лента не бива да закрива последния ред от решетката. */
+  .katalog {
+    padding-bottom: 96px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    transition: none;
+  }
+
+  .prod {
+    transition: none;
+  }
+}

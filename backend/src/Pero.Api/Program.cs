@@ -332,6 +332,21 @@ if (app.Environment.IsDevelopment())
         app.Configuration["Seed:AdminEmail"] ?? "admin@pero.bg",
         adminPassword,
         includeDevProfiles: true);
+
+    // Демонстрационният каталог (Етап 7): петдесетина продукта, с които
+    // витрината има какво да покаже — филтри с броячи, подредба по цена,
+    // „Зареди още“. Включва се с `Seed:DemoCatalog=true` и се прави веднъж:
+    // сеедът проверява своята коренна категория и излиза, ако я има.
+    //
+    // Отделен флаг, а не „в Development винаги“: работната база е и базата,
+    // в която скриптовете от `tools/` проверяват етапите, а петдесет чужди
+    // продукта там правят броячите им неразбираеми.
+    if (app.Configuration.GetValue("Seed:DemoCatalog", false))
+    {
+        await DemoKatalogSeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<PeroDbContext>(),
+            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DemoKatalog"));
+    }
 }
 
 // Пренасочванията стоят ПРЕДИ избора на крайна точка: старият адрес няма
