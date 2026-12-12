@@ -95,6 +95,32 @@ function Zayavka {
     }
 }
 
+# Prenasochvaniyata se chetat s HttpWebRequest, a ne s Invoke-WebRequest:
+# `-MaximumRedirection 0` zaedno s `-ErrorAction Stop` hvarlya
+# InvalidOperationException, v koyto Exception.Response e NULL - nyama kak
+# da se prochete nito kodat, nito Location. Provereno empirichno: sashtata
+# zayavka prez HttpWebRequest s AllowAutoRedirect = false dava 301 i adresa.
+function Prenasochvane([string]$adres) {
+    $zayavka = [Net.HttpWebRequest]::Create($adres)
+    $zayavka.AllowAutoRedirect = $false
+    $zayavka.Method = 'GET'
+    $zayavka.Timeout = 60000
+
+    $otgovor = $null
+
+    try { $otgovor = $zayavka.GetResponse() }
+    catch { $otgovor = $_.Exception.Response }
+
+    if ($null -eq $otgovor) { return [pscustomobject]@{ Kod = 0; Adres = '' } }
+
+    $kod = [int]$otgovor.StatusCode
+    $kam = [string]$otgovor.Headers['Location']
+
+    $otgovor.Close()
+
+    return [pscustomobject]@{ Kod = $kod; Adres = $kam }
+}
+
 function Kod([string]$tyalo) {
     if ([string]::IsNullOrWhiteSpace($tyalo)) { return '' }
 
@@ -281,6 +307,13 @@ $PREFIKS = 'p06'
 
 # --- Pochistvane --------------------------------------------------------
 
+# Dve zasadi na PowerShell 5.1 v edin red kod. Parvo: `$razbrano.items`
+# varhu MASIV ne vrashta null, a parametriziranoto svoystvo `Item` na samia
+# masiv - tova e istina i darvoto na kategoriite vlizashe v greshnia klon,
+# zatova nito edna kategoriya ne se iztrivashe. Vtoro: prazen `items` na
+# stranica e lazha i celiyat obekt se vrashtashe kato EDIN red (ottam
+# DELETE /api/products/ s prazen id i otgovor 405). Zatova pitame za
+# SASHTESTVUVANETO na svoystvoto i samo varhu obekt, a ne varhu masiv.
 function Spisak([string]$pat) {
     $otg = Zayavka ($api + $pat) 'GET' $null $token
 
@@ -288,9 +321,38 @@ function Spisak([string]$pat) {
 
     $razbrano = $otg.Telo | ConvertFrom-Json
 
-    if ($razbrano.items) { return [object[]]$razbrano.items }
+    if ($razbrano -isnot [object[]] -and $null -ne $razbrano -and
+        $null -ne $razbrano.PSObject.Properties['items']) {
+
+        $redove = [object[]]@()
+        if ($null -ne $razbrano.items) { $redove = [object[]]$razbrano.items }
+
+        return $redove
+    }
 
     return Masiv $otg.Telo
+}
+
+# Darvoto se razgava s opashka, a ne s vlozhena rekursivna funkciya: edno
+# myasto, koeto i pochistvaneto, i proverka 59 polzvat.
+function RazganatoDarvo($koreni) {
+    $vsichki = New-Object System.Collections.Generic.List[object]
+    $opashka = New-Object System.Collections.Generic.Queue[object]
+
+    foreach ($koren in @($koreni)) {
+        if ($null -ne $koren) { $opashka.Enqueue($koren) }
+    }
+
+    while ($opashka.Count -gt 0) {
+        $vazel = $opashka.Dequeue()
+        $vsichki.Add($vazel) | Out-Null
+
+        foreach ($dete in @($vazel.children)) {
+            if ($null -ne $dete) { $opashka.Enqueue($dete) }
+        }
+    }
+
+    return $vsichki.ToArray()
 }
 
 function Pochisti {
@@ -303,18 +365,7 @@ function Pochisti {
     }
 
     # Dyrvoto se chisti otdolu nagore: roditel s deca otkazva s 409.
-    $darvo = Spisak '/api/categories'
-    $vsichki = New-Object System.Collections.Generic.List[object]
-
-    function Sabiray($vazli) {
-        foreach ($vazel in $vazli) {
-            $vsichki.Add($vazel) | Out-Null
-
-            if ($vazel.children) { Sabiray $vazel.children }
-        }
-    }
-
-    Sabiray $darvo
+    $vsichki = @(RazganatoDarvo (Spisak '/api/categories'))
 
     foreach ($kategoriya in ($vsichki | Sort-Object -Property depth -Descending)) {
         if ($kategoriya.slug -like ($PREFIKS + '*')) {
@@ -726,13 +777,13 @@ if ($rachno.Kod -eq 201) { $rachnoId = ($rachno.Telo | ConvertFrom-Json).id }
 Otchet '41. Rachnoto prenasochvane se sazdava' ($rachno.Kod -eq 201) `
     ('kod: ' + $rachno.Kod + ' ' + (Kod $rachno.Telo))
 
-$sledvane = Zayavka ($api + '/' + $PREFIKS + '-staro')
+$sledvane = Prenasochvane ($api + '/' + $PREFIKS + '-staro')
 
 Otchet '42. Stariyat adres varshta 301 kam noviya' `
     ($sledvane.Kod -eq 301 -and $sledvane.Adres -eq $patNaKategoriyata) `
     ('kod: ' + $sledvane.Kod + ' kam: ' + $sledvane.Adres)
 
-$sParametri = Zayavka ($api + '/' + $PREFIKS + '-staro?utm_source=proba')
+$sParametri = Prenasochvane ($api + '/' + $PREFIKS + '-staro?utm_source=proba')
 
 Otchet '43. Parametrite ostavat pri prenasochvane' `
     ($sParametri.Adres -eq ($patNaKategoriyata + '?utm_source=proba')) `
@@ -805,7 +856,7 @@ Otchet '51. Filtarat razlichava rachnite ot avtomatichnite' `
     ($rachnoVRachnite -and $markaVAvtomatichnite -and $markaNeVRachnite) `
     ('rachno: ' + $rachnoVRachnite + ' avtomatichno: ' + $markaVAvtomatichnite)
 
-$stariyatAdresNaMarkata = Zayavka ($api + '/marka/' + $PREFIKS + '-marka')
+$stariyatAdresNaMarkata = Prenasochvane ($api + '/marka/' + $PREFIKS + '-marka')
 
 Otchet '52. Smyanata na slug darzhi stariya adres zhiv s 301' `
     ($stariyatAdresNaMarkata.Kod -eq 301 -and $stariyatAdresNaMarkata.Adres -eq ('/marka/' + $noviyatSlug)) `
@@ -871,18 +922,36 @@ Pochisti
 
 Zayavka ($api + '/api/brands/' + $marka) 'DELETE' $null $token | Out-Null
 
-$ostatatsi = @(Spisak ('/api/products?search=' + $PREFIKS + '&pageSize=100')).Count `
-    + @(Spisak ('/api/redirects?search=' + $PREFIKS + '&pageSize=200')).Count
+# Broyat sam ne kazva kakvo e ostanalo, a tochno tova tryabva na sledvashtia
+# pusk. Zatova ostatatsite se izbroyavat po ime - i kategoriite i markite
+# sashto, zashtoto imenno tyah propusna parviyat variant na tazi proverka.
+$ostanali = New-Object System.Collections.Generic.List[string]
 
-Otchet '59. Skriptat se chisti sled sebe si' ($ostatatsi -eq 0) `
-    ('ostatatsi: ' + $ostatatsi)
+foreach ($red in @(Spisak ('/api/products?search=' + $PREFIKS + '&pageSize=100'))) {
+    $ostanali.Add('produkt ' + $red.slug)
+}
+
+foreach ($red in @(Spisak ('/api/redirects?search=' + $PREFIKS + '&pageSize=200'))) {
+    $ostanali.Add('prenasochvane ' + $red.fromPath)
+}
+
+foreach ($red in @(Spisak ('/api/brands?search=' + $PREFIKS + '&pageSize=100'))) {
+    $ostanali.Add('marka ' + $red.slug)
+}
+
+foreach ($vazel in @(RazganatoDarvo (Spisak '/api/categories'))) {
+    if ($vazel.slug -like ($PREFIKS + '*')) { $ostanali.Add('kategoriya ' + $vazel.slug) }
+}
+
+Otchet '59. Skriptat se chisti sled sebe si' ($ostanali.Count -eq 0) `
+    ('ostatatsi: ' + $(if ($ostanali.Count -eq 0) { '0' } else { $ostanali -join ', ' }))
 
 # --- Dokumentaciyata ----------------------------------------------------
 
 $dokumenti = @(
     [pscustomobject]@{ Pat = 'docs\api.md'; Dumi = @('sitemap', 'redirects') },
     [pscustomobject]@{ Pat = 'docs\dnevnik.md'; Dumi = @('6.7', 'UrlRedirectMiddleware') },
-    [pscustomobject]@{ Pat = 'docs\plan.md'; Dumi = @('6.7') }
+    [pscustomobject]@{ Pat = 'docs\plan.md'; Dumi = @('etap-06-seo') }
 )
 
 $lipsvashti = New-Object System.Collections.Generic.List[string]
