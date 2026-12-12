@@ -108,11 +108,15 @@ function Kod([string]$tyalo) {
 # a `[0]` e celiyat masiv. Kastat kam [object[]] vrashta istinskiya broy.
 # Namereno pri parviya pusk na proverkata za Etap 5 - chetiri padaniya ot edna
 # prichina, i tri proverki, koito dotogava sa minavali po sluchaynost.
+# Vodeshtata zapetaya ne e ukrasa: funkciya, koyato vrashta masiv, go RAZGAVA
+# na izhoda, taka che edin element stiga do povikvashtiya kato PSCustomObject -
+# a toy v PowerShell 5.1 nyama `.Count` i sravnenieto s 1 pada. Zapetayata
+# obvizva masiva i toy ostava masiv i pri edin element, i pri prazno telo.
 function Masiv([string]$tyalo) {
-    if ([string]::IsNullOrWhiteSpace($tyalo)) { return @() }
+    if ([string]::IsNullOrWhiteSpace($tyalo)) { return ,@() }
 
-    try { return [object[]]($tyalo | ConvertFrom-Json) }
-    catch { return @() }
+    try { return ,[object[]]($tyalo | ConvertFrom-Json) }
+    catch { return ,@() }
 }
 
 function Duma([int[]]$kodove) {
