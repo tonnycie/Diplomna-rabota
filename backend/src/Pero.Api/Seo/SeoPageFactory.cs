@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
+using Pero.Application.Catalog;
 using Pero.Application.Seo;
 using Pero.Domain.Media;
 using Pero.Domain.Seo;
@@ -40,6 +41,7 @@ public class SeoPageFactory
         SeoPageKind kind,
         PageSelector izbor,
         string? intro = null,
+        CatalogListPage? katalog = null,
         CancellationToken cancellationToken = default)
     {
         var adres = new PageAddress(Proizhod(request), request.Path, Parametri(request));
@@ -63,7 +65,8 @@ public class SeoPageFactory
             Intro = intro ?? string.Empty,
             Robots = meta.Robots,
             Breadcrumbs = meta.Breadcrumbs,
-            JsonLd = Razmetka(nastroyki, meta, Proizhod(request)),
+            JsonLd = Razmetka(nastroyki, meta, Proizhod(request), katalog),
+            Catalog = katalog,
         };
     }
 
@@ -106,6 +109,44 @@ public class SeoPageFactory
         };
     }
 
+    /// <summary>
+    /// Страницата с резултати от търсене. Няма запис в базата, значи няма и
+    /// мета полета: заглавието се сглобява от заявката.
+    ///
+    /// `noindex, follow` е НАРОЧЕН и не е предпазител, който някой може да
+    /// обърне: страница с резултати е друг изглед на каталога, тоест
+    /// дублирано съдържание. `follow` остава, за да стигат връзките до
+    /// продуктите.
+    /// </summary>
+    public async Task<SeoPage> TarseneAsync(
+        HttpRequest request,
+        string zayavka,
+        CatalogListPage? katalog,
+        CancellationToken cancellationToken = default)
+    {
+        var nastroyki = await _seo.GetAsync(cancellationToken);
+        var proizhod = Proizhod(request);
+
+        var zaglavie = string.IsNullOrWhiteSpace(zayavka)
+            ? $"Търсене — {nastroyki.Site.Name}"
+            : $"„{zayavka}“ — търсене в {nastroyki.Site.Name}";
+
+        var opisanie = string.IsNullOrWhiteSpace(zayavka)
+            ? "Търсене в магазина."
+            : $"Резултати за „{zayavka}“.";
+
+        return new SeoPage
+        {
+            Title = zaglavie,
+            Description = opisanie,
+            CanonicalUrl = CanonicalUrl.Palen(proizhod, request.Path, Parametri(request)),
+            SiteName = nastroyki.Site.Name,
+            Heading = string.IsNullOrWhiteSpace(zayavka) ? "Търсене" : $"Резултати за „{zayavka}“",
+            Robots = MetaRobots.NoIndexFollow,
+            Catalog = katalog,
+        };
+    }
+
     // --- Помощници --------------------------------------------------------
 
     private static string Proizhod(HttpRequest request) =>
@@ -117,7 +158,11 @@ public class SeoPageFactory
                 dvoyka.Key, dvoyka.Value.ToString()))
             .ToList();
 
-    private static List<string> Razmetka(SeoSettings nastroyki, PageMeta meta, string proizhod)
+    private static List<string> Razmetka(
+        SeoSettings nastroyki,
+        PageMeta meta,
+        string proizhod,
+        CatalogListPage? katalog = null)
     {
         var kanonichen = string.IsNullOrWhiteSpace(nastroyki.Site.CanonicalOrigin)
             ? proizhod
@@ -136,8 +181,59 @@ public class SeoPageFactory
             blokove.Add(JsonSerializer.Serialize(Trohi(meta, kanonichen), JsonOptions));
         }
 
+        // `CollectionPage` с `ItemList` вътре (критерий 11). Списъкът носи
+        // позиция, адрес и име — не цена и наличност: те са свойства на
+        // `Product`, а `Product` живее на продуктовата страница (Етап 8).
+        // Цена в списъка, която не е вързана за оферта, е точно онова, за
+        // което валидаторът на Google се оплаква.
+        if (katalog is not null)
+        {
+            blokove.Add(JsonSerializer.Serialize(
+                Kolekciya(meta, katalog, kanonichen),
+                JsonOptions));
+        }
+
         return blokove;
     }
+
+    /// <summary>
+    /// Разметката на списъка. `numberOfItems` е броят на ТАЗИ страница, не
+    /// общият: ItemList описва каквото страницата показва, а 186 елемента в
+    /// списък с 48 реда е твърдение, което самата страница опровергава.
+    /// </summary>
+    private static Dictionary<string, object?> Kolekciya(
+        PageMeta meta,
+        CatalogListPage katalog,
+        string proizhod) =>
+        new()
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "CollectionPage",
+            ["@id"] = meta.CanonicalUrl + "#collection",
+            ["url"] = meta.CanonicalUrl,
+            ["name"] = meta.Name,
+            ["isPartOf"] = new Dictionary<string, object?>
+            {
+                ["@id"] = proizhod + "/#website",
+            },
+            ["mainEntity"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "ItemList",
+                ["numberOfItems"] = katalog.Items.Count,
+                ["itemListElement"] = katalog.Items
+                    .Select((karta, nomer) => new Dictionary<string, object?>
+                    {
+                        ["@type"] = "ListItem",
+
+                        // Позицията е в целия списък, не в страницата: на
+                        // страница 2 първият продукт е 49-и, а не първи.
+                        ["position"] = ((katalog.Page - 1) * katalog.PageSize) + nomer + 1,
+                        ["url"] = proizhod + karta.Url,
+                        ["name"] = karta.Name,
+                    })
+                    .ToList(),
+            },
+        };
 
     /// <summary>
     /// `Organization` и `OnlineStore` наведнъж: магазинът Е организация, а

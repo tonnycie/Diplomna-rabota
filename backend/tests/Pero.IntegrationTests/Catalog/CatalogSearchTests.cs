@@ -94,12 +94,21 @@ public class CatalogSearchTests
     {
         var (klient, scena) = await ScenaAsync();
 
+        // Заявката е „Писалка k7“ по ИД-тата на сцената, а не брой: тестовата
+        // база е обща за целия набор и други тестове също създават продукти
+        // с „Писалка“ в името. Твърдение за ОБЩ брой тук минава, когато
+        // тестът е сам, и пада в пълния пуск — вече се случи веднъж.
         var vsichki = await TarseneAsync(klient, "Писалка");
         var klyuchove = vsichki.Facets.Select(faset => faset.Key).ToList();
+        var namereni = vsichki.Items.Select(karta => karta.Id).ToList();
 
         Assert.Contains($"{KatalogScenata.Prefiks}-cvyat", klyuchove);
-        Assert.Equal(3, vsichki.Total);
+        Assert.Contains(scena.PisalkaAId, namereni);
+        Assert.Contains(scena.PisalkaBId, namereni);
+        Assert.Contains(scena.PisalkaCId, namereni);
 
+        // Зеленият цвят е стойност само от сцената, значи филтърът я свежда
+        // до един продукт, независимо какво още има в базата.
         var zeleni = await TarseneAsync(
             klient, "Писалка", $"{KatalogScenata.Prefiks}-cvyat=zelen");
 

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Pero.Api.Catalog;
 using Pero.Application.Catalog;
 using Pero.Application.Common.Models;
 
@@ -58,38 +59,12 @@ public class CatalogController : ApiControllerBase
     }
 
     /// <summary>
-    /// Сглобява заявката от адреса. `page`, `sort` и `q` се четат поименно;
-    /// всичко останало минава като филтър, включително `cena`.
-    ///
-    /// Повторен параметър (`?cvyat=cheren&amp;cvyat=sin`) идва слепен със
-    /// запетая от `StringValues` — тоест същият вид, който Р63 чака.
+    /// Четенето на заявката живее в <see cref="CatalogQueryFactory"/>, защото
+    /// `SeoController` прави същото за сървърното рендиране — два преписа на
+    /// това четене се разминават при първия нов параметър.
     /// </summary>
-    private CatalogQuery Zayavka(string? q = null)
-    {
-        var filtri = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var dvoyka in Request.Query)
-        {
-            if (dvoyka.Key is "page" or "sort" or "q")
-            {
-                continue;
-            }
-
-            filtri[dvoyka.Key] = dvoyka.Value.ToString();
-        }
-
-        var stranica = int.TryParse(Request.Query["page"], out var nomer) && nomer > 0
-            ? nomer
-            : 1;
-
-        return new CatalogQuery
-        {
-            Sort = Request.Query["sort"],
-            Page = stranica,
-            Search = q,
-            Filters = filtri,
-        };
-    }
+    private CatalogQuery Zayavka(string? q = null) =>
+        CatalogQueryFactory.Ot(Request, q);
 
     /// <summary>
     /// Отказите на каталога по HTTP. Непозната категория е 404 — адресът го

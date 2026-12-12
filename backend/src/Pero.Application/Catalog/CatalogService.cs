@@ -568,10 +568,17 @@ public class CatalogService : ICatalogService
     {
         public List<IzbranFiltar> Atributi { get; } = [];
 
-        public PriceBucket? Cena { get; set; }
+        /// <summary>
+        /// Избраните ценови интервали. СПИСЪК, не един: макетът рисува цената
+        /// с отметки, не с радио бутони, а правилото „ИЛИ в рамките на тип“
+        /// важи и за нея. Освен това двете полета „от €“ и „до €“ от макета
+        /// влизат по същия път — произволен интервал е интервал като всеки
+        /// друг.
+        /// </summary>
+        public List<PriceBucket> Ceni { get; } = [];
 
         /// <summary>Има ли въобще приложен филтър — решава дали празният резултат предлага.</summary>
-        public bool Ima => Atributi.Count > 0 || Cena is not null;
+        public bool Ima => Atributi.Count > 0 || Ceni.Count > 0;
     }
 
     /// <summary>
@@ -752,14 +759,17 @@ public class CatalogService : ICatalogService
 
             if (klyuch == "cena")
             {
-                if (stoynosti.Count > 1 || PriceBuckets.Parse(stoynosti[0]) is not { } interval)
+                foreach (var edna in stoynosti)
                 {
-                    return Result<Izbor>.Failure(
-                        "catalog.unknown_filter",
-                        $"Непонятен ценови филтър: „{surovaStoynost}“.");
-                }
+                    if (PriceBuckets.Parse(edna) is not { } interval)
+                    {
+                        return Result<Izbor>.Failure(
+                            "catalog.unknown_filter",
+                            $"Непонятен ценови филтър: „{edna}“.");
+                    }
 
-                izbor.Cena = interval;
+                    izbor.Ceni.Add(interval);
+                }
 
                 continue;
             }
@@ -838,18 +848,32 @@ public class CatalogService : ICatalogService
                     && idta.Contains(os.AttributeValueId)));
         }
 
-        if (izbor.Cena is { } cena && !string.Equals("cena", bezKlyuch, StringComparison.Ordinal))
+        if (izbor.Ceni.Count > 0 && !string.Equals("cena", bezKlyuch, StringComparison.Ordinal))
         {
-            var ot = cena.From;
+            // ИЛИ между интервалите, но без построено на ръка дърво от
+            // изрази: всеки интервал дава своя заявка за ид-та на продукти, а
+            // `Union` ги слепва в едно SQL UNION. После `Contains` става
+            // подзаявка. Така и десет интервала остават един SQL въпрос, с
+            // конструкции, които EF превежда без изненади.
+            IQueryable<Guid>? saotvetstvashti = null;
 
-            // Два отделни клона, не едно условие с `null`: така SQL-ът е
-            // просто `>=` или `>= AND <`, без сравнение с параметър, който
-            // винаги е една и съща стойност.
-            osnova = cena.To is { } doCena
-                ? osnova.Where(produkt => produkt.Variants.Any(variant =>
-                    variant.IsActive && variant.Price >= ot && variant.Price < doCena))
-                : osnova.Where(produkt => produkt.Variants.Any(variant =>
-                    variant.IsActive && variant.Price >= ot));
+            foreach (var cena in izbor.Ceni)
+            {
+                var ot = cena.From;
+
+                var edna = cena.To is { } doCena
+                    ? _context.ProductVariants
+                        .Where(variant =>
+                            variant.IsActive && variant.Price >= ot && variant.Price < doCena)
+                        .Select(variant => variant.ProductId)
+                    : _context.ProductVariants
+                        .Where(variant => variant.IsActive && variant.Price >= ot)
+                        .Select(variant => variant.ProductId);
+
+                saotvetstvashti = saotvetstvashti is null ? edna : saotvetstvashti.Union(edna);
+            }
+
+            osnova = osnova.Where(produkt => saotvetstvashti!.Contains(produkt.Id));
         }
 
         return osnova;
@@ -872,10 +896,8 @@ public class CatalogService : ICatalogService
                 stoynost.Name)));
         }
 
-        if (izbor.Cena is { } cena)
-        {
-            chipove.Add(new CatalogAppliedFilter("cena", cena.Key, "Цена", EtiketNaCena(cena)));
-        }
+        chipove.AddRange(izbor.Ceni.Select(cena =>
+            new CatalogAppliedFilter("cena", cena.Key, "Цена", EtiketNaCena(cena))));
 
         return chipove;
     }
@@ -1061,7 +1083,7 @@ public class CatalogService : ICatalogService
                     null,
                     broy,
                     FacetRules.Aktivna(broy),
-                    izbor.Cena?.Key == interval.Key);
+                    izbor.Ceni.Exists(izbrana => izbrana.Key == interval.Key));
             })
             .ToList();
 

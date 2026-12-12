@@ -1,0 +1,333 @@
+@using Pero.Domain.Catalog
+@model Pero.Application.Catalog.CatalogListPage
+@{
+    // Номерът на първия и последния продукт на страницата: „Показани 1–48 от
+    // 186“, както е в макета. Смята се тук, защото се казва на две места —
+    // горе в лентата и долу при страницирането.
+    var ot = Model.Total == 0 ? 0 : ((Model.Page - 1) * Model.PageSize) + 1;
+    var do_ = Math.Min(Model.Page * Model.PageSize, Model.Total);
+
+    // Адресът без параметри, за връзките на страницирането. Филтрите и
+    // подредбата се пазят: връзка „страница 2“, която ги изпуска, показва
+    // друг списък.
+    string Stranica(int nomer)
+    {
+        var parametri = new List<string>();
+
+        foreach (var chip in Model.Applied.GroupBy(red => red.Key))
+        {
+            parametri.Add($"{Uri.EscapeDataString(chip.Key)}=" +
+                string.Join(",", chip.Select(red => Uri.EscapeDataString(red.Value))));
+        }
+
+        if (Model.Sort != CatalogSort.ByPodrazbirane)
+        {
+            parametri.Add($"sort={Uri.EscapeDataString(Model.Sort)}");
+        }
+
+        if (nomer > 1)
+        {
+            parametri.Add($"page={nomer}");
+        }
+
+        return parametri.Count == 0 ? Model.Path : Model.Path + "?" + string.Join("&", parametri);
+    }
+}
+
+<h1>@Model.Title</h1>
+
+@* Критерий 1 и О10: броят резултати стои до заглавието, в жива област —
+   екранният четец го съобщава при всяко филтриране. *@
+<p role="status" aria-live="polite">
+    @if (Model.Total == 0)
+    {
+        <span>Няма продукти с тази комбинация.</span>
+    }
+    else
+    {
+        <span>Показани <strong>@ot–@do_</strong> от <strong>@Model.Total</strong> продукта</span>
+    }
+</p>
+
+@if (!string.IsNullOrWhiteSpace(Model.Intro))
+{
+    <p>@Model.Intro</p>
+}
+
+@* Навигацията на категорията: надолу към децата, или настрани към съседните.
+   Макетът държи тази връзка в горната част на филтърния панел. *@
+@if (Model.Subcategories.Count > 0 || Model.Siblings.Count > 0)
+{
+    var plochki = Model.Subcategories.Count > 0 ? Model.Subcategories : Model.Siblings;
+
+    <nav aria-label="@(Model.Subcategories.Count > 0 ? "Подкатегории" : "Съседни категории")">
+        <ul>
+            @foreach (var plochka in plochki)
+            {
+                <li>
+                    <a href="@plochka.Url">@plochka.Name</a>
+                    <span>(@plochka.ProductCount)</span>
+                </li>
+            }
+        </ul>
+    </nav>
+}
+
+@* Филтрите. Без JavaScript всеки филтър е форма с метод GET — тоест работи:
+   отметка плюс „Покажи“ праща адрес със същите ключове, които React после
+   ползва. Филтър, който без JavaScript не работи, е половин страница. *@
+@if (Model.Facets.Count > 0)
+{
+    <form method="get" action="@Model.Path" aria-label="Стесняване на резултатите">
+        @if (Model.Sort != CatalogSort.ByPodrazbirane)
+        {
+            <input type="hidden" name="sort" value="@Model.Sort" />
+        }
+
+        @foreach (var faset in Model.Facets)
+        {
+            <fieldset>
+                <legend>@faset.Label</legend>
+
+                @if (!string.IsNullOrWhiteSpace(faset.HelpText))
+                {
+                    <p>@faset.HelpText</p>
+                }
+
+                @foreach (var opciya in faset.Options)
+                {
+                    var id = $"f-{faset.Key}-{opciya.Value}";
+
+                    <label for="@id">
+                        <input type="checkbox"
+                               id="@id"
+                               name="@faset.Key"
+                               value="@opciya.Value"
+                               checked="@opciya.Selected"
+                               disabled="@(!opciya.Enabled)" />
+                        @opciya.Label
+                        <span>(@opciya.Count)</span>
+                    </label>
+                }
+            </fieldset>
+        }
+
+        <button type="submit">Покажи</button>
+    </form>
+}
+
+@{
+    // Адресът БЕЗ един филтър — това е ✕ на чипа (критерий 5). Строи се от
+    // приложените филтри минус един, не от текущия query string: така
+    // „махни този“ не носи със себе си `page=3`, която вече не съществува.
+    string BezFiltar(string klyuch, string stoynost)
+    {
+        var parametri = new List<string>();
+
+        foreach (var grupa in Model.Applied.GroupBy(red => red.Key))
+        {
+            var ostavashti = grupa
+                .Where(red => !(red.Key == klyuch && red.Value == stoynost))
+                .Select(red => Uri.EscapeDataString(red.Value))
+                .ToList();
+
+            if (ostavashti.Count > 0)
+            {
+                parametri.Add($"{Uri.EscapeDataString(grupa.Key)}={string.Join(",", ostavashti)}");
+            }
+        }
+
+        if (Model.Sort != CatalogSort.ByPodrazbirane)
+        {
+            parametri.Add($"sort={Uri.EscapeDataString(Model.Sort)}");
+        }
+
+        return parametri.Count == 0 ? Model.Path : Model.Path + "?" + string.Join("&", parametri);
+    }
+}
+
+@if (Model.Applied.Count > 0)
+{
+    <section aria-label="Приложени филтри">
+        <h2>Приложени филтри</h2>
+        <ul>
+            @foreach (var chip in Model.Applied)
+            {
+                <li>
+                    @chip.FacetLabel: @chip.Label
+                    <a href="@BezFiltar(chip.Key, chip.Value)"
+                       aria-label="Премахни филтъра @chip.FacetLabel: @chip.Label">✕</a>
+                </li>
+            }
+        </ul>
+        <a href="@Model.Path">Изчисти всички</a>
+    </section>
+}
+
+@* Подредбата. Без JavaScript е форма с бутон; с JavaScript React сменя
+   списъка при смяна на стойността. Падащото меню показва текущата стойност и
+   НЕ съдържа опция „Подреди по“ (Р65). *@
+<form method="get" action="@Model.Path">
+    @foreach (var grupa in Model.Applied.GroupBy(red => red.Key))
+    {
+        <input type="hidden"
+               name="@grupa.Key"
+               value="@string.Join(",", grupa.Select(red => red.Value))" />
+    }
+
+    <label for="sort">Подреди по</label>
+    <select id="sort" name="sort">
+        @foreach (var podredba in Model.Sorts)
+        {
+            <option value="@podredba.Value" selected="@podredba.Selected">@podredba.Label</option>
+        }
+    </select>
+    <button type="submit">Подреди</button>
+</form>
+
+@* Решетката. Всяка карта носи същите неща в същия ред, както в макета:
+   снимка, име, цена с двойното обозначаване, свойства, мостри. Оценка и
+   „Добави в количката“ ги няма — отзивите идват в Етап 16, количката в
+   Етап 10, а картата не обещава какво магазинът още не може. *@
+@if (Model.Items.Count > 0)
+{
+    <ol id="spisak">
+        @foreach (var karta in Model.Items)
+        {
+            <li>
+                <article>
+                    <a href="@karta.Url">
+                        @if (karta.ImageMediaAssetId is { } snimka)
+                        {
+                            <img src="/media/@snimka/card" alt="@(karta.ImageAlt ?? karta.Name)"
+                                 loading="lazy" width="400" height="400" />
+                        }
+                        <h2>@karta.Name</h2>
+                    </a>
+
+                    <p>@karta.BrandName@(string.IsNullOrWhiteSpace(karta.SeriesName) ? "" : " · " + karta.SeriesName)</p>
+
+                    <p>
+                        @if (karta.MinPrice is { } cena)
+                        {
+                            <span>@(karta.IsPriceRange ? "от " : string.Empty)@cena.ToString("N2") €</span>
+                            <span>(@karta.MinPriceBgn!.Value.ToString("N2") лв.)</span>
+                        }
+                        else
+                        {
+                            <span>Цена по заявка</span>
+                        }
+                    </p>
+
+                    @if (!karta.InStock)
+                    {
+                        <p>Изчерпан</p>
+                    }
+
+                    @if (karta.Specs.Count > 0)
+                    {
+                        <dl>
+                            @foreach (var svoystvo in karta.Specs)
+                            {
+                                <dt>@svoystvo.Label</dt>
+                                <dd>@svoystvo.Value</dd>
+                            }
+                        </dl>
+                    }
+
+                    @if (karta.Swatches.Count > 0)
+                    {
+                        <ul aria-label="Цветове">
+                            @foreach (var mostra in karta.Swatches)
+                            {
+                                <li>@mostra.Name@(mostra.InStock ? string.Empty : " (изчерпан)")</li>
+                            }
+                            @if (karta.MoreSwatches > 0)
+                            {
+                                <li>+@karta.MoreSwatches цвята</li>
+                            }
+                        </ul>
+                    }
+                </article>
+            </li>
+        }
+    </ol>
+}
+
+@* Празният резултат (Р70, критерий 9): казва КОЙ филтър е причината и дава
+   връзка за махането му по един. Празна страница с „няма резултати“ праща
+   посетителя обратно в търсачката. *@
+@if (Model.Total == 0 && Model.Applied.Count > 0)
+{
+    <section aria-label="Няма резултати">
+        <h2>Няма продукти с тази комбинация</h2>
+        <p>Активни са филтрите: @string.Join(", ", Model.Applied.Select(red => red.Label)).</p>
+        <ul>
+            @foreach (var chip in Model.Applied)
+            {
+                <li>
+                    <a href="@BezFiltar(chip.Key, chip.Value)">Премахни „@chip.Label“</a>
+                </li>
+            }
+            <li><a href="@Model.Path">Изчисти всички филтри</a></li>
+        </ul>
+    </section>
+}
+
+@if (Model.Suggestions.Count > 0)
+{
+    <section aria-label="Продукти от категорията">
+        <h2>Други продукти от категорията</h2>
+        <ul>
+            @foreach (var karta in Model.Suggestions)
+            {
+                <li><a href="@karta.Url">@karta.Name</a></li>
+            }
+        </ul>
+    </section>
+}
+
+@* Страницирането. Р62: бутонът „Зареди още“ е работа на React, но под него
+   стои ИСТИНСКА връзка `?page=n` — за робота, за споделянето и за
+   посетителя без JavaScript (О30, О40). Връзките носят филтрите и
+   подредбата, защото страница 2 на друг списък е друга страница. *@
+@if (Model.Pages > 1)
+{
+    <nav aria-label="Страници с резултати">
+        <ol>
+            @if (Model.Page > 1)
+            {
+                <li><a href="@Stranica(Model.Page - 1)" rel="prev">Предишна страница</a></li>
+            }
+
+            @for (var nomer = 1; nomer <= Model.Pages; nomer++)
+            {
+                <li>
+                    @if (nomer == Model.Page)
+                    {
+                        <span aria-current="page">@nomer</span>
+                    }
+                    else
+                    {
+                        <a href="@Stranica(nomer)" aria-label="Страница @nomer">@nomer</a>
+                    }
+                </li>
+            }
+
+            @if (Model.Page < Model.Pages)
+            {
+                <li><a href="@Stranica(Model.Page + 1)" rel="next">Следваща страница</a></li>
+            }
+        </ol>
+    </nav>
+}
+
+@* Съдържанието под списъка (секция 15 от проучването, Р71). Тук е правилното
+   му място: посетителят, стигнал дотук, иска да се образова, а търсачката
+   търси уникален текст. Над решетката той изтласква филтрите. *@
+@if (!string.IsNullOrWhiteSpace(Model.BelowContent))
+{
+    <section aria-label="За категорията">
+        <p>@Model.BelowContent</p>
+    </section>
+}

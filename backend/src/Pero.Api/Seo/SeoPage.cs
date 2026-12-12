@@ -1,3 +1,4 @@
+using Pero.Application.Catalog;
 using Pero.Application.Seo;
 
 namespace Pero.Api.Seo;
@@ -41,4 +42,16 @@ public class SeoPage
     /// `Product`.
     /// </summary>
     public List<string> JsonLd { get; init; } = [];
+
+    /// <summary>
+    /// Списъкът, когато страницата е каталожна (решение Р67). Пълен е:
+    /// трохи, брой, филтри с броячи, карти, страници — всичко, което React
+    /// после рисува втори път.
+    ///
+    /// Две рендирания на една страница е цената на т. 1.5 („HTML без
+    /// JavaScript“) и на Р1. Данните обаче са ЕДНИ: и Razor изгледът, и
+    /// React четат от `ICatalogService`, значи прегледът без JavaScript не
+    /// може да показва друго.
+    /// </summary>
+    public CatalogListPage? Catalog { get; init; }
 }
