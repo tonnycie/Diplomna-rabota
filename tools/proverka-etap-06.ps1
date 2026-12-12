@@ -102,6 +102,19 @@ function Kod([string]$tyalo) {
     catch { return '' }
 }
 
+# ConvertFrom-Json v PowerShell 5.1 vrashta celiya JSON masiv kato EDIN obekt
+# (PowerShell 7 go enumerira). Zatova `@($telo | ConvertFrom-Json)` dava
+# ednoelementen masiv, V KOYTO stoi masivat: `.Count` kazva 1 za shest reda,
+# a `[0]` e celiyat masiv. Kastat kam [object[]] vrashta istinskiya broy.
+# Namereno pri parviya pusk na proverkata za Etap 5 - chetiri padaniya ot edna
+# prichina, i tri proverki, koito dotogava sa minavali po sluchaynost.
+function Masiv([string]$tyalo) {
+    if ([string]::IsNullOrWhiteSpace($tyalo)) { return @() }
+
+    try { return [object[]]($tyalo | ConvertFrom-Json) }
+    catch { return @() }
+}
+
 function Duma([int[]]$kodove) {
     return -join ($kodove | ForEach-Object { [char]$_ })
 }
@@ -271,9 +284,9 @@ function Spisak([string]$pat) {
 
     $razbrano = $otg.Telo | ConvertFrom-Json
 
-    if ($razbrano.items) { return @($razbrano.items) }
+    if ($razbrano.items) { return [object[]]$razbrano.items }
 
-    return @($razbrano)
+    return Masiv $otg.Telo
 }
 
 function Pochisti {
