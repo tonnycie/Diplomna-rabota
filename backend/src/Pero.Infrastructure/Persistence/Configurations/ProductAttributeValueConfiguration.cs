@@ -32,6 +32,13 @@ public class ProductAttributeValueConfiguration : IEntityTypeConfiguration<Produ
             svoystvo.AttributeValueId,
         }).IsUnique();
 
+        // Фасетите броят по стойност: „колко продукта носят черно“, по едно
+        // броене на филтърен тип (Р61). Индексът е изписан, за да се ВИЖДА
+        // защо го има, но той съществува от M0007: EF го прави сам за всеки
+        // чужд ключ и затова M0009 не добави нищо тук. Планът на Етап 7 го
+        // искаше като нов индекс — не е нужен.
+        builder.HasIndex(svoystvo => svoystvo.AttributeValueId);
+
         builder.HasOne(svoystvo => svoystvo.Product)
             .WithMany()
             .HasForeignKey(svoystvo => svoystvo.ProductId)

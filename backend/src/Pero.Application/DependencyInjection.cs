@@ -27,6 +27,11 @@ public static class DependencyInjection
         services.AddScoped<IProductVariantService, ProductVariantService>();
         services.AddScoped<IProductContentService, ProductContentService>();
 
+        // Публичното четене на каталога. Ползва `ICategoryService` за
+        // наследяването на филтрите (Р37) — една реализация на правилото,
+        // обща за панела и за витрината.
+        services.AddScoped<ICatalogService, CatalogService>();
+
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.
         services.AddScoped<IRedirectWriter, RedirectWriter>();

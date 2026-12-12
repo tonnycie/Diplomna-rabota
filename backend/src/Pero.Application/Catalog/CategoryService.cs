@@ -570,6 +570,7 @@ public class CategoryService : ICategoryService
             {
                 vrazka.SortOrder = nomer;
                 vrazka.IsCollapsed = iskan.IsCollapsed;
+                vrazka.IsPromoted = iskan.IsPromoted;
 
                 continue;
             }
@@ -580,6 +581,7 @@ public class CategoryService : ICategoryService
                 AttributeId = iskan.AttributeId,
                 SortOrder = nomer,
                 IsCollapsed = iskan.IsCollapsed,
+                IsPromoted = iskan.IsPromoted,
             });
         }
 
@@ -621,7 +623,9 @@ public class CategoryService : ICategoryService
                 ValueCount = vrazka.Attribute!.Values.Count,
                 vrazka.SortOrder,
                 vrazka.IsCollapsed,
+                vrazka.IsPromoted,
                 IsActive = vrazka.Attribute!.IsActive,
+                IsFilterable = vrazka.Attribute!.IsFilterable,
             })
             .ToListAsync(cancellationToken);
 
@@ -641,7 +645,9 @@ public class CategoryService : ICategoryService
                         red.ValueCount,
                         red.SortOrder,
                         red.IsCollapsed,
-                        red.IsActive))
+                        red.IsActive,
+                        red.IsFilterable,
+                        red.IsPromoted))
                     .ToList());
     }
 

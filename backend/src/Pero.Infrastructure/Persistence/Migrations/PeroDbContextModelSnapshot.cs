@@ -394,6 +394,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsCollapsed")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsPromoted")
+                        .HasColumnType("bit");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
@@ -515,6 +518,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status");
 
                     b.HasIndex("BrandId", "Status");
+
+                    b.HasIndex("Status", "PublishedAt");
 
                     b.HasIndex("CategoryId", "Status", "SortOrder");
 
@@ -847,6 +852,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("ProductId", "SortOrder");
+
+                    b.HasIndex("ProductId", "IsActive", "Price");
 
                     b.ToTable("ProductVariants", (string)null);
                 });
