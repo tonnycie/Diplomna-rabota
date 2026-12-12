@@ -1,0 +1,137 @@
+.nastr__spisak {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  max-width: 640px;
+}
+
+.nastr__karta {
+  display: block;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  text-decoration: none;
+  color: inherit;
+}
+
+.nastr__karta:hover {
+  border-color: var(--ink2);
+}
+
+.nastr__karta h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.nastr__karta p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+/* --- Шаблоните --- */
+
+.nastr__shablon {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.nastr__shablon:first-of-type {
+  border-top: 0;
+}
+
+.nastr__shablon-glava {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.nastr__shablon-glava h3 {
+  font-size: 15px;
+  margin: 0;
+  text-transform: capitalize;
+}
+
+.nastr__promenlivi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.nastr__promenliva {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper2, transparent);
+  color: var(--ink2);
+}
+
+.nastr__broyach {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.nastr__broyach--dalgo {
+  color: var(--warning, #9a6700);
+}
+
+/* Как изглежда резултатът в търсачката. Нарочно подобно на истински
+   резултат: решението за дължината се взима с очи, не с число. */
+.nastr__preglet {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  max-width: 600px;
+}
+
+.nastr__preglet-adres {
+  font-size: 12px;
+  color: var(--ink2);
+  margin: 0 0 2px;
+}
+
+.nastr__preglet-zaglavie {
+  font-size: 18px;
+  color: var(--link, #1a0dab);
+  margin: 0 0 4px;
+  line-height: 1.3;
+}
+
+.nastr__preglet-opisanie {
+  font-size: 13px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.nastr__preglet-otkade {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.nastr__robots {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  min-height: 200px;
+}
+
+.nastr__opasno {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--error);
+  border-radius: var(--radius);
+}
+
+.nastr__opasno p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}

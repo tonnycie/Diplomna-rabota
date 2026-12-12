@@ -406,7 +406,7 @@ public class ProductService : IProductService
                 PublicPaths.Product(starSlug),
                 PublicPaths.Product(novSlug),
                 UrlRedirect.ReasonProductSlug,
-                cancellationToken);
+                cancellationToken: cancellationToken);
         }
 
         produkt.Name = request.Name.Trim();

@@ -1,13 +1,21 @@
 using Microsoft.AspNetCore.Mvc;
 using Pero.Api.Seo;
+using Pero.Application.Seo;
+using Pero.Domain.Seo;
 
 namespace Pero.Api.Controllers;
 
 /// <summary>
 /// Рендира семантичен HTML за страниците на витрината (решение Р1).
-/// Съдържанието в Етап 0 е временно — в следващите етапи идва от базата.
-/// Трите страници със slug са с noindex, защото още няма истинско съдържание:
-/// заглушка в индекса на Google е по-лошо от липсваща страница.
+///
+/// От Етап 6.4 съдържанието идва от базата: заглавието и описанието от
+/// шаблоните или от своето мета поле, каноничният адрес от маршрута,
+/// `meta robots` от състоянието на записа. Самите страници — списъци, филтри,
+/// галерия, цена — се рисуват от Етап 7 нататък; тук се нарежда главата им.
+///
+/// Чернова и скрит запис НЕ дават 404: адресът им връща страница с `noindex`,
+/// за да може човекът да я види, преди да публикува. Адресът на свален от
+/// продажба продукт връща 410 заедно с продуктовата страница в Етап 8 (Р41).
 /// </summary>
 public class SeoController : Controller
 {
@@ -23,96 +31,76 @@ public class SeoController : Controller
     {
         var page = await _pages.BuildAsync(
             Request,
-            title: "Писалки и аксесоари за писане",
-            description: "Подбрани писалки, мастила и аксесоари за писане. "
-                + "Доставка в цялата страна и подаръчно опаковане.",
-            heading: "Перо",
+            SeoPageKind.Home,
+            PageSelector.PoId(null),
             intro: "Магазин за хора, които още пишат на ръка.",
             cancellationToken: cancellationToken);
 
-        return View("Shell", page);
+        return Stranica(page);
     }
 
     [HttpGet("/produkt/{slug}")]
-    public async Task<IActionResult> Product(string slug, CancellationToken cancellationToken)
-    {
-        var page = await _pages.BuildAsync(
-            Request,
-            title: "Продукт",
-            description: "Страница на продукт.",
-            heading: "Продукт",
-            intro: $"Съдържанието за „{slug}“ идва в Етап 8.",
-            noIndex: true,
-            cancellationToken: cancellationToken);
-
-        return View("Shell", page);
-    }
+    public async Task<IActionResult> Product(string slug, CancellationToken cancellationToken) =>
+        Stranica(await _pages.BuildAsync(
+            Request, SeoPageKind.Product, PageSelector.PoAdres(slug),
+            cancellationToken: cancellationToken));
 
     [HttpGet("/kategoriya/{slug}")]
-    public async Task<IActionResult> Category(string slug, CancellationToken cancellationToken)
-    {
-        var page = await _pages.BuildAsync(
-            Request,
-            title: "Категория",
-            description: "Категорийна страница.",
-            heading: "Категория",
-            intro: $"Съдържанието за „{slug}“ идва в Етап 7.",
-            noIndex: true,
-            cancellationToken: cancellationToken);
+    public async Task<IActionResult> Category(string slug, CancellationToken cancellationToken) =>
+        Stranica(await _pages.BuildAsync(
+            Request, SeoPageKind.Category, PageSelector.PoAdres(slug),
+            cancellationToken: cancellationToken));
 
-        return View("Shell", page);
-    }
+    [HttpGet("/marka/{slug}")]
+    public async Task<IActionResult> Brand(string slug, CancellationToken cancellationToken) =>
+        Stranica(await _pages.BuildAsync(
+            Request, SeoPageKind.Brand, PageSelector.PoAdres(slug),
+            cancellationToken: cancellationToken));
 
+    /// <summary>
+    /// Серията стои под марката си в адреса: „Sonnet“ сам не значи нищо, а
+    /// slug-ът ѝ е уникален само в рамките на марката.
+    /// </summary>
+    [HttpGet("/marka/{brandSlug}/{slug}")]
+    public async Task<IActionResult> Series(
+        string brandSlug,
+        string slug,
+        CancellationToken cancellationToken) =>
+        Stranica(await _pages.BuildAsync(
+            Request, SeoPageKind.Series, PageSelector.PoAdres(slug, brandSlug),
+            cancellationToken: cancellationToken));
+
+    /// <summary>
+    /// Отрезъкът носи вида на тага (`povod`, `poluchatel`, `profesiya`):
+    /// един и същ slug може да значи повод и получател.
+    /// </summary>
+    [HttpGet("/podaraci/{vid}/{slug}")]
+    public async Task<IActionResult> Tag(
+        string vid,
+        string slug,
+        CancellationToken cancellationToken) =>
+        Stranica(await _pages.BuildAsync(
+            Request, SeoPageKind.Tag, PageSelector.PoAdres(slug, vid),
+            cancellationToken: cancellationToken));
+
+    /// <summary>
+    /// Блогът идва в Етап 15. Дотогава адресът дава заглушка с `noindex`:
+    /// празна страница в индекса на Google е по-лошо от липсваща.
+    /// </summary>
     [HttpGet("/blog/{slug}")]
     public async Task<IActionResult> Article(string slug, CancellationToken cancellationToken)
     {
-        var page = await _pages.BuildAsync(
+        var page = await _pages.ZaglushkaAsync(
             Request,
             title: "Статия",
             description: "Статия от блога.",
             heading: "Статия",
             intro: $"Съдържанието за „{slug}“ идва в Етап 15.",
-            noIndex: true,
             cancellationToken: cancellationToken);
 
         return View("Shell", page);
     }
 
-    [HttpGet("/robots.txt")]
-    public IActionResult Robots()
-    {
-        var origin = $"{Request.Scheme}://{Request.Host}";
-
-        var text = $"""
-            User-agent: *
-            Allow: /
-
-            Disallow: /api/
-            Disallow: /hangfire
-            Disallow: /swagger
-            Disallow: /dev/
-
-            Sitemap: {origin}/sitemap.xml
-            """;
-
-        return Content(text, "text/plain; charset=utf-8");
-    }
-
-    [HttpGet("/sitemap.xml")]
-    public IActionResult Sitemap()
-    {
-        var origin = $"{Request.Scheme}://{Request.Host}";
-
-        // Засега само началната страница. От Етап 15 се генерира от базата.
-        var xml = $"""
-            <?xml version="1.0" encoding="UTF-8"?>
-            <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-              <url>
-                <loc>{origin}/</loc>
-              </url>
-            </urlset>
-            """;
-
-        return Content(xml, "application/xml; charset=utf-8");
-    }
+    private IActionResult Stranica(SeoPage? page) =>
+        page is null ? NotFound() : View("Shell", page);
 }

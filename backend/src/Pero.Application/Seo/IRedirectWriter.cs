@@ -16,9 +16,15 @@ public interface IRedirectWriter
     /// ако тя падне, пада и пренасочването, иначе адресът би сочил към
     /// промяна, която не е станала.
     /// </summary>
+    /// <param name="statusCode">
+    /// 301 по подразбиране, както иска смяната на slug. Ръчният ред от
+    /// Етап 6.5 може да е 302: кампания, която ще свърши, не бива да се
+    /// запомни от търсачките като постоянна.
+    /// </param>
     Task WriteAsync(
         string fromPath,
         string toPath,
         string reason,
+        int statusCode = 301,
         CancellationToken cancellationToken = default);
 }

@@ -187,7 +187,7 @@ public class SeriesService : ISeriesService
                     PublicPaths.Series(slugNaMarkata, starSlug),
                     PublicPaths.Series(slugNaMarkata, novSlug),
                     UrlRedirect.ReasonSeriesSlug,
-                    cancellationToken);
+                    cancellationToken: cancellationToken);
             }
         }
 

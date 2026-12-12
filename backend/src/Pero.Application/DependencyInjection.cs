@@ -30,6 +30,9 @@ public static class DependencyInjection
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.
         services.AddScoped<IRedirectWriter, RedirectWriter>();
+        services.AddScoped<ISeoSettingsService, SeoSettingsService>();
+        services.AddScoped<ISitemapService, SitemapService>();
+        services.AddScoped<IRedirectService, RedirectService>();
 
         services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(ServiceLifetime.Scoped);
 

@@ -1,8 +1,10 @@
+using Pero.Application.Seo;
+
 namespace Pero.Api.Seo;
 
 /// <summary>
-/// Всичко, което сървърът слага в главата и в семантичното тяло на страницата.
-/// React го поема след това; без JavaScript страницата пак е четима.
+/// Всичко, което `<head>` на страницата иска, плюс семантичното тяло.
+/// React го поема след това; без JavaScript страницата пак е читаема.
 /// </summary>
 public class SeoPage
 {
@@ -18,11 +20,25 @@ public class SeoPage
 
     public string Intro { get; init; } = string.Empty;
 
-    public bool NoIndex { get; init; }
+    /// <summary>
+    /// Готовата стойност на `meta robots` (решение Р54). Низ, не отметка:
+    /// „noindex, follow“ и „noindex, nofollow“ са различни отговори и
+    /// решението кое от двете е на домейна, не на изгледа.
+    /// </summary>
+    public string Robots { get; init; } = MetaRobotsDefault;
+
+    public const string MetaRobotsDefault = "index, follow";
 
     /// <summary>
-    /// Готови JSON-LD блокове. Етап 0 слага само Organization; следващите
-    /// добавят Product, BreadcrumbList, Article, FAQPage.
+    /// Трохите. Рисуват се и като навигация в тялото, и като
+    /// `BreadcrumbList` — двете трябва да казват едно и също.
+    /// </summary>
+    public IReadOnlyList<PageBreadcrumb> Breadcrumbs { get; init; } = [];
+
+    /// <summary>
+    /// Готови JSON-LD блокове. Етап 6 слага `Organization`/`OnlineStore`,
+    /// `WebSite` и `BreadcrumbList`; Етап 7–8 добавят `CollectionPage` и
+    /// `Product`.
     /// </summary>
     public List<string> JsonLd { get; init; } = [];
 }

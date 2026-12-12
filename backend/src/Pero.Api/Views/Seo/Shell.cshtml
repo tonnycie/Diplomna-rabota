@@ -9,10 +9,7 @@
     <title>@Model.Title</title>
     <meta name="description" content="@Model.Description" />
     <link rel="canonical" href="@Model.CanonicalUrl" />
-    @if (Model.NoIndex)
-    {
-        <meta name="robots" content="noindex, follow" />
-    }
+    <meta name="robots" content="@Model.Robots" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="@Model.SiteName" />
@@ -30,9 +27,37 @@
     <a class="skip-link" href="#sadarzhanie">Към съдържанието</a>
 
     <div id="root">
+        @if (Model.Breadcrumbs.Count >= 2)
+        {
+            @* Същите трохи, които отиват и в BreadcrumbList: едната е за
+               човека, другата за търсачката, и двете идват от маршрута. *@
+            <nav aria-label="Трохи">
+                <ol>
+                    @for (var nomer = 0; nomer < Model.Breadcrumbs.Count; nomer++)
+                    {
+                        var troha = Model.Breadcrumbs[nomer];
+
+                        <li>
+                            @if (nomer == Model.Breadcrumbs.Count - 1)
+                            {
+                                <span aria-current="page">@troha.Name</span>
+                            }
+                            else
+                            {
+                                <a href="@troha.Path">@troha.Name</a>
+                            }
+                        </li>
+                    }
+                </ol>
+            </nav>
+        }
+
         <main id="sadarzhanie">
             <h1>@Model.Heading</h1>
-            <p>@Model.Intro</p>
+            @if (!string.IsNullOrWhiteSpace(Model.Intro))
+            {
+                <p>@Model.Intro</p>
+            }
         </main>
     </div>
 

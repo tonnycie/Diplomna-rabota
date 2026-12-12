@@ -17,6 +17,7 @@ using Pero.Api.Options;
 using Pero.Api.Services;
 using Pero.Application;
 using Pero.Application.Common.Interfaces;
+using Pero.Application.Seo;
 using Pero.Domain.Common;
 using Pero.Domain.Media;
 using Pero.Infrastructure;
@@ -191,6 +192,13 @@ foreach (var (politika, roli) in Policies.RolesByPolicy)
         .RequireRole(roli));
 }
 
+// Kartata na sayta se pazi v pametta za chas (SitemapOptions.CacheMinutes).
+// Nastroykata e nula v testovete: test, koyto sazdade produkt i vednaga
+// poiska kartata, inak shteshe da polucha kopie ot predishniya test.
+builder.Services.AddMemoryCache();
+builder.Services.Configure<SitemapOptions>(
+    builder.Configuration.GetSection(SitemapOptions.SectionName));
+
 var ogranicheniya = builder.Configuration.GetSection(RateLimitOptions.SectionName)
     .Get<RateLimitOptions>() ?? new RateLimitOptions();
 
@@ -325,6 +333,11 @@ if (app.Environment.IsDevelopment())
         adminPassword,
         includeDevProfiles: true);
 }
+
+// Пренасочванията стоят ПРЕДИ избора на крайна точка: старият адрес няма
+// своя точка и би стигнал до 404. След `UseStatusCodePages` е нарочно — 301 не е
+// грешка и не бива да минава през страницата за грешки.
+app.UseMiddleware<UrlRedirectMiddleware>();
 
 // UseRouting изрично: политиките живеят на крайните точки, значи
 // ограничителят трябва да стои след избора на точка, за да знае коя

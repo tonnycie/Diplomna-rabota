@@ -28,6 +28,7 @@ public class RedirectWriter : IRedirectWriter
         string fromPath,
         string toPath,
         string reason,
+        int statusCode = 301,
         CancellationToken cancellationToken = default)
     {
         if (string.Equals(fromPath, toPath, StringComparison.Ordinal))
@@ -37,7 +38,7 @@ public class RedirectWriter : IRedirectWriter
 
         await MahniObratnotoAsync(toPath, cancellationToken);
         await SviyVerigataAsync(fromPath, toPath, cancellationToken);
-        await ZapishiAsync(fromPath, toPath, reason, cancellationToken);
+        await ZapishiAsync(fromPath, toPath, reason, statusCode, cancellationToken);
     }
 
     /// <summary>
@@ -101,6 +102,7 @@ public class RedirectWriter : IRedirectWriter
         string fromPath,
         string toPath,
         string reason,
+        int statusCode,
         CancellationToken cancellationToken)
     {
         if (_dobaveni.TryGetValue(fromPath, out var neizpraten))
@@ -126,6 +128,7 @@ public class RedirectWriter : IRedirectWriter
             FromPath = fromPath,
             ToPath = toPath,
             Reason = reason,
+            StatusCode = statusCode,
             CreatedAt = _clock.Now,
         };
 

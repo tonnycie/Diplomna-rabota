@@ -200,7 +200,7 @@ public class BrandService : IBrandService
                 PublicPaths.Brand(starSlug),
                 PublicPaths.Brand(novSlug),
                 UrlRedirect.ReasonBrandSlug,
-                cancellationToken);
+                cancellationToken: cancellationToken);
 
             // Адресът на серията съдържа адреса на марката, значи всяка серия
             // също сменя адрес. Без тези редове страниците на сериите стават
@@ -217,7 +217,7 @@ public class BrandService : IBrandService
                     PublicPaths.Series(starSlug, slugNaSeriya),
                     PublicPaths.Series(novSlug, slugNaSeriya),
                     UrlRedirect.ReasonBrandSlug,
-                    cancellationToken);
+                    cancellationToken: cancellationToken);
             }
         }
 

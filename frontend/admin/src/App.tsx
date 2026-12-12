@@ -71,6 +71,15 @@ const ProfilPage = lazy(() =>
 const DnevnikPage = lazy(() =>
   import('./pages/DnevnikPage').then((modul) => ({ default: modul.DnevnikPage })),
 );
+const NastroykiPage = lazy(() =>
+  import('./pages/NastroykiPage').then((modul) => ({ default: modul.NastroykiPage })),
+);
+const SeoNastroykiPage = lazy(() =>
+  import('./pages/SeoNastroykiPage').then((modul) => ({ default: modul.SeoNastroykiPage })),
+);
+const PrenasochvaniyaPage = lazy(() =>
+  import('./pages/PrenasochvaniyaPage').then((modul) => ({ default: modul.PrenasochvaniyaPage })),
+);
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -343,7 +352,28 @@ const router = createBrowserRouter([
         path: 'nastroyki',
         element: (
           <ProtectedRoute roles={[ROLES.administrator]}>
-            <Placeholder title="Настройки" />
+            <NastroykiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'nastroyki/seo',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <SeoNastroykiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Сървърът пуска и управителя да пише пренасочвания — смяната на
+        // адрес е негова работа. Екранът обаче живее сред настройките, а
+        // те са за администратора (решението е в `navigation.ts`). Докато
+        // управителят не вижда настройките, той няма и откъде да отвори този
+        // екран; връзка от продуктовия екран влиза с Етап 8.
+        path: 'nastroyki/prenasochvaniya',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <PrenasochvaniyaPage />
           </ProtectedRoute>
         ),
       },

@@ -22,6 +22,14 @@ public class UrlRedirect
     public const string ReasonTagSlug = "tag.slug_changed";
     public const string ReasonProductSlug = "product.slug_changed";
 
+    /// <summary>
+    /// Ред, въведен от човек (Етап 6.5). Различава се от останалите,
+    /// защото само той не може да бъде възстановен от другаде: случайно
+    /// изтрит автоматичен ред се появява наново при следващата смяна на slug,
+    /// а ръчният идва от списъка на пренесения сайт.
+    /// </summary>
+    public const string ReasonManual = "manual";
+
     public Guid Id { get; set; }
 
     /// <summary>
