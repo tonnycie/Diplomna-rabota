@@ -28,6 +28,7 @@ public sealed record KatalogScena(
     Guid RoleriId,
     string RoleriSlug,
     string SkritaSlug,
+    string PraznaSlug,
     Guid CvyatId,
     Guid MaterialId,
     Guid TegloId,
@@ -94,6 +95,10 @@ public static class KatalogScenata
         var skrita = Kategoriya(
             baza, "Скрита k7", $"{Prefiks}-skrita", koren, koren.Path, 2, showInMenu: false);
 
+        // Категория без нито един продукт: празният резултат там не идва от
+        // филтрите, значи няма какво да се предложи.
+        var prazna = Kategoriya(baza, "Празна k7", $"{Prefiks}-prazna", koren, koren.Path, 3);
+
         koren.Description =
             "Класически писалки с перо. Втора част от въведението. "
             + "Трета, която трябва да падне под списъка. И четвърта.";
@@ -134,7 +139,7 @@ public static class KatalogScenata
 
         await baza.SaveChangesAsync();
 
-        return await Produkti(baza, koren, peroderzhki, roleri, skrita, marka,
+        return await Produkti(baza, koren, peroderzhki, roleri, skrita, prazna, marka,
             cvyat, material, teglo, cheren, sin, zelen, mesing, smola);
     }
 
@@ -144,6 +149,7 @@ public static class KatalogScenata
         Category peroderzhki,
         Category roleri,
         Category skrita,
+        Category prazna,
         Brand marka,
         ProductAttribute cvyat,
         ProductAttribute material,
@@ -219,6 +225,7 @@ public static class KatalogScenata
             peroderzhki.Id, peroderzhki.Slug,
             roleri.Id, roleri.Slug,
             skrita.Slug,
+            prazna.Slug,
             cvyat.Id, material.Id, teglo.Id,
             cheren.Id, sin.Id, zelen.Id, mesing.Id, smola.Id,
             a.Id, b.Id, c.Id, patronche.Id, patroncheSku);
