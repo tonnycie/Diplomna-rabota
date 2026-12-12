@@ -311,3 +311,181 @@ SEO, много-към-много с продукт — и се различав
 Наследяването (Р37) не е в базата: то е правило при четене върху
 материализирания път на категорията. Затова изключение от него е просто запис
 на своя връзка, а връщането към него — празен списък.
+
+## Етап 5 — продукти
+
+Осем таблици, две миграции: `M0007_Products` и `M0008_SkuPriChernova`.
+
+Трите различни поведения при изтриване са нарочни. Към таксономията —
+`Restrict`: продукт, който сочи към изтрита категория, е продукт без място.
+Надолу от продукта — `Cascade`: вариантите, снимките, спецификациите и
+историята на цените нямат смисъл без него. Таговете — `Cascade` и без отказ:
+етикет се маха, продуктът остава.
+
+### Products
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | |
+| `Name` | `nvarchar(200)` | |
+| `Slug` | `nvarchar(200)` | **уникален индекс**; смяната пише 301 |
+| `Kind` | `nvarchar(24)` | низ: `Instrument`, `InstrumentSimple`, `Consumable`, `GiftSet`, `Accessory` |
+| `Status` | `nvarchar(16)` | низ: `Draft`, `Published`, `Hidden` |
+| `CategoryId` | `uniqueidentifier` | `Restrict` |
+| `BrandId` | `uniqueidentifier` | `Restrict` |
+| `ProductSeriesId` | `uniqueidentifier?` | `Restrict` |
+| `ShortDescription` | `nvarchar(600)` | двата реда до цената |
+| `Description` | `nvarchar(max)` | минава през белия списък при запис |
+| `MetaTitle`, `MetaDescription` | `nvarchar(200)?`, `nvarchar(400)?` | |
+| `ManufacturerName` | `nvarchar(200)` | GPSR, чл. 19 |
+| `ManufacturerAddress` | `nvarchar(300)` | GPSR, чл. 19 |
+| `EuResponsibleName` | `nvarchar(200)?` | когато производителят е извън ЕС |
+| `EuResponsibleAddress` | `nvarchar(300)?` | |
+| `SafetyWarnings` | `nvarchar(1000)?` | |
+| `EngravingAllowed` | `bit` | гравираното е персонализирано: без право на отказ |
+| `EngravingMaxChars` | `int?` | |
+| `EngravingPrice` | `decimal(18,2)?` | |
+| `EngravingExtraDays` | `int?` | |
+| `PublishedAt` | `datetimeoffset?` | |
+| `SortOrder` | `int` | ръчната подредба в категорията |
+| `CreatedAt`, `UpdatedAt` | `datetimeoffset` | |
+
+`Kind` и `Status` като низове, по същата причина като `InputKind` и `TagKind`.
+
+Правните полета са `NOT NULL` с празен низ по подразбиране, а не `NULL`:
+черновата има право да е непълна, но полето съществува от първия ден и
+правилото за публикуване го чете, вместо да гадае.
+
+### ProductVariants
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | |
+| `ProductId` | `uniqueidentifier` | `Cascade` |
+| `Sku` | `nvarchar(64)?` | **филтриран уникален индекс** `WHERE [Sku] IS NOT NULL` |
+| `AxisKey` | `nvarchar(400)` | подписът на съчетанието; **уникален с `ProductId`** |
+| `Price` | `decimal(18,2)` | |
+| `SalePrice` | `decimal(18,2)?` | под редовната, проверено във валидатора |
+| `SaleStartsAt`, `SaleEndsAt` | `datetimeoffset?` | краят след началото |
+| `Stock` | `int` | |
+| `LowStockThreshold` | `int?` | празно значи без следене |
+| `ProductImageId` | `uniqueidentifier?` | ред от галерията на **същия** продукт |
+| `PackSize` | `int?` | „6 броя“ дава и цена на патронче (Р50) |
+| `IsActive` | `bit` | |
+| `SortOrder` | `int` | редът на бутоните в селектора |
+
+`Sku` стана незадължителен в `M0008`: доставчикът често го дава по-късно, а
+публикуването го иска. Индексът е **филтриран**, защото SQL Server брои два
+NULL-а за еднакви — без филтъра магазинът би допускал точно една чернова без
+номер.
+
+`ProductImageId` е без чужд ключ нарочно, по две причини: SQL Server отказва
+два пътя на каскада към една таблица (продукт → варианти и продукт → снимки), а
+и указателите към снимки в този проект не носят чужд ключ никъде. Услугата
+проверява, че редът съществува И е от галерията на този продукт.
+
+### ProductVariantValues
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `ProductVariantId`, `AttributeId` | `uniqueidentifier` | **съставен ключ** |
+| `AttributeValueId` | `uniqueidentifier` | `Restrict` |
+
+По кои оси се различава вариантът. Съставният ключ значи, че един вариант не
+може да има две стойности по една ос — „EF и M“ не е вариант, а два.
+
+Подписът в `AxisKey` дублира тази информация нарочно: той прави уникалността
+на съчетанието проверима с **един** индекс, вместо със заявка по няколко реда
+при всяко създаване.
+
+### ProductImages
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | |
+| `ProductId` | `uniqueidentifier` | `Cascade` |
+| `MediaAssetId` | `uniqueidentifier` | без чужд ключ; услугата проверява |
+| `SortOrder` | `int` | индекс върху (`ProductId`, `SortOrder`) |
+| `Role` | `nvarchar(16)?` | низ: `Main`, `Scale`, `Texture`, `InHand`, `Box`, `Detail` |
+| `AltText` | `nvarchar(300)?` | за този продукт; празно значи от библиотеката |
+
+Alt текстът е тук, а не само в библиотеката, защото една и съща снимка може да
+служи на два продукта с различен смисъл. Проучването го иска нарочно: у
+конкурента alt текстовете са написани подробно и на български, но девет от
+десет се четат като безсмислен низ.
+
+### ProductAttributeValues
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | |
+| `ProductId` | `uniqueidentifier` | `Cascade` |
+| `AttributeId` | `uniqueidentifier` | `Restrict` (Р34) |
+| `AttributeValueId` | `uniqueidentifier?` | `Restrict`; при речников вид |
+| `RawValue` | `nvarchar(400)?` | при текст, число и да/не |
+
+Една таблица с две взаимно изключващи се колони (Р43), с **проверка в базата**:
+
+```sql
+CK_ProductAttributeValues_EdnaStoynost:
+([AttributeValueId] IS NOT NULL AND [RawValue] IS NULL)
+OR ([AttributeValueId] IS NULL AND [RawValue] IS NOT NULL)
+```
+
+Две отделни таблици биха значели два пътя за едно и също питане — „какви
+свойства има този продукт“ — а всяко място, което чете спецификации, трябва да
+задава именно него.
+
+Уникален индекс върху (`ProductId`, `AttributeId`, `AttributeValueId`): един
+атрибут най-много веднъж със същата стойност. Множественият избор минава през
+няколко реда с различни стойности; при суровата стойност `AttributeValueId` е
+NULL, а SQL Server брои NULL-овете за еднакви — значи текстов атрибут има
+точно един ред, и това е вярното поведение.
+
+Числото се пази като низ, но минава проверка при запис: „139“, не „139 мм“.
+Мерната единица е на атрибута (Р36) — инак сортиране и лента „от–до“ в Етап 7
+са невъзможни.
+
+### ProductPriceHistory
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | |
+| `ProductVariantId` | `uniqueidentifier` | `Cascade` |
+| `Price` | `decimal(18,2)` | |
+| `SalePrice` | `decimal(18,2)?` | |
+| `ChangedAt` | `datetimeoffset` | индекс върху (`ProductVariantId`, `ChangedAt`) |
+| `ChangedByUserId` | `uniqueidentifier?` | |
+
+**Append-only.** Ред се пише при създаване на варианта и при всяка промяна на
+цена или промоция — не при промяна на наличност, иначе правилото от 30 дни би
+гледало в шум.
+
+Първият ред се пише при СЪЗДАВАНЕ, а не при първата промяна: продукт, на който
+цената никога не е пипана, инак стига до Етап 8 с празна история и правилото
+„най-ниската от последните 30 дни“ няма с какво да сравни.
+
+### ProductCompatibility
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `ProductId` | `uniqueidentifier` | консумативът — страната, която „пасва“ |
+| `CompatibleWithProductId` | `uniqueidentifier` | инструментът |
+| `SortOrder` | `int` | индекс върху `CompatibleWithProductId` за обратното четене |
+
+Съставен ключ от двете колони. Посоката е една, четенето — две (Р44). Две
+таблици биха позволили двете посоки да се разминат, тоест пълнител, който пасва
+на писалка, която не го приема.
+
+Втората страна е `NoAction` по принуда: SQL Server отказва два пътя на каскада
+към една и съща таблица. Затова `ProductService.DeleteAsync` маха изрично и
+редовете, в които продуктът е ВТОРАТА страна — има тест точно за това.
+
+### ProductTags
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `ProductId`, `TagId` | `uniqueidentifier` | **съставен ключ**, `Cascade` от двете страни |
+
+Четвъртата ос от Етап 3 получава употреба. Каскада и в двете посоки, без
+отказ: етикетът не е място, значи махането му не оставя продукта без нищо.

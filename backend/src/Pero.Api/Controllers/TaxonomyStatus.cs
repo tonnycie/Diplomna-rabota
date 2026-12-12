@@ -19,6 +19,8 @@ internal static class TaxonomyStatus
         "attribute.not_found" => StatusCodes.Status404NotFound,
         "attribute_group.not_found" => StatusCodes.Status404NotFound,
         "attribute_value.not_found" => StatusCodes.Status404NotFound,
+        "product.not_found" => StatusCodes.Status404NotFound,
+        "product_variant.not_found" => StatusCodes.Status404NotFound,
 
         // 409: заявката е разбираема и данните са наред, но противоречи на
         // състоянието. Панелът го показва като въпрос („премести ли ги
@@ -32,6 +34,9 @@ internal static class TaxonomyStatus
         "taxonomy.slug_taken" => StatusCodes.Status409Conflict,
         "attribute.has_products" => StatusCodes.Status409Conflict,
         "attribute_value.has_products" => StatusCodes.Status409Conflict,
+        "product.sku_taken" => StatusCodes.Status409Conflict,
+        "product.axis_combination_taken" => StatusCodes.Status409Conflict,
+        "product.image_in_use" => StatusCodes.Status409Conflict,
 
         // „media.not_found“ нарочно остава 400: не липсва ресурсът на този
         // адрес, а стойност в тялото сочи към снимка, която я няма.

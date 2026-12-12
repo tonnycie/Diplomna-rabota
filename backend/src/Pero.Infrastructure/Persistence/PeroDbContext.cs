@@ -93,6 +93,23 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<UrlRedirect> UrlRedirects => Set<UrlRedirect>();
 
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+
+    public DbSet<ProductVariantValue> ProductVariantValues => Set<ProductVariantValue>();
+
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+
+    public DbSet<ProductAttributeValue> ProductAttributeValues =>
+        Set<ProductAttributeValue>();
+
+    public DbSet<ProductPriceHistory> ProductPriceHistory => Set<ProductPriceHistory>();
+
+    public DbSet<ProductCompatibility> ProductCompatibility => Set<ProductCompatibility>();
+
+    public DbSet<ProductTag> ProductTags => Set<ProductTag>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

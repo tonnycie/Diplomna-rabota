@@ -11,7 +11,7 @@ namespace Pero.Api.Controllers;
 /// четирите вида (решение Р21): три таблици биха дали три еднакви контролера.
 /// </summary>
 [Route("api/tags")]
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class TagsController : ApiControllerBase
 {
     private readonly ITagService _tagove;

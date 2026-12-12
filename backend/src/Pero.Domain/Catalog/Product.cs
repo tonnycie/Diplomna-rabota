@@ -1,0 +1,115 @@
+using Pero.Domain.Common;
+
+namespace Pero.Domain.Catalog;
+
+/// <summary>
+/// Продукт. Мястото, където се събират четирите оси от Етап 3 и 4: категория
+/// (тип), марка и серия (престиж), тагове (намерение) и атрибути (свойство).
+///
+/// Цената, SKU-то и наличността ги НЯМА тук — те са на варианта, винаги
+/// (решение Р40). Продукт без оси получава един вариант при създаването си.
+/// Причината е в Етап 10–13: количката, поръчката и складът сочат към един
+/// вид ред. Другият избор — цена на продукта и незадължителна на варианта —
+/// слага `coalesce` във всяка заявка за цена и прави възможно количка да
+/// сочи продукт, а поръчка — вариант.
+/// </summary>
+public class Product : BaseEntity, IAuditable
+{
+    public const string AuditType = "product";
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Уникален в целия магазин. Адресът е `/produkt/<slug>`.
+    /// Смяната му прави 301 (Р23), както при категориите и марките.
+    /// </summary>
+    public string Slug { get; set; } = string.Empty;
+
+    /// <summary>Петте типа от проучването (Р47). Решава кои секции се показват в Етап 8.</summary>
+    public ProductKind Kind { get; set; } = ProductKind.Instrument;
+
+    public ProductStatus Status { get; set; } = ProductStatus.Draft;
+
+    /// <summary>
+    /// Основната категория — една (проучване 11.3). От нея идват трохите и
+    /// мястото в навигацията. Продукт, който „е и подарък“, носи таг, не
+    /// втора категория: точно смесването на тези две оси прави 24 категории
+    /// на един продукт у конкурента.
+    /// </summary>
+    public Guid CategoryId { get; set; }
+
+    public Category? Category { get; set; }
+
+    public Guid BrandId { get; set; }
+
+    public Brand? Brand { get; set; }
+
+    public Guid? ProductSeriesId { get; set; }
+
+    public ProductSeries? ProductSeries { get; set; }
+
+    /// <summary>
+    /// Кратко описание — акцентите в зоната на покупката. Отделно от пълното,
+    /// защото проучването иска 2–6 акцента ГОРЕ и разгънато описание ДОЛУ, а
+    /// не един текст, отрязан на трети ред.
+    /// </summary>
+    public string ShortDescription { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Ограничен HTML, изчистен със `HtmlSanitizer` преди запис (Р46).
+    /// Никога не се пази онова, което браузърът е пратил.
+    /// </summary>
+    public string Description { get; set; } = string.Empty;
+
+    public string? MetaTitle { get; set; }
+
+    public string? MetaDescription { get; set; }
+
+    // --- Регламент (ЕС) 2023/988 (GPSR), чл. 19 -------------------------
+    // В сила от 13.12.2024: данните на производителя, на отговорното лице в
+    // ЕС и предупрежденията за безопасност трябва да са видими в ОСНОВНОТО
+    // продуктово съдържание. Проучването ги прави полета при създаване и
+    // условие за публикуване (Р42) — проверка след публикуване се пропуска,
+    // защото каталогът расте.
+
+    public string ManufacturerName { get; set; } = string.Empty;
+
+    public string ManufacturerAddress { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Отговорното лице в ЕС. Незадължително, защото е нужно само когато
+    /// производителят е извън Съюза — а Parker и Waterman имат европейски
+    /// подразделения.
+    /// </summary>
+    public string? EuResponsibleName { get; set; }
+
+    public string? EuResponsibleAddress { get; set; }
+
+    public string? SafetyWarnings { get; set; }
+
+    // --- Гравиране (Р49) ------------------------------------------------
+    // Проучването иска гравирането задължително за всеки продукт, който
+    // технически може да бъде гравиран, и видим вход в зоната на покупката.
+    // Самата поръчка на гравиране е Етап 10–11; тук са условията.
+
+    public bool EngravingAllowed { get; set; }
+
+    /// <summary>Лимитът на знаците. Макетът го показва до полето, не след грешка.</summary>
+    public int? EngravingMaxChars { get; set; }
+
+    public decimal? EngravingPrice { get; set; }
+
+    /// <summary>Удълженият срок за доставка в дни. Казва се ПРЕДИ избора.</summary>
+    public int? EngravingExtraDays { get; set; }
+
+    /// <summary>Кога е публикуван за пръв път. Нула при чернова; не се нулира при скриване.</summary>
+    public DateTimeOffset? PublishedAt { get; set; }
+
+    public int SortOrder { get; set; }
+
+    public ICollection<ProductVariant> Variants { get; set; } = new List<ProductVariant>();
+
+    public ICollection<ProductImage> Images { get; set; } = new List<ProductImage>();
+
+    public string AuditEntityType => AuditType;
+}

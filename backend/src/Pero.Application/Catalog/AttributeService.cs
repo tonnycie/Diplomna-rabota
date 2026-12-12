@@ -299,10 +299,27 @@ public class AttributeService : IAttributeService
             return Result<int>.Failure("attribute.not_found", "Няма такъв атрибут.");
         }
 
+        // Етап 5: атрибут, който продукт носи, не се трие. Брои се и като
+        // ос на вариант, и като спецификация — и в двата случая изтриването
+        // би оставило или два неразличими артикула, или ред в таблицата със
+        // спецификации без етикет.
+        var kakoOs = await _context.ProductVariantValues
+            .CountAsync(stoynost => stoynost.AttributeId == id, cancellationToken);
+
+        var kakoSpecifikaciya = await _context.ProductAttributeValues
+            .CountAsync(svoystvo => svoystvo.AttributeId == id, cancellationToken);
+
+        if (kakoOs + kakoSpecifikaciya > 0)
+        {
+            return Result<int>.Failure(
+                "attribute.has_products",
+                $"„{atribut.Name}“ се ползва от продукти: {kakoOs} като ос на вариант и"
+                + $" {kakoSpecifikaciya} като спецификация. Махни го от тях или го скрий.");
+        }
+
         // Стойностите отиват с него — чуждият ключ е каскада, защото стойност
         // без атрибут е безсмислена. Тук се брои само колко, за да го каже
-        // панелът предварително. Проверката за продукти („attribute.has_products“)
-        // влиза в Етап 5.
+        // панелът предварително.
         var stoynosti = await _context.AttributeValues
             .CountAsync(stoynost => stoynost.AttributeId == id, cancellationToken);
 
@@ -517,9 +534,23 @@ public class AttributeService : IAttributeService
             return Result<bool>.Failure("attribute_value.not_found", "Няма такава стойност.");
         }
 
-        // Проверката за продукти („attribute_value.has_products“) влиза в
-        // Етап 5: тогава изтриването на стойност, която вариант носи, ще се
-        // отказва с 409.
+        // Етап 5: стойност, която вариант носи, не се трие. „Черен лак“,
+        // изтрит под шест варианта, прави шест артикула без цвят — тоест
+        // неразличими един от друг в селектора.
+        var kakoOs = await _context.ProductVariantValues
+            .CountAsync(red => red.AttributeValueId == valueId, cancellationToken);
+
+        var kakoSpecifikaciya = await _context.ProductAttributeValues
+            .CountAsync(red => red.AttributeValueId == valueId, cancellationToken);
+
+        if (kakoOs + kakoSpecifikaciya > 0)
+        {
+            return Result<bool>.Failure(
+                "attribute_value.has_products",
+                $"„{stoynost.Name}“ се ползва от продукти: {kakoOs} варианта и"
+                + $" {kakoSpecifikaciya} спецификации. Махни я от тях или я скрий.");
+        }
+
         _context.AttributeValues.Remove(stoynost);
 
         await _context.SaveChangesAsync(cancellationToken);

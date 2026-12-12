@@ -20,6 +20,7 @@ public class UrlRedirect
     public const string ReasonBrandSlug = "brand.slug_changed";
     public const string ReasonSeriesSlug = "series.slug_changed";
     public const string ReasonTagSlug = "tag.slug_changed";
+    public const string ReasonProductSlug = "product.slug_changed";
 
     public Guid Id { get; set; }
 

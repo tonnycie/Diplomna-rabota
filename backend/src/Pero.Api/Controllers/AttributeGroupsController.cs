@@ -11,7 +11,7 @@ namespace Pero.Api.Controllers;
 /// единици и нямат нужда от страници и търсене.
 /// </summary>
 [Route("api/attribute-groups")]
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class AttributeGroupsController : ApiControllerBase
 {
     private readonly IAttributeGroupService _grupi;

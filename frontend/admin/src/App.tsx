@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 
 import { ProtectedRoute } from './auth/ProtectedRoute';
@@ -7,25 +8,69 @@ import { LoginPage } from './pages/LoginPage';
 import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
 import { NovaParolaPage } from './pages/NovaParolaPage';
 import { DobreDoshliPage } from './pages/DobreDoshliPage';
-import { ProduktiPage } from './pages/ProduktiPage';
-import { ProduktForm } from './pages/ProduktForm';
-import { ProduktDetail } from './pages/ProduktDetail';
-import { MediyaDetail } from './pages/MediyaDetail';
-import { MediyaPage } from './pages/MediyaPage';
-import { KategoriiPage } from './pages/KategoriiPage';
-import { KategoriyaForm } from './pages/KategoriyaForm';
-import { MarkiPage } from './pages/MarkiPage';
-import { MarkaForm } from './pages/MarkaForm';
-import { TagovePage } from './pages/TagovePage';
-import { TagForm } from './pages/TagForm';
-import { AtributiPage } from './pages/AtributiPage';
-import { AtributForm } from './pages/AtributForm';
-import { AtributniGrupiPage } from './pages/AtributniGrupiPage';
-import { PotrebiteliPage } from './pages/PotrebiteliPage';
-import { PotrebitelDetail } from './pages/PotrebitelDetail';
-import { PotrebitelNov } from './pages/PotrebitelNov';
-import { ProfilPage } from './pages/ProfilPage';
-import { DnevnikPage } from './pages/DnevnikPage';
+
+/*
+ * Екраните се зареждат по заявка. Наборът на панела мина 500 kB още в Етап
+ * 4 и всеки нов екран го расте — а човек, който отваря „Продукти“, не чака
+ * кода на дневника, на медията и на осемте таба на формата.
+ *
+ * Входът, обвивката и четирите публични екрана остават в основния набор:
+ * те се отварят първи и разделянето им само би добавило едно чакане.
+ */
+const ProduktiPage = lazy(() =>
+  import('./pages/ProduktiPage').then((modul) => ({ default: modul.ProduktiPage })),
+);
+const ProduktForm = lazy(() =>
+  import('./pages/ProduktForm').then((modul) => ({ default: modul.ProduktForm })),
+);
+const MediyaDetail = lazy(() =>
+  import('./pages/MediyaDetail').then((modul) => ({ default: modul.MediyaDetail })),
+);
+const MediyaPage = lazy(() =>
+  import('./pages/MediyaPage').then((modul) => ({ default: modul.MediyaPage })),
+);
+const KategoriiPage = lazy(() =>
+  import('./pages/KategoriiPage').then((modul) => ({ default: modul.KategoriiPage })),
+);
+const KategoriyaForm = lazy(() =>
+  import('./pages/KategoriyaForm').then((modul) => ({ default: modul.KategoriyaForm })),
+);
+const MarkiPage = lazy(() =>
+  import('./pages/MarkiPage').then((modul) => ({ default: modul.MarkiPage })),
+);
+const MarkaForm = lazy(() =>
+  import('./pages/MarkaForm').then((modul) => ({ default: modul.MarkaForm })),
+);
+const TagovePage = lazy(() =>
+  import('./pages/TagovePage').then((modul) => ({ default: modul.TagovePage })),
+);
+const TagForm = lazy(() =>
+  import('./pages/TagForm').then((modul) => ({ default: modul.TagForm })),
+);
+const AtributiPage = lazy(() =>
+  import('./pages/AtributiPage').then((modul) => ({ default: modul.AtributiPage })),
+);
+const AtributForm = lazy(() =>
+  import('./pages/AtributForm').then((modul) => ({ default: modul.AtributForm })),
+);
+const AtributniGrupiPage = lazy(() =>
+  import('./pages/AtributniGrupiPage').then((modul) => ({ default: modul.AtributniGrupiPage })),
+);
+const PotrebiteliPage = lazy(() =>
+  import('./pages/PotrebiteliPage').then((modul) => ({ default: modul.PotrebiteliPage })),
+);
+const PotrebitelDetail = lazy(() =>
+  import('./pages/PotrebitelDetail').then((modul) => ({ default: modul.PotrebitelDetail })),
+);
+const PotrebitelNov = lazy(() =>
+  import('./pages/PotrebitelNov').then((modul) => ({ default: modul.PotrebitelNov })),
+);
+const ProfilPage = lazy(() =>
+  import('./pages/ProfilPage').then((modul) => ({ default: modul.ProfilPage })),
+);
+const DnevnikPage = lazy(() =>
+  import('./pages/DnevnikPage').then((modul) => ({ default: modul.DnevnikPage })),
+);
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -72,18 +117,25 @@ const router = createBrowserRouter([
         ),
       },
       {
+        // Стои ПРЕД produkti/:id, иначе „nov“ се чете като ид и екранът иска
+        // от сървъра продукт с име „nov“.
+        //
+        // Без редактора: създаването е под политика „каталог“. Форма, чийто
+        // бутон „Запази“ винаги връща 403, е по-лоша от липсваща форма.
         path: 'produkti/nov',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <ProduktForm />
           </ProtectedRoute>
         ),
       },
       {
+        // Трите роли: четенето е под „служител“, защото блог статия сочи към
+        // продукт. Самата форма заключва полетата за редактора.
         path: 'produkti/:id',
         element: (
           <ProtectedRoute roles={REDAKTORI}>
-            <ProduktDetail />
+            <ProduktForm />
           </ProtectedRoute>
         ),
       },

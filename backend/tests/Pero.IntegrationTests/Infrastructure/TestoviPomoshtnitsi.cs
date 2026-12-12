@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using ImageMagick;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Infrastructure.Persistence;
@@ -356,6 +357,175 @@ public sealed record KategoriyaFiltriTyalo(
     string? InheritedFromName,
     KategoriyaFiltarTyalo[] Attributes);
 
+/// <summary>Една липса за публикуване.</summary>
+public sealed record ProduktLipsaTyalo(string Field, string Message);
+
+/// <summary>Ред от списъка с продукти.</summary>
+public sealed record ProduktRedTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid BrandId,
+    string BrandName,
+    string? SeriesName,
+    Guid? MainImageMediaAssetId,
+    int VariantCount,
+    decimal? MinPrice,
+    decimal? MaxPrice,
+    int TotalStock,
+    bool BelowThreshold,
+    DateTimeOffset CreatedAt);
+
+public sealed record ProduktStranicaTyalo(
+    ProduktRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+public sealed record ProduktDetailTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    Guid CategoryId,
+    string CategoryName,
+    Guid BrandId,
+    string BrandName,
+    Guid? ProductSeriesId,
+    string? SeriesName,
+    string ShortDescription,
+    string Description,
+    string? MetaTitle,
+    string? MetaDescription,
+    string ManufacturerName,
+    string ManufacturerAddress,
+    string? EuResponsibleName,
+    string? EuResponsibleAddress,
+    string? SafetyWarnings,
+    bool EngravingAllowed,
+    int? EngravingMaxChars,
+    decimal? EngravingPrice,
+    int? EngravingExtraDays,
+    Guid[] TagIds,
+    DateTimeOffset? PublishedAt,
+    int SortOrder,
+    ProduktLipsaTyalo[] PublishGaps,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt);
+
+/// <summary>Стойността на вариант по една ос.</summary>
+public sealed record VariantOsTyalo(
+    Guid AttributeId,
+    string AttributeName,
+    Guid AttributeValueId,
+    string ValueName,
+    string? ShortLabel,
+    string? SwatchHex,
+    string? SwatchHex2);
+
+/// <summary>Един вариант — редът, който клиентът слага в количката.</summary>
+public sealed record VariantTyalo(
+    Guid Id,
+    Guid ProductId,
+    string? Sku,
+    string AxisKey,
+    decimal Price,
+    decimal? SalePrice,
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt,
+    int Stock,
+    int? LowStockThreshold,
+    Guid? ProductImageId,
+    int? PackSize,
+    bool IsActive,
+    int SortOrder,
+    VariantOsTyalo[] Axes);
+
+/// <summary>
+/// Отговорът на матрицата. Числата са част от договора: редакторът трябва да
+/// види колко реда са станали и колко са прескочени.
+/// </summary>
+public sealed record MatricaTyalo(
+    int Created,
+    int Skipped,
+    int RemovedEmpty,
+    VariantTyalo[] Variants);
+
+/// <summary>Ред от историята на цените.</summary>
+public sealed record IstoriyaTyalo(
+    DateTimeOffset ChangedAt,
+    decimal Price,
+    decimal? SalePrice,
+    Guid? ChangedByUserId);
+
+/// <summary>Един ред от галерията на продукта.</summary>
+public sealed record SnimkaTyalo(
+    Guid Id,
+    Guid MediaAssetId,
+    int SortOrder,
+    string? Role,
+    string? AltText,
+    string? LibraryAltText,
+    string Url,
+    string? ThumbUrl,
+    int Width,
+    int Height,
+    Guid[] VariantIds);
+
+/// <summary>Една стойност на спецификация: от речника или сурова.</summary>
+public sealed record SvoystvoStoynostTyalo(
+    Guid? AttributeValueId,
+    string? ValueName,
+    string? ShortLabel,
+    string? SwatchHex,
+    string? SwatchHex2,
+    string? RawValue);
+
+/// <summary>Един атрибут със стойностите му за този продукт.</summary>
+public sealed record ProduktSvoystvoTyalo(
+    Guid AttributeId,
+    string Name,
+    string Slug,
+    string InputKind,
+    string? Unit,
+    Guid? AttributeGroupId,
+    string? GroupName,
+    int GroupSortOrder,
+    int SortOrder,
+    bool InCategorySet,
+    SvoystvoStoynostTyalo[] Values);
+
+public sealed record SvoystvaTyalo(
+    Guid ProductId,
+    Guid CategoryId,
+    Guid? InheritedFromCategoryId,
+    string? InheritedFromName,
+    ProduktSvoystvoTyalo[] Specs);
+
+/// <summary>Другият продукт в двойка по съвместимост.</summary>
+public sealed record SavmestimTyalo(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Kind,
+    string Status,
+    string? BrandName,
+    Guid? MainImageMediaAssetId,
+    string? ThumbUrl,
+    decimal? MinPrice,
+    int SortOrder);
+
+/// <summary>Двете посоки на четене от една таблица (Р44).</summary>
+public sealed record SavmestimostTyalo(
+    SavmestimTyalo[] FitsOn,
+    SavmestimTyalo[] Consumables);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>
@@ -408,6 +578,48 @@ public static class TestoviPomoshtnitsi
 
     public static async Task<ProblemTyalo?> ProblemAsync(this HttpResponseMessage otgovor) =>
         await otgovor.Content.ReadFromJsonAsync<ProblemTyalo>();
+
+    /// <summary>
+    /// Качва снимка в библиотеката и връща записа. Тук, а не в един тестов
+    /// файл: галерията на продукта (Етап 5.5) иска истински записи, а
+    /// преписан помощник се разминава при първата промяна на крайната точка.
+    ///
+    /// Цветът е различен при всяко извикване нарочно: базата се чисти веднъж
+    /// на пускане, а дедупликацията по хеш би върнала чужд запис на всеки
+    /// следващ тест със същата снимка.
+    /// </summary>
+    public static async Task<KachenoTyalo> KachiSnimkaAsync(
+        HttpClient klient,
+        string token,
+        int shirochina,
+        int visochina)
+    {
+        var sluchayni = Guid.NewGuid().ToByteArray();
+
+        using var snimka = new MagickImage(
+            new MagickColor(sluchayni[0], sluchayni[1], sluchayni[2]),
+            (uint)shirochina,
+            (uint)visochina);
+
+        snimka.Format = MagickFormat.Jpeg;
+
+        var forma = new MultipartFormDataContent();
+        var fayl = new ByteArrayContent(snimka.ToByteArray());
+
+        fayl.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        forma.Add(fayl, "file", "snimka.jpg");
+
+        using var zayavka = Zayavka(HttpMethod.Post, "/api/media", accessToken: token);
+
+        zayavka.Content = forma;
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        otgovor.EnsureSuccessStatusCode();
+
+        return await otgovor.Content.ReadFromJsonAsync<KachenoTyalo>()
+            ?? throw new InvalidOperationException("Качването не върна тяло.");
+    }
 
     /// <summary>Заявка с токен и тяло в JSON.</summary>
     public static HttpRequestMessage ZayavkaSTyalo(

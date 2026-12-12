@@ -7,7 +7,7 @@ using Pero.Domain.Common;
 namespace Pero.Api.Controllers;
 
 /// <summary>
-/// Атрибутите — четвъртата ос (Ф2.1). Четенето е под политика „медия“,
+/// Атрибутите — четвъртата ос (Ф2.1). Четенето е под политика „служител“,
 /// писането под „каталог“, като при останалите три оси.
 ///
 /// Стойностите висят под атрибута при създаване и списък, а се четат и
@@ -15,7 +15,7 @@ namespace Pero.Api.Controllers;
 /// стойност без атрибут не съществува, но панелът не бива да помни чия е
 /// дадена стойност, за да я поправи.
 /// </summary>
-[Authorize(Policy = Policies.Media)]
+[Authorize(Policy = Policies.Staff)]
 public class AttributesController : ApiControllerBase
 {
     private readonly IAttributeService _atributi;

@@ -1,319 +1,1028 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
+import { splesni, vzemiDarvoto } from '../api/kategorii';
+import { tarsiMarki, vzemiSeriite } from '../api/marki';
+import {
+  imeNaSastoyanie,
+  publikuvayProdukt,
+  redaktirayProdukt,
+  sazdayProdukt,
+  skriyProdukt,
+  VIDOVE_PRODUKTI,
+  vzemiProdukt,
+} from '../api/produkti';
+import type { ProductCreate, ProductDetail } from '../api/produkti';
+import { tarsiTagove } from '../api/tagove';
 import { Pole } from '../components/Pole';
+import { PODSKAZKA_ZA_HTML, RedaktorNaTekst } from '../components/RedaktorNaTekst';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
+import { ROLES, useAuth } from '../auth/AuthProvider';
+import { ProduktGaleriya } from './ProduktGaleriya';
+import { ProduktSavmestimost } from './ProduktSavmestimost';
+import { ProduktSpecifikacii } from './ProduktSpecifikacii';
+import { ProduktVarianti } from './ProduktVarianti';
+import './Produkti.css';
+import './TaksonomiyaForma.css';
 
-interface ProduktForma {
-  ime: string;
-  sku: string;
-  kategoria: string;
-  opisanie: string;
-  cena: string;
-  staraCena: string;
-  nalichnost: string;
+interface Stoynosti {
+  name: string;
   slug: string;
-  metaZaglavie: string;
-  metaOpisanie: string;
+  kind: string;
+  categoryId: string;
+  brandId: string;
+  productSeriesId: string;
+  shortDescription: string;
+  description: string;
+  metaTitle: string;
+  metaDescription: string;
+  manufacturerName: string;
+  manufacturerAddress: string;
+  euResponsibleName: string;
+  euResponsibleAddress: string;
+  safetyWarnings: string;
+  engravingAllowed: boolean;
+  engravingMaxChars: string;
+  engravingPrice: string;
+  engravingExtraDays: string;
+  tagIds: string[];
+
+  /** Полетата на първия вариант. Само при създаване (Р40). */
+  sku: string;
+  price: string;
+  stock: string;
 }
 
-const PRAZNA: ProduktForma = {
-  ime: '',
-  sku: '',
-  kategoria: 'Писалки',
-  opisanie: '',
-  cena: '',
-  staraCena: '',
-  nalichnost: '0',
+const PRAZEN: Stoynosti = {
+  name: '',
   slug: '',
-  metaZaglavie: '',
-  metaOpisanie: '',
+  kind: 'Instrument',
+  categoryId: '',
+  brandId: '',
+  productSeriesId: '',
+  shortDescription: '',
+  description: '',
+  metaTitle: '',
+  metaDescription: '',
+  manufacturerName: '',
+  manufacturerAddress: '',
+  euResponsibleName: '',
+  euResponsibleAddress: '',
+  safetyWarnings: '',
+  engravingAllowed: false,
+  engravingMaxChars: '',
+  engravingPrice: '',
+  engravingExtraDays: '',
+  tagIds: [],
+  sku: '',
+  price: '',
+  stock: '0',
 };
 
-/* Кое поле в кой таб живее — за да скочим на таба с първата грешка
-   и да сложим броя грешки до името му. */
-const POLETA_PO_TAB: Record<string, (keyof ProduktForma)[]> = {
-  osnovni: ['ime', 'sku', 'kategoria', 'opisanie'],
-  ceni: ['cena', 'staraCena', 'nalichnost'],
-  seo: ['slug', 'metaZaglavie', 'metaOpisanie'],
-};
-
-type Greshki = Partial<Record<keyof ProduktForma, string>>;
-
-function proveri(form: ProduktForma): Greshki {
-  const greshki: Greshki = {};
-
-  if (form.ime.trim().length < 3) {
-    greshki.ime = 'Името е задължително и е поне 3 знака.';
-  }
-
-  if (!/^[A-Z]{2}-\d{3}$/.test(form.sku.trim())) {
-    greshki.sku = 'Кодът е във вида AB-123.';
-  }
-
-  const cena = Number(form.cena.replace(',', '.'));
-
-  if (!form.cena.trim() || Number.isNaN(cena) || cena <= 0) {
-    greshki.cena = 'Цената е число, по-голямо от нула.';
-  }
-
-  const stara = Number(form.staraCena.replace(',', '.'));
-
-  if (form.staraCena.trim() && (Number.isNaN(stara) || stara <= cena)) {
-    greshki.staraCena = 'Старата цена трябва да е по-висока от текущата.';
-  }
-
-  const nalichnost = Number(form.nalichnost);
-
-  if (!Number.isInteger(nalichnost) || nalichnost < 0) {
-    greshki.nalichnost = 'Наличността е цяло число, нула или повече.';
-  }
-
-  if (form.slug.trim() && !/^[a-z0-9-]+$/.test(form.slug.trim())) {
-    greshki.slug = 'Само малки латински букви, цифри и тирета.';
-  }
-
-  if (form.metaZaglavie.length > 60) {
-    greshki.metaZaglavie = `Максимум 60 знака (сега ${form.metaZaglavie.length}).`;
-  }
-
-  return greshki;
+function otZapisa(zapis: ProductDetail): Stoynosti {
+  return {
+    name: zapis.name,
+    slug: zapis.slug,
+    kind: zapis.kind,
+    categoryId: zapis.categoryId,
+    brandId: zapis.brandId,
+    productSeriesId: zapis.productSeriesId ?? '',
+    shortDescription: zapis.shortDescription,
+    description: zapis.description,
+    metaTitle: zapis.metaTitle ?? '',
+    metaDescription: zapis.metaDescription ?? '',
+    manufacturerName: zapis.manufacturerName,
+    manufacturerAddress: zapis.manufacturerAddress,
+    euResponsibleName: zapis.euResponsibleName ?? '',
+    euResponsibleAddress: zapis.euResponsibleAddress ?? '',
+    safetyWarnings: zapis.safetyWarnings ?? '',
+    engravingAllowed: zapis.engravingAllowed,
+    engravingMaxChars: zapis.engravingMaxChars === null ? '' : String(zapis.engravingMaxChars),
+    engravingPrice: zapis.engravingPrice === null ? '' : String(zapis.engravingPrice),
+    engravingExtraDays:
+      zapis.engravingExtraDays === null ? '' : String(zapis.engravingExtraDays),
+    tagIds: zapis.tagIds,
+    sku: '',
+    price: '',
+    stock: '0',
+  };
 }
+
+function prazno(stoynost: string): string | null {
+  const izchisteno = stoynost.trim();
+
+  return izchisteno.length === 0 ? null : izchisteno;
+}
+
+function chislo(stoynost: string): number | null {
+  const izchisteno = stoynost.trim().replace(',', '.');
+
+  if (izchisteno.length === 0) {
+    return null;
+  }
+
+  const kato = Number(izchisteno);
+
+  return Number.isFinite(kato) ? kato : null;
+}
+
+/**
+ * Кое поле в кой таб живее. Служи на две неща: броя грешки до името на таба и
+ * скока към таба с първата грешка.
+ *
+ * Полетата на липсите за публикуване са вътре нарочно — сървърът връща
+ * „images“, „variants“, „manufacturer“ и „euResponsible“ като имена на полета,
+ * а те сочат към табове, не към полета във формата.
+ */
+const POLETA_PO_TAB: Record<string, string[]> = {
+  osnovni: [
+    'name',
+    'slug',
+    'kind',
+    'categoryId',
+    'brandId',
+    'productSeriesId',
+    'shortDescription',
+    'tagIds',
+    'sku',
+    'price',
+    'stock',
+    'engravingMaxChars',
+    'engravingPrice',
+    'engravingExtraDays',
+  ],
+  opisanie: ['description'],
+  galeriya: ['images'],
+  varianti: ['variants'],
+  proizvoditel: [
+    'manufacturerName',
+    'manufacturerAddress',
+    'manufacturer',
+    'euResponsibleName',
+    'euResponsibleAddress',
+    'euResponsible',
+    'safetyWarnings',
+  ],
+  seo: ['metaTitle', 'metaDescription'],
+};
+
+const NAY_MNOGO = 200;
 
 export function ProduktForm() {
-  const navigate = useNavigate();
+  const { id } = useParams();
+  const navigirai = useNavigate();
+  const kesh = useQueryClient();
+  const { hasRole } = useAuth();
 
-  const [form, setForm] = useState<ProduktForma>(PRAZNA);
-  const [nachalna, setNachalna] = useState<ProduktForma>(PRAZNA);
-  const [greshki, setGreshki] = useState<Greshki>({});
+  const nov = !id;
+  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+
+  const [stoynosti, setStoynosti] = useState<Stoynosti>(PRAZEN);
+  const [nachalni, setNachalni] = useState<Stoynosti>(PRAZEN);
+  const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState<string | null>(null);
   const [tab, setTab] = useState('osnovni');
-  const [saving, setSaving] = useState(false);
-  const [izhod, setIzhod] = useState<string | null>(null);
 
-  const dirty = JSON.stringify(form) !== JSON.stringify(nachalna);
+  const zapis = useQuery({
+    queryKey: ['produkt', id],
+    queryFn: () => vzemiProdukt(id ?? ''),
+    enabled: !nov,
+  });
 
-  // Излизаме чак след рендера, в който dirty вече е false — иначе
-  // собственото ни предупреждение би блокирало успешния запис.
+  const darvo = useQuery({
+    queryKey: ['kategorii', 'darvo'],
+    queryFn: vzemiDarvoto,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const marki = useQuery({
+    queryKey: ['marki', 'spisak-za-forma'],
+    queryFn: () =>
+      tarsiMarki({ search: '', isActive: 'true', sort: 'name', desc: false, page: 1, pageSize: NAY_MNOGO }),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const tagove = useQuery({
+    queryKey: ['tagove', 'spisak-za-forma'],
+    queryFn: () =>
+      tarsiTagove({
+        search: '',
+        kind: '',
+        isActive: 'true',
+        sort: 'name',
+        desc: false,
+        page: 1,
+        pageSize: NAY_MNOGO,
+      }),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Сериите зависят от марката: серия с едно име може да стои под две марки,
+  // затова списъкът се чете след избора, не наведнъж.
+  const serii = useQuery({
+    queryKey: ['serii', stoynosti.brandId],
+    queryFn: () => vzemiSeriite(stoynosti.brandId),
+    enabled: stoynosti.brandId !== '',
+  });
+
   useEffect(() => {
-    if (izhod) {
-      void navigate(izhod);
+    if (zapis.data) {
+      const stoynostite = otZapisa(zapis.data);
+
+      setStoynosti(stoynostite);
+      setNachalni(stoynostite);
     }
-  }, [izhod, navigate]);
+  }, [zapis.data]);
 
-  function smeni<K extends keyof ProduktForma>(key: K, value: string) {
-    setForm((old) => ({ ...old, [key]: value }));
-    setGreshki((old) => ({ ...old, [key]: undefined }));
-  }
+  const promeneno = useMemo(
+    () => JSON.stringify(stoynosti) !== JSON.stringify(nachalni),
+    [stoynosti, nachalni],
+  );
 
-  async function zapazi(iNov: boolean) {
-    const namereni = proveri(form);
-    setGreshki(namereni);
+  function postavi(promyana: Partial<Stoynosti>) {
+    setStoynosti((predishni) => ({ ...predishni, ...promyana }));
 
-    const parvo = Object.keys(namereni)[0] as keyof ProduktForma | undefined;
+    setPoPoleta((predishni) => {
+      const klyuchove = Object.keys(promyana);
 
-    if (parvo) {
-      const tabNaGreshka = Object.keys(POLETA_PO_TAB).find((id) =>
-        POLETA_PO_TAB[id]?.includes(parvo),
-      );
-
-      if (tabNaGreshka) {
-        setTab(tabNaGreshka);
+      if (!klyuchove.some((klyuch) => klyuch in predishni)) {
+        return predishni;
       }
 
-      return;
-    }
+      const novi = { ...predishni };
 
-    setSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 400)); // вместо заявка към API
-    setSaving(false);
+      for (const klyuch of klyuchove) {
+        delete novi[klyuch];
+      }
 
-    if (iNov) {
-      setForm(PRAZNA);
-      setNachalna(PRAZNA);
-      setTab('osnovni');
-      return;
-    }
-
-    setNachalna(form);
-    setIzhod('/produkti');
+      return novi;
+    });
   }
 
-  const tabove: FormTab[] = [
-    {
-      id: 'osnovni',
-      label: 'Основни',
-      errors: POLETA_PO_TAB.osnovni?.filter((key) => greshki[key]).length,
-      content: (
-        <>
-          <div className="forma__red">
-            <Pole id="ime" label="Име" required error={greshki.ime}>
-              {(field) => (
+  /** Скача на таба с първата грешка: иначе червеното е зад друг таб. */
+  function otidiPriGreshkite(greshki: Record<string, string>) {
+    const imena = Object.keys(greshki);
+
+    for (const [ime, poleta] of Object.entries(POLETA_PO_TAB)) {
+      if (imena.some((greshka) => poleta.includes(greshka))) {
+        setTab(ime);
+
+        return;
+      }
+    }
+  }
+
+  const zapazi = useMutation({
+    mutationFn: () => {
+      const obshto = {
+        name: stoynosti.name,
+        slug: prazno(stoynosti.slug),
+        kind: stoynosti.kind,
+        categoryId: stoynosti.categoryId,
+        brandId: stoynosti.brandId,
+        productSeriesId: prazno(stoynosti.productSeriesId),
+        shortDescription: prazno(stoynosti.shortDescription),
+        description: prazno(stoynosti.description),
+        metaTitle: prazno(stoynosti.metaTitle),
+        metaDescription: prazno(stoynosti.metaDescription),
+        manufacturerName: prazno(stoynosti.manufacturerName),
+        manufacturerAddress: prazno(stoynosti.manufacturerAddress),
+        euResponsibleName: prazno(stoynosti.euResponsibleName),
+        euResponsibleAddress: prazno(stoynosti.euResponsibleAddress),
+        safetyWarnings: prazno(stoynosti.safetyWarnings),
+        engravingAllowed: stoynosti.engravingAllowed,
+        engravingMaxChars: chislo(stoynosti.engravingMaxChars),
+        engravingPrice: chislo(stoynosti.engravingPrice),
+        engravingExtraDays: chislo(stoynosti.engravingExtraDays),
+        tagIds: stoynosti.tagIds,
+      };
+
+      if (nov) {
+        const telo: ProductCreate = {
+          ...obshto,
+          sku: prazno(stoynosti.sku),
+          price: chislo(stoynosti.price),
+          stock: chislo(stoynosti.stock),
+        };
+
+        return sazdayProdukt(telo);
+      }
+
+      return redaktirayProdukt(id ?? '', obshto);
+    },
+    onSuccess: async (rezultat) => {
+      setProblem(null);
+      setPoPoleta({});
+      setNachalni(otZapisa(rezultat));
+
+      await kesh.invalidateQueries({ queryKey: ['produkti'] });
+
+      // Новият продукт отива на своя адрес: галерията, вариантите,
+      // спецификациите и съвместимостта искат ид. Форма, която ги показва
+      // преди първия запис и после губи въведеното, е по-лоша от форма,
+      // която ги показва след него.
+      if (nov) {
+        navigirai(`/produkti/${rezultat.id}`);
+      } else {
+        await kesh.invalidateQueries({ queryKey: ['produkt', id] });
+      }
+    },
+    onError: (greshka) => {
+      const greshki = greshkiPoPoleta(greshka);
+
+      setPoPoleta(greshki);
+      otidiPriGreshkite(greshki);
+      setProblem(opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'));
+    },
+  });
+
+  const publikuvay = useMutation({
+    mutationFn: () => publikuvayProdukt(id ?? ''),
+    onSuccess: async () => {
+      setProblem(null);
+      setPoPoleta({});
+
+      await kesh.invalidateQueries({ queryKey: ['produkt', id] });
+      await kesh.invalidateQueries({ queryKey: ['produkti'] });
+    },
+    onError: (greshka) => {
+      // Отказът при непълен продукт идва като 400 с `errors` по поле — същата
+      // форма като грешките от валидатора, затова се показва със същия код.
+      const greshki = greshkiPoPoleta(greshka);
+
+      setPoPoleta(greshki);
+      otidiPriGreshkite(greshki);
+      setProblem(
+        opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'),
+      );
+    },
+  });
+
+  const skriy = useMutation({
+    mutationFn: () => skriyProdukt(id ?? ''),
+    onSuccess: async () => {
+      setProblem(null);
+
+      await kesh.invalidateQueries({ queryKey: ['produkt', id] });
+      await kesh.invalidateQueries({ queryKey: ['produkti'] });
+    },
+    onError: (greshka) => setProblem(opishiGreshka(greshka, 'Продуктът го няма.')),
+  });
+
+  if (!nov && zapis.isPending) {
+    return <p className="taks-forma__sastoyanie">Зарежда…</p>;
+  }
+
+  if (!nov && zapis.error) {
+    return (
+      <p className="taks-forma__sastoyanie taks-forma__sastoyanie--greshka">
+        {opishiGreshka(
+          zapis.error,
+          'Такъв продукт няма. Може да е изтрит, докато екранът е бил отворен.',
+        )}
+      </p>
+    );
+  }
+
+  const redoveNaDarvoto = darvo.data ? splesni(darvo.data) : [];
+
+  const osnovni = (
+    <>
+      {problem && <p className="forma__greshka">{problem}</p>}
+
+      <Pole id="ime" label="Име" required error={poPoleta.name}>
+        {(rekviziti) => (
+          <input
+            {...rekviziti}
+            className="forma__vhod"
+            type="text"
+            value={stoynosti.name}
+            maxLength={200}
+            onChange={(event) => postavi({ name: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <Pole
+        id="slug"
+        label="Адрес"
+        hint="Празно значи от името, с транслитерация. Смяната на адрес записва 301 към новия."
+        error={poPoleta.slug}
+      >
+        {(rekviziti) => (
+          <input
+            {...rekviziti}
+            className="forma__vhod"
+            type="text"
+            value={stoynosti.slug}
+            maxLength={200}
+            onChange={(event) => postavi({ slug: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <Pole
+        id="vid"
+        label="Тип"
+        required
+        hint="Типът решава кои секции се показват на продуктовата страница. Избира се веднъж, от човек, който държи предмета."
+        error={poPoleta.kind}
+      >
+        {(rekviziti) => (
+          <select
+            {...rekviziti}
+            className="forma__vhod"
+            value={stoynosti.kind}
+            onChange={(event) => postavi({ kind: event.target.value })}
+          >
+            {VIDOVE_PRODUKTI.map((vid) => (
+              <option key={vid.kod} value={vid.kod}>
+                {vid.etiket}
+              </option>
+            ))}
+          </select>
+        )}
+      </Pole>
+
+      <Pole id="kategoriya" label="Категория" required error={poPoleta.categoryId}>
+        {(rekviziti) => (
+          <select
+            {...rekviziti}
+            className="forma__vhod"
+            value={stoynosti.categoryId}
+            onChange={(event) => postavi({ categoryId: event.target.value })}
+          >
+            <option value="">—</option>
+            {redoveNaDarvoto.map((red) => (
+              <option key={red.vazel.id} value={red.vazel.id}>
+                {' '.repeat(red.roditeli.length * 2)}
+                {red.vazel.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Pole>
+
+      <Pole id="marka" label="Марка" required error={poPoleta.brandId}>
+        {(rekviziti) => (
+          <select
+            {...rekviziti}
+            className="forma__vhod"
+            value={stoynosti.brandId}
+            onChange={(event) =>
+              // Серията виси на марката: смяната на марка изпразва избора,
+              // инак продуктът остава със серия от чужда марка.
+              postavi({ brandId: event.target.value, productSeriesId: '' })
+            }
+          >
+            <option value="">—</option>
+            {(marki.data?.items ?? []).map((marka) => (
+              <option key={marka.id} value={marka.id}>
+                {marka.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Pole>
+
+      <Pole
+        id="seriya"
+        label="Серия"
+        hint="Незадължителна. Показва се само когато марката има серии."
+        error={poPoleta.productSeriesId}
+      >
+        {(rekviziti) => (
+          <select
+            {...rekviziti}
+            className="forma__vhod"
+            value={stoynosti.productSeriesId}
+            disabled={stoynosti.brandId === '' || (serii.data ?? []).length === 0}
+            onChange={(event) => postavi({ productSeriesId: event.target.value })}
+          >
+            <option value="">—</option>
+            {(serii.data ?? []).map((seriya) => (
+              <option key={seriya.id} value={seriya.id}>
+                {seriya.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Pole>
+
+      <Pole
+        id="kratko"
+        label="Кратко описание"
+        hint="Двата-три реда до цената. Иска се при публикуване."
+        error={poPoleta.shortDescription}
+      >
+        {(rekviziti) => (
+          <textarea
+            {...rekviziti}
+            className="forma__vhod"
+            rows={3}
+            value={stoynosti.shortDescription}
+            maxLength={600}
+            onChange={(event) => postavi({ shortDescription: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <fieldset className="prod-fieldset">
+        <legend className="forma__etiket">Тагове</legend>
+
+        {(tagove.data?.items ?? []).length === 0 ? (
+          <p className="prod-prazno">Няма активни тагове.</p>
+        ) : (
+          <div className="prod-otmetki">
+            {(tagove.data?.items ?? []).map((tag) => (
+              <label className="prod-otmetka" key={tag.id}>
                 <input
-                  {...field}
+                  type="checkbox"
+                  checked={stoynosti.tagIds.includes(tag.id)}
+                  onChange={(event) =>
+                    postavi({
+                      tagIds: event.target.checked
+                        ? [...stoynosti.tagIds, tag.id]
+                        : stoynosti.tagIds.filter((edin) => edin !== tag.id),
+                    })
+                  }
+                />
+                {tag.name}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+
+      {nov && (
+        <fieldset className="prod-fieldset">
+          <legend className="forma__etiket">Първият вариант</legend>
+
+          <p className="forma__podskazka">
+            Всеки продукт има поне един вариант: цената, артикулният номер и
+            наличността са негови, не на продукта. Продукт с оси получава
+            матрицата си след първия запис.
+          </p>
+
+          <div className="prod-reshetka">
+            <Pole id="sku" label="Артикулен номер" error={poPoleta.sku}>
+              {(rekviziti) => (
+                <input
+                  {...rekviziti}
                   className="forma__vhod"
-                  value={form.ime}
-                  onChange={(event) => smeni('ime', event.target.value)}
+                  type="text"
+                  value={stoynosti.sku}
+                  maxLength={64}
+                  onChange={(event) => postavi({ sku: event.target.value })}
                 />
               )}
             </Pole>
 
-            <Pole id="sku" label="Код" required hint="Например MK-001." error={greshki.sku}>
-              {(field) => (
+            <Pole id="cena" label="Цена, лв." error={poPoleta.price}>
+              {(rekviziti) => (
                 <input
-                  {...field}
+                  {...rekviziti}
                   className="forma__vhod"
-                  value={form.sku}
-                  onChange={(event) => smeni('sku', event.target.value.toUpperCase())}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={stoynosti.price}
+                  onChange={(event) => postavi({ price: event.target.value })}
+                />
+              )}
+            </Pole>
+
+            <Pole id="nalichnost" label="Наличност" error={poPoleta.stock}>
+              {(rekviziti) => (
+                <input
+                  {...rekviziti}
+                  className="forma__vhod"
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={stoynosti.stock}
+                  onChange={(event) => postavi({ stock: event.target.value })}
                 />
               )}
             </Pole>
           </div>
+        </fieldset>
+      )}
 
-          <Pole id="kategoria" label="Категория" error={greshki.kategoria}>
-            {(field) => (
-              <select
-                {...field}
-                className="forma__vhod"
-                value={form.kategoria}
-                onChange={(event) => smeni('kategoria', event.target.value)}
-              >
-                <option>Писалки</option>
-                <option>Мастила</option>
-                <option>Комплекти</option>
-                <option>Аксесоари</option>
-                <option>Консумативи</option>
-              </select>
-            )}
-          </Pole>
+      <fieldset className="prod-fieldset">
+        <legend className="forma__etiket">Гравиране</legend>
 
-          <Pole id="opisanie" label="Описание" error={greshki.opisanie}>
-            {(field) => (
-              <textarea
-                {...field}
-                className="forma__vhod"
-                value={form.opisanie}
-                onChange={(event) => smeni('opisanie', event.target.value)}
-              />
-            )}
-          </Pole>
-        </>
-      ),
-    },
-    {
-      id: 'ceni',
-      label: 'Цени и наличност',
-      errors: POLETA_PO_TAB.ceni?.filter((key) => greshki[key]).length,
-      content: (
-        <div className="forma__red">
-          <Pole id="cena" label="Цена (EUR)" required error={greshki.cena}>
-            {(field) => (
-              <input
-                {...field}
-                className="forma__vhod"
-                inputMode="decimal"
-                value={form.cena}
-                onChange={(event) => smeni('cena', event.target.value)}
-              />
-            )}
-          </Pole>
+        <label className="prod-otmetka">
+          <input
+            type="checkbox"
+            checked={stoynosti.engravingAllowed}
+            onChange={(event) => postavi({ engravingAllowed: event.target.checked })}
+          />
+          приема гравиране
+        </label>
 
-          <Pole
-            id="staraCena"
-            label="Стара цена (EUR)"
-            hint="Остави празно, ако няма намаление."
-            error={greshki.staraCena}
-          >
-            {(field) => (
-              <input
-                {...field}
-                className="forma__vhod"
-                inputMode="decimal"
-                value={form.staraCena}
-                onChange={(event) => smeni('staraCena', event.target.value)}
-              />
-            )}
-          </Pole>
+        <p className="forma__podskazka">
+          Гравираната стока е персонализирана: правото на отказ не важи за нея и
+          страницата го казва при самата опция, не след плащането.
+        </p>
 
-          <Pole id="nalichnost" label="Наличност" required error={greshki.nalichnost}>
-            {(field) => (
-              <input
-                {...field}
-                className="forma__vhod"
-                inputMode="numeric"
-                value={form.nalichnost}
-                onChange={(event) => smeni('nalichnost', event.target.value)}
-              />
-            )}
-          </Pole>
-        </div>
-      ),
-    },
-    {
-      id: 'seo',
-      label: 'SEO',
-      errors: POLETA_PO_TAB.seo?.filter((key) => greshki[key]).length,
-      content: (
-        <>
-          <Pole
-            id="slug"
-            label="Адрес на страницата"
-            hint="Остави празно и ще се сметне от името."
-            error={greshki.slug}
-          >
-            {(field) => (
-              <input
-                {...field}
-                className="forma__vhod"
-                value={form.slug}
-                onChange={(event) => smeni('slug', event.target.value)}
-              />
-            )}
-          </Pole>
+        {stoynosti.engravingAllowed && (
+          <div className="prod-reshetka">
+            <Pole id="gravirane-znaci" label="Най-много знаци" error={poPoleta.engravingMaxChars}>
+              {(rekviziti) => (
+                <input
+                  {...rekviziti}
+                  className="forma__vhod"
+                  type="number"
+                  min={1}
+                  step="1"
+                  value={stoynosti.engravingMaxChars}
+                  onChange={(event) => postavi({ engravingMaxChars: event.target.value })}
+                />
+              )}
+            </Pole>
 
-          <Pole
-            id="metaZaglavie"
-            label="Meta заглавие"
-            hint={`${form.metaZaglavie.length} от 60 знака.`}
-            error={greshki.metaZaglavie}
-          >
-            {(field) => (
-              <input
-                {...field}
-                className="forma__vhod"
-                value={form.metaZaglavie}
-                onChange={(event) => smeni('metaZaglavie', event.target.value)}
-              />
-            )}
-          </Pole>
+            <Pole id="gravirane-cena" label="Цена, лв." error={poPoleta.engravingPrice}>
+              {(rekviziti) => (
+                <input
+                  {...rekviziti}
+                  className="forma__vhod"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={stoynosti.engravingPrice}
+                  onChange={(event) => postavi({ engravingPrice: event.target.value })}
+                />
+              )}
+            </Pole>
 
-          <Pole id="metaOpisanie" label="Meta описание" error={greshki.metaOpisanie}>
-            {(field) => (
-              <textarea
-                {...field}
-                className="forma__vhod"
-                value={form.metaOpisanie}
-                onChange={(event) => smeni('metaOpisanie', event.target.value)}
-              />
-            )}
-          </Pole>
-        </>
-      ),
-    },
+            <Pole id="gravirane-dni" label="Допълнителни дни" error={poPoleta.engravingExtraDays}>
+              {(rekviziti) => (
+                <input
+                  {...rekviziti}
+                  className="forma__vhod"
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={stoynosti.engravingExtraDays}
+                  onChange={(event) => postavi({ engravingExtraDays: event.target.value })}
+                />
+              )}
+            </Pole>
+          </div>
+        )}
+      </fieldset>
+    </>
+  );
+
+  const opisanie = (
+    <Pole
+      id="opisanie"
+      label="Пълно описание"
+      hint={PODSKAZKA_ZA_HTML}
+      error={poPoleta.description}
+    >
+      {(rekviziti) => (
+        <RedaktorNaTekst
+          id={rekviziti.id}
+          aria-invalid={rekviziti['aria-invalid']}
+          aria-describedby={rekviziti['aria-describedby']}
+          value={stoynosti.description}
+          onChange={(stoynost) => postavi({ description: stoynost })}
+        />
+      )}
+    </Pole>
+  );
+
+  const proizvoditel = (
+    <>
+      <p className="forma__podskazka">
+        Чл. 19 от Регламент (ЕС) 2023/988 иска данните на производителя и на
+        отговорното лице в ЕС да се виждат в основното продуктово съдържание.
+        Затова са полета при въвеждането и условие за публикуване, не проверка
+        след него.
+      </p>
+
+      <Pole id="proizvoditel-ime" label="Производител" error={poPoleta.manufacturerName}>
+        {(rekviziti) => (
+          <input
+            {...rekviziti}
+            className="forma__vhod"
+            type="text"
+            value={stoynosti.manufacturerName}
+            maxLength={200}
+            onChange={(event) => postavi({ manufacturerName: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <Pole
+        id="proizvoditel-adres"
+        label="Адрес на производителя"
+        error={poPoleta.manufacturerAddress}
+      >
+        {(rekviziti) => (
+          <input
+            {...rekviziti}
+            className="forma__vhod"
+            type="text"
+            value={stoynosti.manufacturerAddress}
+            maxLength={300}
+            onChange={(event) => postavi({ manufacturerAddress: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <Pole
+        id="otgovorno-ime"
+        label="Отговорно лице в ЕС"
+        hint="Иска се, когато производителят е извън ЕС."
+        error={poPoleta.euResponsibleName}
+      >
+        {(rekviziti) => (
+          <input
+            {...rekviziti}
+            className="forma__vhod"
+            type="text"
+            value={stoynosti.euResponsibleName}
+            maxLength={200}
+            onChange={(event) => postavi({ euResponsibleName: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <Pole
+        id="otgovorno-adres"
+        label="Адрес на отговорното лице"
+        error={poPoleta.euResponsibleAddress}
+      >
+        {(rekviziti) => (
+          <input
+            {...rekviziti}
+            className="forma__vhod"
+            type="text"
+            value={stoynosti.euResponsibleAddress}
+            maxLength={300}
+            onChange={(event) => postavi({ euResponsibleAddress: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <Pole
+        id="preduprezhdeniya"
+        label="Предупреждения за безопасност"
+        hint="Ако предметът има такива: малки части, мастило, батерия."
+        error={poPoleta.safetyWarnings}
+      >
+        {(rekviziti) => (
+          <textarea
+            {...rekviziti}
+            className="forma__vhod"
+            rows={3}
+            value={stoynosti.safetyWarnings}
+            maxLength={1000}
+            onChange={(event) => postavi({ safetyWarnings: event.target.value })}
+          />
+        )}
+      </Pole>
+    </>
+  );
+
+  const seo = (
+    <>
+      <Pole
+        id="meta-zaglavie"
+        label="SEO заглавие"
+        hint="Празно значи името на продукта. До 200 знака; търсачката показва около 60."
+        error={poPoleta.metaTitle}
+      >
+        {(rekviziti) => (
+          <input
+            {...rekviziti}
+            className="forma__vhod"
+            type="text"
+            value={stoynosti.metaTitle}
+            maxLength={200}
+            onChange={(event) => postavi({ metaTitle: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <Pole
+        id="meta-opisanie"
+        label="SEO описание"
+        hint="До 400 знака. Търсачката показва първите около 160."
+        error={poPoleta.metaDescription}
+      >
+        {(rekviziti) => (
+          <textarea
+            {...rekviziti}
+            className="forma__vhod"
+            rows={3}
+            value={stoynosti.metaDescription}
+            maxLength={400}
+            onChange={(event) => postavi({ metaDescription: event.target.value })}
+          />
+        )}
+      </Pole>
+
+      <p className="forma__podskazka">
+        Адресът на витрината ще е <code>/produkt/{stoynosti.slug || '…'}</code>
+      </p>
+    </>
+  );
+
+  function greshkiVTab(ime: string): number {
+    return (POLETA_PO_TAB[ime] ?? []).filter((pole) => pole in poPoleta).length;
+  }
+
+  const tabove: FormTab[] = [
+    { id: 'osnovni', label: 'Основни', errors: greshkiVTab('osnovni'), content: osnovni },
+    { id: 'opisanie', label: 'Описание', errors: greshkiVTab('opisanie'), content: opisanie },
   ];
 
+  if (!nov && id) {
+    tabove.push(
+      {
+        id: 'galeriya',
+        label: 'Галерия',
+        errors: greshkiVTab('galeriya'),
+        content: <ProduktGaleriya produktId={id} mozheDaPishe={mozheDaPishe} />,
+      },
+      {
+        id: 'varianti',
+        label: 'Варианти',
+        errors: greshkiVTab('varianti'),
+        content: <ProduktVarianti produktId={id} mozheDaPishe={mozheDaPishe} />,
+      },
+      {
+        id: 'specifikacii',
+        label: 'Спецификации',
+        content: <ProduktSpecifikacii produktId={id} mozheDaPishe={mozheDaPishe} />,
+      },
+      {
+        id: 'savmestimost',
+        label: 'Съвместимост',
+        content: <ProduktSavmestimost produktId={id} mozheDaPishe={mozheDaPishe} />,
+      },
+    );
+  }
+
+  tabove.push(
+    {
+      id: 'proizvoditel',
+      label: 'Производител',
+      errors: greshkiVTab('proizvoditel'),
+      content: proizvoditel,
+    },
+    { id: 'seo', label: 'SEO', errors: greshkiVTab('seo'), content: seo },
+  );
+
+  const lipsi = zapis.data?.publishGaps ?? [];
+
   return (
-    <FormPage
-      title="Нов продукт"
-      description="Примерна форма — в Етап 5 записва в базата."
-      tabs={tabove}
-      activeTab={tab}
-      onTabChange={setTab}
-      dirty={dirty}
-      saving={saving}
-      onSave={() => void zapazi(false)}
-      onSaveAndNew={() => void zapazi(true)}
-      onCancel={() => void navigate('/produkti')}
-    />
+    <>
+      {!nov && zapis.data && (
+        <LentaNaSastoyanieto
+          produkt={zapis.data}
+          mozheDaPishe={mozheDaPishe}
+          zaet={publikuvay.isPending || skriy.isPending}
+          onPublikuvay={() => publikuvay.mutate()}
+          onSkriy={() => skriy.mutate()}
+          onKamTab={(ime) => setTab(ime)}
+          lipsi={lipsi}
+        />
+      )}
+
+      <FormPage
+        title={nov ? 'Нов продукт' : (zapis.data?.name ?? 'Продукт')}
+        description={
+          nov
+            ? 'Продуктът се създава като чернова. Галерията, вариантите и спецификациите идват след първия запис.'
+            : undefined
+        }
+        tabs={tabove}
+        activeTab={tab}
+        onTabChange={setTab}
+        dirty={promeneno}
+        saving={zapazi.isPending}
+        onSave={() => zapazi.mutate()}
+        onCancel={() => navigirai('/produkti')}
+      />
+    </>
+  );
+}
+
+interface LentaProps {
+  produkt: ProductDetail;
+  mozheDaPishe: boolean;
+  zaet: boolean;
+  lipsi: { field: string; message: string }[];
+  onPublikuvay: () => void;
+  onSkriy: () => void;
+  onKamTab: (ime: string) => void;
+}
+
+/** Табът, в който се оправя дадена липса. */
+const TAB_PO_LIPSA: Record<string, string> = {
+  categoryId: 'osnovni',
+  brandId: 'osnovni',
+  shortDescription: 'osnovni',
+  description: 'opisanie',
+  images: 'galeriya',
+  variants: 'varianti',
+  manufacturer: 'proizvoditel',
+  euResponsible: 'proizvoditel',
+};
+
+/**
+ * Лентата горе: състоянието и какво остава до публикуването.
+ *
+ * Липсите се изброяват НА МЯСТО, с връзка към таба, в който се оправят.
+ * Проучването е категорично: „Продукт с непопълнени данни за производителя или
+ * без цена в двете валути не се публикува. Това е по-надеждно от проверка след
+ * публикуване, защото каталогът е голям и расте.“
+ */
+function LentaNaSastoyanieto({
+  produkt,
+  mozheDaPishe,
+  zaet,
+  lipsi,
+  onPublikuvay,
+  onSkriy,
+  onKamTab,
+}: LentaProps) {
+  const publikuvan = produkt.status === 'Published';
+
+  return (
+    <section className="prod-lenta">
+      <div className="prod-lenta__gore">
+        <span className={`prod-sastoyanie prod-sastoyanie--${produkt.status.toLowerCase()}`}>
+          {imeNaSastoyanie(produkt.status)}
+        </span>
+
+        {produkt.publishedAt && (
+          <span className="prod-lenta__data">
+            публикуван на{' '}
+            {new Intl.DateTimeFormat('bg-BG', { dateStyle: 'medium' }).format(
+              new Date(produkt.publishedAt),
+            )}
+          </span>
+        )}
+
+        {mozheDaPishe && (
+          <span className="prod-lenta__butoni">
+            {publikuvan ? (
+              <button type="button" className="forma__but" disabled={zaet} onClick={onSkriy}>
+                Скрий
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="forma__but forma__but--glaven"
+                disabled={zaet}
+                onClick={onPublikuvay}
+              >
+                {zaet ? 'Изчакай…' : 'Публикувай'}
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+
+      {lipsi.length > 0 && (
+        <div className="prod-lenta__lipsi">
+          <p>
+            До публикуване остават {lipsi.length}{' '}
+            {lipsi.length === 1 ? 'нещо' : 'неща'}:
+          </p>
+
+          <ul>
+            {lipsi.map((lipsa) => {
+              const kadeSeOpravya = TAB_PO_LIPSA[lipsa.field];
+
+              return (
+                <li key={lipsa.field}>
+                  {kadeSeOpravya ? (
+                    <button
+                      type="button"
+                      className="prod-lenta__vrazka"
+                      onClick={() => onKamTab(kadeSeOpravya)}
+                    >
+                      {lipsa.message}
+                    </button>
+                  ) : (
+                    lipsa.message
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }

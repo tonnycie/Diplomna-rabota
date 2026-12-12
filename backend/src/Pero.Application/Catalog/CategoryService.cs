@@ -415,13 +415,25 @@ public class CategoryService : ICategoryService
         // един DELETE, а в Етап 5 — и продуктите в него. Заместителят на
         // изтриването е скриване (`IsActive`) или преместване на децата.
         //
-        // Проверката за продукти („category.has_products“) влиза тук в Етап 5,
-        // когато има какво да се брои.
         if (await _context.Categories.AnyAsync(red => red.ParentId == id, cancellationToken))
         {
             return Result<bool>.Failure(
                 "category.has_children",
                 $"„{kategoriya.Name}“ има подкатегории. Премести ги или изтрий първо тях.");
+        }
+
+        // Етап 5: вече има какво да се брои. Без тази проверка чуждият ключ
+        // отказва изтриването с изключение от базата, тоест 500 — а причината
+        // е разбираема и трябва да стигне до човека като такава.
+        var brayProdukti = await _context.Products
+            .CountAsync(produkt => produkt.CategoryId == id, cancellationToken);
+
+        if (brayProdukti > 0)
+        {
+            return Result<bool>.Failure(
+                "category.has_products",
+                $"„{kategoriya.Name}“ съдържа {brayProdukti} продукта."
+                + " Премести ги в друга категория или скрий тази.");
         }
 
         _context.Categories.Remove(kategoriya);

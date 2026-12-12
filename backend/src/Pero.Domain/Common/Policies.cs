@@ -20,17 +20,26 @@ public static class Policies
     public const string Content = "policy.content";
 
     /// <summary>
-    /// Медийната библиотека: гледане, качване и описване. Обединението на
-    /// „каталог“ и „съдържание“, защото снимки искат и двете страни —
-    /// продуктът и блог статията. Изтриването остава под „каталог“: то маха
-    /// файла за всички, включително от страници, които редакторът не вижда.
+    /// Служител: всеки, който работи в панела. Обединението на „каталог“ и
+    /// „съдържание“, защото едни и същи неща искат и двете страни — снимка
+    /// иска и продуктът, и блог статията, а категория сочи и статията.
+    ///
+    /// Името беше „медия“ до Етап 5 (решение Р38). Отвори се още в Етап 3:
+    /// щом политиката пази и категорийното дърво, и продуктите, и
+    /// вариантите, „медия“ казва нещо, което вече не е вярно — а име, което
+    /// не описва какво пази, е име, по което следващият ще сложи атрибут на
+    /// грешно място.
+    ///
+    /// Какво ОСТАВА под „каталог“, не тук: всяка промяна и всяко изтриване.
+    /// Изтриването на файл маха снимката за всички, включително от страници,
+    /// които редакторът не вижда.
     ///
     /// Отделна политика, а не два атрибута: два `[Authorize]` се натрупват
     /// с „И“, а тук трябва „ИЛИ“.
     /// </summary>
-    public const string Media = "policy.media";
+    public const string Staff = "policy.staff";
 
-    public static readonly string[] All = [Admin, Catalog, Orders, Content, Media];
+    public static readonly string[] All = [Admin, Catalog, Orders, Content, Staff];
 
     /// <summary>
     /// Кои роли удовлетворяват всяка политика. Това е единственото място,
@@ -47,6 +56,6 @@ public static class Policies
             [Catalog] = [Roles.Administrator, Roles.Manager],
             [Orders] = [Roles.Administrator, Roles.Manager],
             [Content] = [Roles.Administrator, Roles.Editor],
-            [Media] = [Roles.Administrator, Roles.Manager, Roles.Editor],
+            [Staff] = [Roles.Administrator, Roles.Manager, Roles.Editor],
         };
 }
