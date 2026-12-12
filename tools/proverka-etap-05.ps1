@@ -108,6 +108,18 @@ function Polya([string]$tyalo) {
     catch { return @() }
 }
 
+# ConvertFrom-Json v PowerShell 5.1 vrashta celiya JSON masiv kato EDIN obekt
+# (PowerShell 7 go enumerira). Zatova `@($telo | ConvertFrom-Json)` dava
+# ednoelementen masiv, V KOYTO stoi masivat: `.Count` kazva 1 za shest
+# varianta, a `[0]` e celiyat masiv, ne parviyat red. Kastat kam [object[]]
+# vrashta istinskiya broy. Namereno pri pusk na proverkata za Etap 5.
+function Masiv([string]$tyalo) {
+    if ([string]::IsNullOrWhiteSpace($tyalo)) { return @() }
+
+    try { return [object[]]($tyalo | ConvertFrom-Json) }
+    catch { return @() }
+}
+
 function Duma([int[]]$kodove) {
     return -join ($kodove | ForEach-Object { [char]$_ })
 }
@@ -465,7 +477,7 @@ Otchet '2. Produktat se sazdava kato chernova' `
 $variantiNaNepalniya = Zayavka ($api + '/api/products/' + $nepalen + '/variants') 'GET' $null $token
 $broyVarianti = 0
 if ($variantiNaNepalniya.Kod -eq 200) {
-    $broyVarianti = @(($variantiNaNepalniya.Telo | ConvertFrom-Json)).Count
+    $broyVarianti = (Masiv $variantiNaNepalniya.Telo).Count
 }
 
 Otchet '3. Vseki produkt ima poneh edin variant (R40)' ($broyVarianti -eq 1) `
@@ -542,7 +554,7 @@ $galeriyaOtg = Zayavka ($api + '/api/products/' + $nepalen + '/images') 'PUT' (J
 }) $token
 
 $galeriya = @()
-if ($galeriyaOtg.Kod -eq 200) { $galeriya = @($galeriyaOtg.Telo | ConvertFrom-Json) }
+if ($galeriyaOtg.Kod -eq 200) { $galeriya = Masiv $galeriyaOtg.Telo }
 
 $podredbaOk = $galeriya.Count -eq 2 -and $galeriya[0].sortOrder -eq 0 -and $galeriya[1].sortOrder -eq 1 `
     -and $galeriya[0].mediaAssetId -eq $snimkaEdno
@@ -569,7 +581,7 @@ Otchet '10. Snimka izvan bibliotekata se otkazva' `
 
 # --- Cena na parviya variant i publikuvane ------------------------------
 
-$parviyatVariant = @(($variantiNaNepalniya.Telo | ConvertFrom-Json))[0].id
+$parviyatVariant = (Masiv $variantiNaNepalniya.Telo)[0].id
 
 $sCena = Zayavka ($api + '/api/variants/' + $parviyatVariant) 'PUT' (Json @{
     sku      = $PREFIKS + '-0001'
@@ -595,7 +607,7 @@ function Istoriya([string]$variant) {
 
     if ($otg.Kod -ne 200) { return @() }
 
-    return @($otg.Telo | ConvertFrom-Json)
+    return Masiv $otg.Telo
 }
 
 $predi = (Istoriya $parviyatVariant).Count
@@ -718,7 +730,8 @@ Otchet '22. Atribut, koyto ne e os, se otkazva' `
 
 # --- Snimka na variant --------------------------------------------------
 
-$variantiSled = @((Zayavka ($api + '/api/products/' + $nepalen + '/variants') 'GET' $null $token).Telo | ConvertFrom-Json)
+$variantiSledOtg = Zayavka ($api + '/api/products/' + $nepalen + '/variants') 'GET' $null $token
+$variantiSled = Masiv $variantiSledOtg.Telo
 
 $sNashaSnimka = Zayavka ($api + '/api/variants/' + $variantiSled[0].id) 'PUT' (Json @{
     sku            = $variantiSled[0].sku
@@ -761,7 +774,8 @@ $patroncheOtg = Sazday '/api/products' @{
 $patronche = ''
 if ($patroncheOtg.Kod -eq 201) { $patronche = ($patroncheOtg.Telo | ConvertFrom-Json).id }
 
-$variantiNaPatroncheto = @((Zayavka ($api + '/api/products/' + $patronche + '/variants') 'GET' $null $token).Telo | ConvertFrom-Json)
+$patroncheVariantiOtg = Zayavka ($api + '/api/products/' + $patronche + '/variants') 'GET' $null $token
+$variantiNaPatroncheto = Masiv $patroncheVariantiOtg.Telo
 
 Otchet '25. Produkt tip C bez osi ima tochno edin variant' `
     ($variantiNaPatroncheto.Count -eq 1 -and $variantiNaPatroncheto[0].axisKey -eq '') `
