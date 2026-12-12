@@ -15,10 +15,14 @@ interface KategoriyaFiltriProps {
 /** Колкото сървърът дава наведнъж; повече филтрируеми атрибута от това са малко вероятни. */
 const NAY_MNOGO = 100;
 
+/** Над този брой промотирани филтри екранът предупреждава (Р66). */
+const MNOGO_PROMOTIRANI = 4;
+
 function kakoVrazki(filtri: CategoryAttributeItem[]): CategoryAttributeBinding[] {
   return filtri.map((filtar) => ({
     attributeId: filtar.attributeId,
     isCollapsed: filtar.isCollapsed,
+    isPromoted: filtar.isPromoted,
   }));
 }
 
@@ -97,6 +101,7 @@ export function KategoriyaFiltri({ kategoriyaId }: KategoriyaFiltriProps) {
   const redove = danni.attributes;
 
   const vrazki = kakoVrazki(redove);
+  const promotirani = redove.filter((filtar) => filtar.isPromoted).length;
   const vzeti = new Set(redove.map((filtar) => filtar.attributeId));
 
   const svobodni = (izbor.data?.items ?? []).filter((atribut) => !vzeti.has(atribut.id));
@@ -125,7 +130,10 @@ export function KategoriyaFiltri({ kategoriyaId }: KategoriyaFiltriProps) {
 
     // Новият влиза последен и отворен: първите два в макета стоят отворени,
     // но кой да е вторият е решение на редактора, не на реда на добавяне.
-    zapis.mutate([...vrazki, { attributeId: zaDobavyane, isCollapsed: false }]);
+    zapis.mutate([
+      ...vrazki,
+      { attributeId: zaDobavyane, isCollapsed: false, isPromoted: false },
+    ]);
   }
 
   function mahni(atributId: string) {
@@ -137,6 +145,20 @@ export function KategoriyaFiltri({ kategoriyaId }: KategoriyaFiltriProps) {
       vrazki.map((vrazka) =>
         vrazka.attributeId === atributId
           ? { ...vrazka, isCollapsed: !vrazka.isCollapsed }
+          : vrazka,
+      ),
+    );
+  }
+
+  /**
+   * „Промотиран“ (Р66): филтърът се показва НАД решетката, преди страничната
+   * лента. Различно нещо от „свит“ — свитият стои в лентата, но затворен.
+   */
+  function obarniPromoviraneto(atributId: string) {
+    zapis.mutate(
+      vrazki.map((vrazka) =>
+        vrazka.attributeId === atributId
+          ? { ...vrazka, isPromoted: !vrazka.isPromoted }
           : vrazka,
       ),
     );
@@ -166,6 +188,17 @@ export function KategoriyaFiltri({ kategoriyaId }: KategoriyaFiltriProps) {
             Направи ги свои
           </button>
         </div>
+      )}
+
+      {/* Промотираните филтри заемат първия екран, а Contentsquare мери, че
+          средният посетител вижда около половината страница (50,5% на
+          десктоп). Предупреждение, не забрана: редакторът знае категорията
+          си по-добре от правилото. */}
+      {promotirani > MNOGO_PROMOTIRANI && (
+        <p className="forma__podskazka" role="status">
+          {promotirani} промотирани филтъра. Те стоят над решетката и изместват
+          първия ред продукти надолу — два до четири са достатъчни.
+        </p>
       )}
 
       {redove.length === 0 ? (
@@ -207,6 +240,16 @@ export function KategoriyaFiltri({ kategoriyaId }: KategoriyaFiltriProps) {
                       onChange={() => obarniSvitostta(filtar.attributeId)}
                     />
                     свит
+                  </label>
+
+                  <label className="taks-forma__kutiyka">
+                    <input
+                      type="checkbox"
+                      checked={filtar.isPromoted}
+                      disabled={zapis.isPending}
+                      onChange={() => obarniPromoviraneto(filtar.attributeId)}
+                    />
+                    промотиран
                   </label>
 
                   <button

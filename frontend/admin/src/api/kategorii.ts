@@ -106,6 +106,10 @@ export interface CategoryAttributeItem {
   sortOrder: number;
   isCollapsed: boolean;
   isActive: boolean;
+  isFilterable: boolean;
+
+  /** Над решетката, преди страничната лента (Р66). Различно от „свит“. */
+  isPromoted: boolean;
 }
 
 /**
@@ -122,6 +126,7 @@ export interface CategoryAttributesResult {
 export interface CategoryAttributeBinding {
   attributeId: string;
   isCollapsed: boolean;
+  isPromoted: boolean;
 }
 
 export function vzemiFiltrite(id: string): Promise<CategoryAttributesResult> {

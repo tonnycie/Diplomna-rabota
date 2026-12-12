@@ -11,6 +11,7 @@ import {
 import type { CategoryCreate, CategoryDetail } from '../api/kategorii';
 import { Pole } from '../components/Pole';
 import { PoleSnimka } from '../components/PoleSnimka';
+import { kamKategoriya } from '../vitrina';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
 import { KategoriyaFiltri } from './KategoriyaFiltri';
@@ -323,6 +324,14 @@ export function KategoriyaForm() {
 
       <p className="forma__podskazka">
         Адресът на витрината ще е <code>/kategoriya/{stoynosti.slug || '…'}</code>
+        {!nova && stoynosti.slug !== '' && (
+          <>
+            {' · '}
+            <a href={kamKategoriya(stoynosti.slug)} target="_blank" rel="noreferrer">
+              Виж в магазина
+            </a>
+          </>
+        )}
       </p>
     </>
   );
