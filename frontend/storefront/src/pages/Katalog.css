@@ -170,6 +170,104 @@
   display: none;
 }
 
+/* ───────────── Промотирани филтри (Р66) ───────────── */
+/* Стоят над двете колони, а не в лентата: затова са тук, преди решетката, и
+   се подреждат водоравно. Панелът предупреждава над четири промотирани —
+   всеки следващ ред тук измества първия ред продукти надолу. */
+
+.promo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 32px;
+  padding: 0 0 20px;
+}
+
+.promo__grupa {
+  min-width: 0;
+}
+
+.promo__nadpis {
+  margin: 0 0 8px;
+  font-family: var(--font-text);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.promo__opcii {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.promo__opciya {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1.5px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  padding: 7px 14px;
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.promo__opciya:hover:not(:disabled) {
+  border-color: var(--ink2);
+}
+
+.promo__opciya--izbrana {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+
+/* Изчерпаната стойност е НЕАКТИВНА, а не скрита — същото правило като в
+   лентата: скритата опция кара посетителя да мисли, че я няма в магазина. */
+.promo__opciya:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.promo__broy {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.promo__opciya--izbrana .promo__broy {
+  color: var(--line);
+}
+
+/* На телефон двете промотирани групи с пренасяне заемат шест реда и бутат
+   първия продукт изцяло под сгъвката. Затова тук всяка група е ЕДИН ред,
+   който се плъзга настрани — същото решение като при лентата с категории в
+   хедъра, и същото скриване на лентата за превъртане. */
+@media (width <= 860px) {
+  .promo {
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 14px;
+  }
+
+  .promo__opcii {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .promo__opcii::-webkit-scrollbar {
+    display: none;
+  }
+
+  .promo__opciya {
+    flex: none;
+  }
+}
+
 /* ───────────── Един филтър ───────────── */
 
 .faset {

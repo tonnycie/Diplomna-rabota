@@ -18,6 +18,7 @@ import { LentaUsloviya } from '../components/katalog/LentaUsloviya';
 import { MobilnaLenta } from '../components/katalog/MobilnaLenta';
 import { PraznoSastoyanie } from '../components/katalog/PraznoSastoyanie';
 import { ProduktovaKarta } from '../components/katalog/ProduktovaKarta';
+import { PromotiraniFiltri } from '../components/katalog/PromotiraniFiltri';
 import { Strinicirane } from '../components/katalog/Strinicirane';
 import './Katalog.css';
 
@@ -107,6 +108,13 @@ export function KatalogPage({ adres }: { adres: Adres }) {
   const plochki = data.subcategories.length > 0 ? data.subcategories : data.siblings;
   const zaglavieNaPlochkite = data.subcategories.length > 0 ? 'В тази категория' : 'Съседни категории';
 
+  // Р66: промотираният филтър стои НАД решетката, а не в лентата отстрани.
+  // Разделянето е тук, а не в панела, защото двете места са две места — един
+  // и същ филтър на двете би искал от посетителя да разбере кое от двете
+  // отмята кое.
+  const promotirani = data.facets.filter((faset) => faset.isPromoted);
+  const vLentata = data.facets.filter((faset) => !faset.isPromoted);
+
   return (
     <>
       <div className="wrap katalog__glava">
@@ -135,6 +143,8 @@ export function KatalogPage({ adres }: { adres: Adres }) {
       </div>
 
       <main className="wrap katalog" id="sadarzhanie">
+        <PromotiraniFiltri faseti={promotirani} onObarni={obarni} />
+
         <div className="katalog__koloni">
           {panelOtvoren && (
             <button
@@ -150,7 +160,8 @@ export function KatalogPage({ adres }: { adres: Adres }) {
             aria-label="Стесняване на резултатите"
           >
             <FiltarenPanel
-              faseti={data.facets}
+              faseti={vLentata}
+              nyamaNikakvi={data.facets.length === 0}
               plochki={plochki}
               zaglavieNaPlochkite={zaglavieNaPlochkite}
               imaPrilozheni={data.applied.length > 0}

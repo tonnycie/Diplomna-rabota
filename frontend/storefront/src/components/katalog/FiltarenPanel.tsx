@@ -4,6 +4,12 @@ import type { Faset, Opciya, Plochka } from '../../api/katalog';
 
 interface FiltarenPanelProps {
   faseti: Faset[];
+
+  // Празната лента има две причини: списъкът НЯМА филтри, или всичките му
+  // филтри са промотирани и стоят над решетката (Р66). „Няма филтри за този
+  // списък“ под редица от отметки е лъжа, затова съобщението пита за второто.
+  nyamaNikakvi: boolean;
+
   plochki: Plochka[];
   zaglavieNaPlochkite: string;
   imaPrilozheni: boolean;
@@ -28,6 +34,7 @@ interface FiltarenPanelProps {
  */
 export function FiltarenPanel({
   faseti,
+  nyamaNikakvi,
   plochki,
   zaglavieNaPlochkite,
   imaPrilozheni,
@@ -58,7 +65,11 @@ export function FiltarenPanel({
         )}
       </div>
 
-      {faseti.length === 0 && <p className="panel__nyama">Няма филтри за този списък.</p>}
+      {nyamaNikakvi && <p className="panel__nyama">Няма филтри за този списък.</p>}
+
+      {!nyamaNikakvi && faseti.length === 0 && (
+        <p className="panel__nyama">Филтрите на този списък стоят над решетката.</p>
+      )}
 
       {faseti.map((faset) => (
         <FasetnaGrupa key={faset.key} faset={faset} onObarni={onObarni} />
