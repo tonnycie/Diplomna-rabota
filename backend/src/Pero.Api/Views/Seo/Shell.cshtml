@@ -53,10 +53,21 @@
         }
 
         <main id="sadarzhanie">
-            <h1>@Model.Heading</h1>
-            @if (!string.IsNullOrWhiteSpace(Model.Intro))
+            @if (Model.Catalog is { } katalog)
             {
-                <p>@Model.Intro</p>
+                @* Каталожната страница, рендирана от сървъра (решение Р67).
+                   Семантичен HTML без оформление: React поема #root и рисува
+                   макета. Тук е важно ДРУГО — че продуктите, трохите, H1-ът и
+                   броят ги има и без JavaScript (т. 1.5, критерий 7). *@
+                <partial name="_Katalog" model="katalog" />
+            }
+            else
+            {
+                <h1>@Model.Heading</h1>
+                @if (!string.IsNullOrWhiteSpace(Model.Intro))
+                {
+                    <p>@Model.Intro</p>
+                }
             }
         </main>
     </div>

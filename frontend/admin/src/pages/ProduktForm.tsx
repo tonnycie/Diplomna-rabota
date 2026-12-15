@@ -18,6 +18,7 @@ import type { ProductCreate, ProductDetail } from '../api/produkti';
 import { tarsiTagove } from '../api/tagove';
 import { Pole } from '../components/Pole';
 import { PODSKAZKA_ZA_HTML, RedaktorNaTekst } from '../components/RedaktorNaTekst';
+import { kamProdukt } from '../vitrina';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
 import { ROLES, useAuth } from '../auth/AuthProvider';
@@ -831,6 +832,18 @@ export function ProduktForm() {
 
       <p className="forma__podskazka">
         Адресът на витрината ще е <code>/produkt/{stoynosti.slug || '…'}</code>
+        {!nov && stoynosti.slug !== '' && (
+          <>
+            {' · '}
+            {/* Етап 7: човекът вижда страницата си. Чернова и скрит продукт
+                също се отварят — адресът им връща страница с `noindex`,
+                вместо 404, точно за да може да се прегледа преди
+                публикуване. */}
+            <a href={kamProdukt(stoynosti.slug)} target="_blank" rel="noreferrer">
+              Виж в магазина
+            </a>
+          </>
+        )}
       </p>
     </>
   );

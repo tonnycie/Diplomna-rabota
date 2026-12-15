@@ -113,10 +113,32 @@ Otchet '8. Menyuto otgovarya s masiv' $menuEMasiv ('kod: ' + $menu.Kod)
 $duma = -join ([int[]](0x041F, 0x0418, 0x0421, 0x0410, 0x041B, 0x041A, 0x0410) |
     ForEach-Object { [char]$_ })
 
-$tarsene = Zayavka ($api + '/api/search/suggest?q=' + [uri]::EscapeDataString($duma))
-$namereni = 0
-if ($tarsene.Kod -eq 200) { $namereni = ($tarsene.Telo | ConvertFrom-Json).total }
-Otchet '9. Tarsene s glavni kirilski bukvi nemira rezultati' ($namereni -gt 0) ('total: ' + $namereni)
+# Ot Etap 7 adresat e /api/catalog/suggest i dannite sa istinski: zaglushkata
+# TemporaryCatalog otpadna. Zatova i tvardenieto e drugo. Predi to beshe
+# "total > 0" i to minavashe samo zashtoto zaglushkata vinagi sadarzhashe
+# dumata - varhu prazna rabotna baza shteshe da pada bez prichina.
+# Sega se proveryava SAMOTO sravnenie: edna i sashta duma s glavni i s malki
+# bukvi tryabva da dade EDNAKAV rezultat. Silnata forma na tova tvardenie -
+# che sashtestvuvasht produkt se namira - e v proverka-etap-07.ps1, kadeto
+# skriptat sam sazdava produkta.
+$malki = $duma.ToLowerInvariant()
+
+$sGlavni = Zayavka ($api + '/api/catalog/suggest?q=' + [uri]::EscapeDataString($duma))
+$sMalki = Zayavka ($api + '/api/catalog/suggest?q=' + [uri]::EscapeDataString($malki))
+
+$broyGlavni = -1
+$broyMalki = -2
+
+if ($sGlavni.Kod -eq 200) {
+    $broyGlavni = @(($sGlavni.Telo | ConvertFrom-Json).products).Count
+}
+
+if ($sMalki.Kod -eq 200) {
+    $broyMalki = @(($sMalki.Telo | ConvertFrom-Json).products).Count
+}
+
+Otchet '9. Kirilicata se sravnyava bez oglej na regista' ($broyGlavni -eq $broyMalki) `
+    ('glavni: ' + $broyGlavni + ' malki: ' + $broyMalki)
 
 # --- Вход като администратор -------------------------------------------
 

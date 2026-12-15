@@ -47,6 +47,11 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(produkt => new { produkt.BrandId, produkt.Status });
         builder.HasIndex(produkt => produkt.Status);
 
+        // Витрината винаги филтрира по състояние и подрежда по дата на
+        // публикуване: „Най-нови“ е подредба по подразбиране в три от
+        // четирите страници на каталога.
+        builder.HasIndex(produkt => new { produkt.Status, produkt.PublishedAt });
+
         // `Restrict` и за трите: категория, марка или серия с продукти не се
         // трие. Това е Р24, продължено — и затваря `category.has_products`,
         // `brand.has_products` и `series.has_products`. Услугата отказва с

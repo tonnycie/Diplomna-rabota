@@ -24,6 +24,14 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+
+      // От Етап 7 витрината показва истински снимки: `/media/<ид>/<вариант>`
+      // се отдава от същото API (Етап 2), не от Vite.
+      '/media': {
+        target: 'https://localhost:7114',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
 });

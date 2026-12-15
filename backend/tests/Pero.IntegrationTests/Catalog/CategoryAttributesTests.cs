@@ -66,6 +66,47 @@ public class CategoryAttributesTests
         Assert.Equal(Idta(vtori), Idta(procheteno));
     }
 
+    /// <summary>
+    /// „Промотиран“ (Р66) се записва и се чете обратно. Отделно поле от
+    /// „свит“: свитият стои в лентата, но затворен, а промотираният стои НАД
+    /// решетката.
+    ///
+    /// Тестът твърди и третото: ред, пратен БЕЗ отметката, я губи. Това е
+    /// договорът на „целият списък наведнъж“ — и точно от него панелът щеше
+    /// да зануляваше промотираните при всеки запис, докато не получи полето.
+    /// </summary>
+    [Fact]
+    public async Task Promotiraniyat_filtar_se_zapisva_i_se_chete()
+    {
+        var (klient, token) = await AdminAsync();
+
+        var kategoriya = await SazdayKategoriyaAsync(klient, token, "Писалки f9", "f9-pisalki");
+        var pero = await SazdayAtributAsync(klient, token, "Дебелина на перото f9", "f9-pero");
+        var cvyat = await SazdayAtributAsync(klient, token, "Цвят f9", "f9-cvyat");
+
+        var sled = await ZadaiAsync(klient, token, kategoriya, new[]
+        {
+            new { attributeId = cvyat, isCollapsed = false, isPromoted = true },
+            new { attributeId = pero, isCollapsed = true, isPromoted = false },
+        });
+
+        Assert.True(sled.Attributes[0].IsPromoted);
+        Assert.False(sled.Attributes[1].IsPromoted);
+
+        // Свит и промотиран са различни неща: първият е отворен и промотиран,
+        // вторият — свит и непромотиран.
+        Assert.False(sled.Attributes[0].IsCollapsed);
+        Assert.True(sled.Attributes[1].IsCollapsed);
+
+        var bez = await ZadaiAsync(klient, token, kategoriya, new[]
+        {
+            new { attributeId = cvyat, isCollapsed = false, isPromoted = false },
+            new { attributeId = pero, isCollapsed = true, isPromoted = false },
+        });
+
+        Assert.False(bez.Attributes[0].IsPromoted);
+    }
+
     [Fact]
     public async Task Atribut_bez_otmetka_za_filtar_se_otkazva()
     {

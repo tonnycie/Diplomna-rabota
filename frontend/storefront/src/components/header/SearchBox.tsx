@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { SEARCH_MIN_LENGTH, useSuggest } from '../../api/search';
+import { evro, leva } from '@shared/pari';
+
+import { flatten, SEARCH_MIN_LENGTH, useSuggest } from '../../api/search';
 import { IconClose, IconSearch } from '../icons';
 import { SearchThumb } from './SearchThumb';
 import './SearchBox.css';
@@ -36,6 +38,10 @@ export function SearchBox({ open, onClose }: SearchBoxProps) {
 
   const { data, isFetching } = useSuggest(debounced);
   const loading = isLongEnough && (isFetching || debounced.trim() !== value.trim());
+
+  // Трите групи в един списък: продуктите първи, после категориите и
+  // марките. Етикетът под името казва кое е кое.
+  const items = flatten(data);
 
   // Дългият текст се реже на тесен екран, затова там е по-кратък.
   useEffect(() => {
@@ -134,33 +140,50 @@ export function SearchBox({ open, onClose }: SearchBoxProps) {
         aria-live="polite"
         hidden={!showPanel}
       >
-        {data && data.items.length === 0 && (
+        {data && items.length === 0 && (
           <p className="sempty">
             Нищо не е намерено за „{debounced.trim()}“. Опитайте с име на модел, серия или вид.
           </p>
         )}
 
-        {data && data.items.length > 0 && (
+        {data && items.length > 0 && (
           <>
             <ul>
-              {data.items.map((item) => (
+              {items.map((item) => (
                 <li key={item.url}>
                   <a className="sitem" href={item.url}>
                     <span className="sthumb" aria-hidden="true">
-                      <SearchThumb icon={item.icon} />
+                      {/* Истинската снимка, щом я има; иконата от макета е
+                          резервният вариант за запис без снимка. */}
+                      {item.imageMediaAssetId ? (
+                        <img
+                          src={`/media/${item.imageMediaAssetId}/thumb`}
+                          alt=""
+                          loading="lazy"
+                          width={44}
+                          height={44}
+                        />
+                      ) : (
+                        <SearchThumb icon={item.kind} />
+                      )}
                     </span>
                     <span className="sname">
                       {item.name}
-                      <small>{item.kind}</small>
+                      <small>{item.label}</small>
                     </span>
-                    <span className="sprice">{item.price}</span>
+                    {item.price !== null && (
+                      <span className="sprice">
+                        {evro(item.price)}
+                        <small>{leva(item.priceBgn)}</small>
+                      </span>
+                    )}
                   </a>
                 </li>
               ))}
             </ul>
 
             <a className="sall" href={`/tarsene?q=${encodeURIComponent(debounced.trim())}`}>
-              Виж всички резултати ({data.total})
+              Виж всички резултати
             </a>
           </>
         )}

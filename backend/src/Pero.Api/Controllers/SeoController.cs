@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using Pero.Api.Catalog;
 using Pero.Api.Seo;
+using Pero.Application.Catalog;
 using Pero.Application.Seo;
 using Pero.Domain.Seo;
 
@@ -20,10 +22,12 @@ namespace Pero.Api.Controllers;
 public class SeoController : Controller
 {
     private readonly SeoPageFactory _pages;
+    private readonly ICatalogService _katalog;
 
-    public SeoController(SeoPageFactory pages)
+    public SeoController(SeoPageFactory pages, ICatalogService katalog)
     {
         _pages = pages;
+        _katalog = katalog;
     }
 
     [HttpGet("/")]
@@ -45,11 +49,54 @@ public class SeoController : Controller
             Request, SeoPageKind.Product, PageSelector.PoAdres(slug),
             cancellationToken: cancellationToken));
 
+    /// <summary>
+    /// Категорийната страница, рендирана от сървъра (решения Р1 и Р67).
+    ///
+    /// Данните идват от СЪЩАТА услуга, която отговаря и на React
+    /// (`ICatalogService`) — две рендирания, един източник. Инак прегледът
+    /// без JavaScript би показвал едно, а страницата с JavaScript друго, и
+    /// никой не би разбрал кое от двете е вярното.
+    ///
+    /// Отказът на каталога НЕ прекъсва страницата: непозната подредба или
+    /// непознат филтър в адреса дават страница с главата си и без списък, а
+    /// не бяла страница. Същият адрес през API-то дава 400 с код — там
+    /// отговорът е за програма, тук за човек.
+    /// </summary>
     [HttpGet("/kategoriya/{slug}")]
-    public async Task<IActionResult> Category(string slug, CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
-            Request, SeoPageKind.Category, PageSelector.PoAdres(slug),
+    public async Task<IActionResult> Category(string slug, CancellationToken cancellationToken)
+    {
+        var spisak = await _katalog.CategoryAsync(slug, Zayavka(), cancellationToken);
+
+        return Stranica(await _pages.BuildAsync(
+            Request,
+            SeoPageKind.Category,
+            PageSelector.PoAdres(slug),
+            katalog: spisak.Value,
             cancellationToken: cancellationToken));
+    }
+
+    /// <summary>
+    /// Страницата с резултати от търсене. Няма запис в базата, значи няма и
+    /// мета полета — заглавието се сглобява от заявката, а `noindex` е
+    /// нарочен: резултатна страница в индекса на Google е дублирано
+    /// съдържание на каталога.
+    /// </summary>
+    [HttpGet("/tarsene")]
+    public async Task<IActionResult> Search(
+        [FromQuery] string? q,
+        CancellationToken cancellationToken)
+    {
+        var zayavka = (q ?? string.Empty).Trim();
+        var spisak = await _katalog.SearchAsync(Zayavka(zayavka), cancellationToken);
+
+        var page = await _pages.TarseneAsync(
+            Request,
+            zayavka,
+            spisak.Value,
+            cancellationToken);
+
+        return View("Shell", page);
+    }
 
     [HttpGet("/marka/{slug}")]
     public async Task<IActionResult> Brand(string slug, CancellationToken cancellationToken) =>
@@ -103,4 +150,7 @@ public class SeoController : Controller
 
     private IActionResult Stranica(SeoPage? page) =>
         page is null ? NotFound() : View("Shell", page);
+
+    private CatalogQuery Zayavka(string? q = null) =>
+        CatalogQueryFactory.Ot(Request, q);
 }

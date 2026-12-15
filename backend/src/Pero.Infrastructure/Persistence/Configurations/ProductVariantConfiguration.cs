@@ -49,6 +49,11 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
         // снимката излезе от галерията.
         builder.HasIndex(variant => variant.ProductImageId);
 
+        // Цената в картата и ценовият филтър минават през АКТИВНИТЕ варианти
+        // на продукта: „от 249,00 €“ е най-малката цена сред тях (Р69).
+        // Цената е в индекса, не само в ключа, за да не се чете редът.
+        builder.HasIndex(variant => new { variant.ProductId, variant.IsActive, variant.Price });
+
         builder.HasOne(variant => variant.Product)
             .WithMany(produkt => produkt.Variants)
             .HasForeignKey(variant => variant.ProductId)

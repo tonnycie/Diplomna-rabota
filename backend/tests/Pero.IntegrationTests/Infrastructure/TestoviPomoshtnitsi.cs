@@ -348,7 +348,9 @@ public sealed record KategoriyaFiltarTyalo(
     int ValueCount,
     int SortOrder,
     bool IsCollapsed,
-    bool IsActive);
+    bool IsActive,
+    bool IsFilterable,
+    bool IsPromoted);
 
 /// <summary>Отговорът на /api/categories/{id}/attributes.</summary>
 public sealed record KategoriyaFiltriTyalo(

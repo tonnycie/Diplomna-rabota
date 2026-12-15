@@ -16,7 +16,17 @@ public record CategoryAttributeItem(
     int ValueCount,
     int SortOrder,
     bool IsCollapsed,
-    bool IsActive);
+    bool IsActive,
+
+    // Филтрира ли се въобще този атрибут. Витрината в Етап 7 иска и него:
+    // атрибут, изключен като филтър, след като вече е закачен за категория,
+    // не бива да се рисува като фасет. Отказът при запис (Етап 4) пази
+    // новите връзки, но не и старите.
+    bool IsFilterable,
+
+    // Промотиран ли е филтърът — над решетката, преди страничната лента
+    // (решение Р66).
+    bool IsPromoted);
 
 /// <summary>
 /// Филтрите на категорията (решение Р37).
@@ -38,8 +48,12 @@ public record CategoryAttributesResult(
     string? InheritedFromName,
     IReadOnlyList<CategoryAttributeItem> Attributes);
 
-/// <summary>Един ред от заявката: кой атрибут и свит ли е при отваряне.</summary>
-public record CategoryAttributeBinding(Guid AttributeId, bool IsCollapsed);
+/// <summary>
+/// Един ред от заявката: кой атрибут, свит ли е при отваряне и промотиран ли
+/// е. Двете отметки са РАЗЛИЧНИ неща: свитият стои в лентата, но затворен;
+/// промотираният стои над решетката (Р66).
+/// </summary>
+public record CategoryAttributeBinding(Guid AttributeId, bool IsCollapsed, bool IsPromoted);
 
 /// <summary>
 /// Цялата връзка наведнъж: редът в списъка е редът на филтрите. Същото

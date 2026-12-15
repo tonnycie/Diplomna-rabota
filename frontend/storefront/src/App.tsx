@@ -1,45 +1,62 @@
-import { useSiteSettings } from './api/settings';
+import { useAdres } from './adres';
 import { Footer } from './components/footer/Footer';
 import { Header } from './components/header/Header';
+import { KatalogPage } from './pages/KatalogPage';
+import { NachalnaPage } from './pages/NachalnaPage';
 
+/**
+ * Изгледът се избира по адреса, без библиотека за маршрути (решение Р73).
+ *
+ * Всеки от тези адреси се рендира и от сървъра (Р1): ASP.NET връща готовия
+ * HTML, React го поема. Тоест маршрутизирането вече е направено веднъж — тук
+ * остава само изборът кой компонент да поеме вече определената страница.
+ *
+ * Адресите, които още нямат изглед (продукт, марка, серия, тагове, блог),
+ * остават на сървърното рендиране: Етап 8 рисува продуктовата страница,
+ * Етап 15 — блога. Дотогава React не ги пипа и те изглеждат както сървърът
+ * ги е върнал.
+ */
 export function App() {
-  const { data, isPending, error } = useSiteSettings();
+  const adres = useAdres();
+
+  if (adres.path === '/') {
+    return (
+      <>
+        <Skip />
+        <Header />
+        <NachalnaPage />
+        <Footer />
+      </>
+    );
+  }
+
+  if (adres.path.startsWith('/kategoriya/') || adres.path === '/tarsene') {
+    return (
+      <>
+        <Skip />
+        <Header />
+        <KatalogPage adres={adres} />
+        <Footer />
+      </>
+    );
+  }
 
   return (
     <>
-      <a className="skip-link" href="#sadarzhanie">
-        Към съдържанието
-      </a>
-
+      <Skip />
       <Header />
-
-      <main className="proverka wrap" id="sadarzhanie">
-        <h1 className="proverka__title">{data?.name ?? 'Перо'}</h1>
-        <p className="proverka__lead">{data?.tagline}</p>
-
-        {isPending && <p className="proverka__state">Зарежда настройките…</p>}
-
-        {error && (
-          <p className="proverka__error">
-            Няма връзка с API-то. Проверѝ дали работи на https://localhost:7114.
-          </p>
-        )}
-
-        {data && (
-          <dl className="proverka__list">
-            <dt>Имейл</dt>
-            <dd>{data.email}</dd>
-            <dt>Телефон</dt>
-            <dd>{data.phone}</dd>
-            <dt>Адрес</dt>
-            <dd>{data.address}</dd>
-            <dt>Работно време</dt>
-            <dd>{data.workingHours}</dd>
-          </dl>
-        )}
+      <main className="wrap" id="sadarzhanie">
+        <p>Тази страница се рисува от сървъра. Съдържанието ѝ идва в следващ етап.</p>
       </main>
-
       <Footer />
     </>
+  );
+}
+
+function Skip() {
+  return (
+    <a className="skip-link" href="#sadarzhanie">
+      Към съдържанието
+    </a>
   );
 }
