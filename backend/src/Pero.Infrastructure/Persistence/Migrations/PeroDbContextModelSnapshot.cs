@@ -601,6 +601,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("IsHighlight")
+                        .HasColumnType("bit");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -616,6 +619,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.HasIndex("AttributeId");
 
                     b.HasIndex("AttributeValueId");
+
+                    b.HasIndex("ProductId", "IsHighlight")
+                        .HasFilter("[IsHighlight] = 1");
 
                     b.HasIndex("ProductId", "AttributeId", "AttributeValueId")
                         .IsUnique()

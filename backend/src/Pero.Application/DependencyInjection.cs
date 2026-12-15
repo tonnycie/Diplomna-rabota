@@ -30,7 +30,13 @@ public static class DependencyInjection
         // Публичното четене на каталога. Ползва `ICategoryService` за
         // наследяването на филтрите (Р37) — една реализация на правилото,
         // обща за панела и за витрината.
+        //
+        // `CatalogCards` няма интерфейс нарочно: той не е точка на
+        // разширение, а едно място за строежа на картата. Интерфейс с една
+        // реализация и нито един друг повикващ е церемония.
+        services.AddScoped<CatalogCards>();
         services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IProductPageService, ProductPageService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

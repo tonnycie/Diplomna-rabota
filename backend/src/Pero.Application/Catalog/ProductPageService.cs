@@ -1,0 +1,755 @@
+using Microsoft.EntityFrameworkCore;
+using Pero.Application.Common.Interfaces;
+using Pero.Application.Common.Models;
+using Pero.Domain.Catalog;
+using Pero.Domain.Common;
+using Pero.Domain.Seo;
+
+namespace Pero.Application.Catalog;
+
+/// <summary>
+/// Продуктовата страница с една заявка на блок (решение Р74).
+///
+/// **Защо изобщо е отделна услуга.** `ProductService` от Етап 5 е админски:
+/// връща `ProductDetail` с състояние, липси за публикуване и SEO полета, и НЕ
+/// носи галерията, вариантите и спецификациите наведнъж. Витрината иска точно
+/// обратното — всичко за показване, нищо за редактиране. Опит да се обслужат
+/// двете от един изглед би значел или админски полета в публичен отговор, или
+/// две форми в един метод; същата причина, поради която Р60 раздели
+/// `/api/catalog` от `/api/products`.
+///
+/// **Какво НЕ прави.** Не решава кои секции да се рисуват — това е чиста
+/// функция в домейна (<see cref="ProductSections"/>) и отговорът носи
+/// резултата ѝ. Не смята и зачертаната цена (<see cref="ReferencePrice"/>),
+/// нито състоянията на бутоните (<see cref="VariantMatrix"/>). Услугата чете
+/// от базата и подава на правилата — така правилата са покрити с единични
+/// тестове, без да се вдига база.
+/// </summary>
+public class ProductPageService : IProductPageService
+{
+    private readonly IPeroDbContext _context;
+    private readonly CatalogCards _karti;
+
+    public ProductPageService(IPeroDbContext context, CatalogCards karti)
+    {
+        _context = context;
+        _karti = karti;
+    }
+
+    public async Task<Result<ProductPage>> PageAsync(
+        string slug,
+        string? variant,
+        CancellationToken cancellationToken = default)
+    {
+        var produkt = await _context.Products
+            .AsNoTracking()
+            .Include(red => red.Brand)
+            .Include(red => red.ProductSeries)
+            .Include(red => red.Category)
+            .FirstOrDefaultAsync(red => red.Slug == slug, cancellationToken);
+
+        if (produkt is null)
+        {
+            return Result<ProductPage>.Failure(
+                "catalog.product_not_found", "Няма такъв продукт.");
+        }
+
+        // Р41 и Р79: свалените от продажба са 410, не 404. Контролерът
+        // превежда кода в статус; тук се казва само КОЙ отказ е.
+        if (produkt.Status == ProductStatus.Hidden)
+        {
+            return Result<ProductPage>.Failure(
+                "catalog.product_withdrawn", "Продуктът е свален от продажба.");
+        }
+
+        var varianti = await VariantiAsync(produkt.Id, cancellationToken);
+        var osi = await OsiAsync(produkt.Id, cancellationToken);
+        var izbran = IzberiVariant(varianti, variant);
+
+        var galeriya = await GaleriyaAsync(produkt.Id, cancellationToken);
+        var podredena = GalleryRules.Podredi(galeriya.Select(ToShot));
+
+        var svoystva = await SvoystvaAsync(produkt.Id, cancellationToken);
+        var akcenti = svoystva
+            .SelectMany(grupa => grupa.Rows)
+            .Where(red => red.IsHighlight)
+            .Take(ProductSections.MaksimumAkcenti)
+            .ToList();
+
+        var savmestimi = await SavmestimiAsync(produkt.Id, obratno: false, cancellationToken);
+        var podhodyashto = await SavmestimiAsync(produkt.Id, obratno: true, cancellationToken);
+        var alternativi = await AlternativiAsync(produkt, cancellationToken);
+
+        var fakti = new ProductFacts(
+            produkt.Kind,
+            HasVariantAxes: osi.Count > 0 && varianti.Count > 1,
+            produkt.EngravingAllowed,
+            akcenti.Count,
+            HasAxisHelp: osi.Any(os => !string.IsNullOrWhiteSpace(os.HelpText)),
+            savmestimi.Count,
+            podhodyashto.Count,
+            alternativi.Count);
+
+        var sekcii = Enum.GetValues<ProductSection>()
+            .Where(sekciya => ProductSections.Pokazva(sekciya, fakti))
+            .Select(sekciya => sekciya.ToString())
+            .ToList();
+
+        var trohi = await TrohiAsync(produkt, cancellationToken);
+        var izglednaOs = await SelektoriAsync(osi, varianti, izbran, cancellationToken);
+
+        var aktivna = GalleryRules.Aktiven(podredena, izbran?.ImageId);
+        var ceni = varianti.Where(red => red.IsActive).Select(red => red.Price).ToList();
+
+        return Result<ProductPage>.Success(new ProductPage(
+            produkt.Id,
+            produkt.Name,
+            produkt.Slug,
+            PublicPaths.Product(produkt.Slug),
+            produkt.Kind.ToString(),
+            ProductKindLabel.Na(produkt.Kind),
+
+            produkt.Brand?.Name ?? string.Empty,
+            produkt.Brand is null ? null : PublicPaths.Brand(produkt.Brand.Slug),
+            produkt.ProductSeries?.Name,
+            produkt.ProductSeries is null || produkt.Brand is null
+                ? null
+                : PublicPaths.Series(produkt.Brand.Slug, produkt.ProductSeries.Slug),
+
+            produkt.ShortDescription,
+            produkt.Description,
+
+            trohi,
+            galeriya,
+            aktivna,
+
+            izglednaOs,
+            await IzgledNaVariantaAsync(izbran, cancellationToken),
+            fakti.HasVariantAxes,
+
+            akcenti,
+            svoystva,
+
+            produkt.EngravingAllowed
+                ? new ProductEngraving(
+                    produkt.EngravingMaxChars,
+                    produkt.EngravingPrice,
+                    Money.Leva(produkt.EngravingPrice),
+                    produkt.EngravingExtraDays)
+                : null,
+
+            new ProductLegal(
+                produkt.ManufacturerName ?? string.Empty,
+                produkt.ManufacturerAddress ?? string.Empty,
+                produkt.EuResponsibleName,
+                produkt.EuResponsibleAddress,
+                produkt.SafetyWarnings),
+
+            savmestimi,
+            podhodyashto,
+            alternativi,
+
+            sekcii,
+
+            ceni.Count == 0 ? null : ceni.Min(),
+            ceni.Count == 0 ? null : ceni.Max(),
+            varianti.Any(red => red.IsActive && red.Stock > 0)));
+    }
+
+    // --- Вариантите --------------------------------------------------------
+
+    /// <summary>Един вариант, прочетен от базата, с осите си.</summary>
+    private sealed record VariantRed(
+        Guid Id,
+        string? Sku,
+        decimal Price,
+        decimal? SalePrice,
+        DateTimeOffset? SaleStartsAt,
+        DateTimeOffset? SaleEndsAt,
+        int Stock,
+        int? LowStockThreshold,
+        int? PackSize,
+        Guid? ImageId,
+        bool IsActive,
+        Dictionary<Guid, Guid> Axes,
+        Dictionary<string, string> AxisLabels);
+
+    /// <summary>Една ос на вариация, с стойностите си.</summary>
+    private sealed record OsRed(
+        Guid AttributeId,
+        string Name,
+        string Slug,
+        string? HelpText,
+        AttributeInputKind Kind,
+        int SortOrder,
+        List<OsStoynost> Values);
+
+    private sealed record OsStoynost(
+        Guid Id,
+        string Name,
+        string? ShortLabel,
+        string? SwatchHex,
+        string? SwatchHex2,
+        Guid? SwatchMediaAssetId,
+        int SortOrder);
+
+    /// <summary>
+    /// Вариантите с осите си: две заявки, не N+1. Осите на един вариант се
+    /// събират в речник атрибут → стойност, защото точно този вид ги иска
+    /// <see cref="VariantMatrix"/>.
+    /// </summary>
+    private async Task<List<VariantRed>> VariantiAsync(
+        Guid produkt,
+        CancellationToken cancellationToken)
+    {
+        var redove = await _context.ProductVariants
+            .AsNoTracking()
+            .Where(variant => variant.ProductId == produkt)
+            .OrderBy(variant => variant.SortOrder)
+            .ThenBy(variant => variant.Id)
+            .Select(variant => new
+            {
+                variant.Id,
+                variant.Sku,
+                variant.Price,
+                variant.SalePrice,
+                variant.SaleStartsAt,
+                variant.SaleEndsAt,
+                variant.Stock,
+                variant.LowStockThreshold,
+                variant.PackSize,
+                variant.ProductImageId,
+                variant.IsActive,
+            })
+            .ToListAsync(cancellationToken);
+
+        var osi = await _context.ProductVariantValues
+            .AsNoTracking()
+            .Where(os => os.ProductVariant != null && os.ProductVariant.ProductId == produkt)
+            .Select(os => new
+            {
+                os.ProductVariantId,
+                os.AttributeId,
+                os.AttributeValueId,
+                AtributIme = os.Attribute!.Name,
+                StoynostIme = os.AttributeValue!.Name,
+            })
+            .ToListAsync(cancellationToken);
+
+        var poVariant = osi.GroupBy(os => os.ProductVariantId).ToDictionary(
+            grupa => grupa.Key,
+            grupa => grupa.ToList());
+
+        return redove
+            .Select(red =>
+            {
+                var negovite = poVariant.GetValueOrDefault(red.Id) ?? [];
+
+                return new VariantRed(
+                    red.Id,
+                    red.Sku,
+                    red.Price,
+                    red.SalePrice,
+                    red.SaleStartsAt,
+                    red.SaleEndsAt,
+                    red.Stock,
+                    red.LowStockThreshold,
+                    red.PackSize,
+                    red.ProductImageId,
+                    red.IsActive,
+                    negovite.ToDictionary(os => os.AttributeId, os => os.AttributeValueId),
+                    negovite.ToDictionary(os => os.AtributIme, os => os.StoynostIme));
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Осите на продукта: атрибутите, по които вариантите му се различават, с
+    /// всичките си стойности и с помощния си текст (Р31 — секция 11 от
+    /// проучването).
+    ///
+    /// Стойностите идват от атрибута, не от вариантите: ако продуктът няма
+    /// зелен вариант, зеленото просто не се показва. Показват се само
+    /// стойностите, които ПОНЕ ЕДИН вариант носи — инак селекторът би бил пълен
+    /// с невъзможни бутони.
+    /// </summary>
+    private async Task<List<OsRed>> OsiAsync(Guid produkt, CancellationToken cancellationToken)
+    {
+        var redove = await _context.ProductVariantValues
+            .AsNoTracking()
+            .Where(os =>
+                os.ProductVariant != null
+                && os.ProductVariant.ProductId == produkt
+                && os.Attribute != null
+                && os.AttributeValue != null)
+            .Select(os => new
+            {
+                os.AttributeId,
+                AtributIme = os.Attribute!.Name,
+                AtributAdres = os.Attribute.Slug,
+                os.Attribute.HelpText,
+                os.Attribute.InputKind,
+                AtributRed = os.Attribute.SortOrder,
+                os.AttributeValueId,
+                StoynostIme = os.AttributeValue!.Name,
+                os.AttributeValue.ShortLabel,
+                os.AttributeValue.SwatchHex,
+                os.AttributeValue.SwatchHex2,
+                os.AttributeValue.SwatchMediaAssetId,
+                StoynostRed = os.AttributeValue.SortOrder,
+            })
+            .ToListAsync(cancellationToken);
+
+        return redove
+            .GroupBy(red => red.AttributeId)
+            .Select(grupa => new OsRed(
+                grupa.Key,
+                grupa.First().AtributIme,
+                grupa.First().AtributAdres,
+                grupa.First().HelpText,
+                grupa.First().InputKind,
+                grupa.First().AtributRed,
+                grupa
+                    .GroupBy(red => red.AttributeValueId)
+                    .Select(poStoynost => poStoynost.First())
+                    .OrderBy(red => red.StoynostRed)
+                    .ThenBy(red => red.StoynostIme)
+                    .Select(red => new OsStoynost(
+                        red.AttributeValueId,
+                        red.StoynostIme,
+                        red.ShortLabel,
+                        red.SwatchHex,
+                        red.SwatchHex2,
+                        red.SwatchMediaAssetId,
+                        red.StoynostRed))
+                    .ToList()))
+            .OrderBy(os => os.SortOrder)
+            .ThenBy(os => os.Name)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Кой вариант се показва. Артикулният номер от адреса бие всичко (Р75);
+    /// непознат или изключен номер НЕ е отказ, а се пренебрегва — стара
+    /// връзка към изваден вариант не бива да е задънен край.
+    /// </summary>
+    private static VariantRed? IzberiVariant(List<VariantRed> varianti, string? poiskan)
+    {
+        if (!string.IsNullOrWhiteSpace(poiskan))
+        {
+            var poSku = varianti.FirstOrDefault(red =>
+                red.IsActive
+                && red.Sku is not null
+                && string.Equals(red.Sku, poiskan.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (poSku is not null)
+            {
+                return poSku;
+            }
+        }
+
+        var fakti = varianti.Select(ToFact).ToList();
+        var podrazbirane = VariantMatrix.PoPodrazbirane(fakti);
+
+        return podrazbirane is { } izbran
+            ? varianti.FirstOrDefault(red => red.Id == izbran.VariantId)
+            : null;
+    }
+
+    private static VariantFact ToFact(VariantRed red) =>
+        new(red.Id, red.Axes, red.IsActive, red.Stock > 0);
+
+    // --- Селекторите и избраният вариант ------------------------------------
+
+    /// <summary>
+    /// Бутоните по ос, с трите състояния (Р75, Р76). Състоянието не се смята
+    /// тук, а в <see cref="VariantMatrix"/> — услугата само подава фактите.
+    /// </summary>
+    private Task<IReadOnlyList<ProductAxis>> SelektoriAsync(
+        List<OsRed> osi,
+        List<VariantRed> varianti,
+        VariantRed? izbran,
+        CancellationToken cancellationToken)
+    {
+        _ = cancellationToken;
+
+        var fakti = varianti.Select(ToFact).ToList();
+        var izbor = izbran?.Axes ?? new Dictionary<Guid, Guid>();
+
+        IReadOnlyList<ProductAxis> selektori = osi
+            .Select(os => new ProductAxis(
+                os.AttributeId,
+                os.Name,
+                os.Slug,
+                os.HelpText,
+                os.Kind.ToString(),
+                os.Values
+                    .Select(stoynost => new ProductAxisValue(
+                        stoynost.Id,
+                        stoynost.Name,
+                        stoynost.ShortLabel,
+                        stoynost.SwatchHex,
+                        stoynost.SwatchHex2,
+                        stoynost.SwatchMediaAssetId,
+                        VariantMatrix
+                            .Sastoyanie(fakti, izbor, os.AttributeId, stoynost.Id)
+                            .ToString(),
+                        izbor.TryGetValue(os.AttributeId, out var izbrana)
+                            && izbrana == stoynost.Id))
+                    .ToList()))
+            .ToList();
+
+        return Task.FromResult(selektori);
+    }
+
+    /// <summary>
+    /// Изгледът на избрания вариант, със зачертаната цена по правилото за 30
+    /// дни (Р78). Историята се чете само за ТОЗИ вариант: цената е негова
+    /// (Р40), значи и правилото е негово.
+    /// </summary>
+    private async Task<ProductVariantView?> IzgledNaVariantaAsync(
+        VariantRed? variant,
+        CancellationToken cancellationToken)
+    {
+        if (variant is null)
+        {
+            return null;
+        }
+
+        var sega = DateTimeOffset.UtcNow;
+        var tekushta = TekushtaCena(variant, sega);
+
+        var istoriya = await _context.ProductPriceHistory
+            .AsNoTracking()
+            .Where(red => red.ProductVariantId == variant.Id)
+            .OrderBy(red => red.ChangedAt)
+            .Select(red => new { red.ChangedAt, red.Price, red.SalePrice })
+            .ToListAsync(cancellationToken);
+
+        var tochki = istoriya
+            .Select(red => new PricePoint(red.ChangedAt, red.SalePrice ?? red.Price))
+            .ToList();
+
+        var zachertana = ReferencePrice.Zachertana(tochki, sega, tekushta);
+
+        return new ProductVariantView(
+            variant.Id,
+            variant.Sku,
+            tekushta,
+            Money.Leva(tekushta),
+            zachertana,
+            Money.Leva(zachertana),
+            ReferencePrice.Procent(zachertana, tekushta),
+            variant.Stock,
+            variant.Stock > 0,
+            variant.LowStockThreshold is { } prag && variant.Stock > 0 && variant.Stock <= prag,
+            variant.ImageId,
+            CenaZaEdinica(tekushta, variant.PackSize),
+            variant.PackSize,
+            variant.AxisLabels);
+    }
+
+    /// <summary>
+    /// Цената, която посетителят вижда: промоционалната, когато прозорецът ѝ
+    /// е отворен, инак редовната. Празно начало или край значи „отворен от
+    /// тази страна“ — промоция без краен срок е нормален случай.
+    /// </summary>
+    private static decimal TekushtaCena(VariantRed variant, DateTimeOffset sega)
+    {
+        if (variant.SalePrice is not { } promo)
+        {
+            return variant.Price;
+        }
+
+        if (variant.SaleStartsAt is { } ot && sega < ot)
+        {
+            return variant.Price;
+        }
+
+        if (variant.SaleEndsAt is { } do_ && sega > do_)
+        {
+            return variant.Price;
+        }
+
+        return promo;
+    }
+
+    /// <summary>
+    /// Цената за брой (Р50). Изчислява се, не се въвежда: въведена, се
+    /// разминава с цената при първата промоция.
+    /// </summary>
+    private static decimal? CenaZaEdinica(decimal cena, int? vOpakovka) =>
+        vOpakovka is { } broy && broy > 1
+            ? Math.Round(cena / broy, 2, MidpointRounding.AwayFromZero)
+            : null;
+
+    // --- Галерията ----------------------------------------------------------
+
+    private async Task<IReadOnlyList<ProductGalleryImage>> GaleriyaAsync(
+        Guid produkt,
+        CancellationToken cancellationToken)
+    {
+        var redove = await _context.ProductImages
+            .AsNoTracking()
+            .Where(snimka => snimka.ProductId == produkt)
+            .Select(snimka => new
+            {
+                snimka.Id,
+                snimka.MediaAssetId,
+                snimka.Role,
+                snimka.SortOrder,
+                snimka.AltText,
+                BibliotechenAlt = snimka.MediaAssetId == Guid.Empty ? null : (string?)null,
+            })
+            .ToListAsync(cancellationToken);
+
+        return GalleryRules
+            .Podredi(redove.Select(red => new GalleryShot(red.Id, red.Role, red.SortOrder)))
+            .Select(podredena =>
+            {
+                var red = redove.First(snimka => snimka.Id == podredena.ImageId);
+
+                return new ProductGalleryImage(
+                    red.Id,
+                    red.MediaAssetId,
+                    red.Role?.ToString(),
+                    EtiketNaRolyata(red.Role),
+                    red.AltText ?? string.Empty);
+            })
+            .ToList();
+    }
+
+    private static GalleryShot ToShot(ProductGalleryImage snimka) =>
+        new(
+            snimka.Id,
+            Enum.TryParse<ProductImageRole>(snimka.Role, out var rolya) ? rolya : null,
+            0);
+
+    /// <summary>
+    /// Етикетът на ролята, за екранния четец. „Мащабна референция“ казва
+    /// повече от „снимка 3 от 7“ — а при точки вместо миниатюри 50% от
+    /// участниците изобщо не намират допълнителните изображения.
+    /// </summary>
+    private static string? EtiketNaRolyata(ProductImageRole? rolya) => rolya switch
+    {
+        ProductImageRole.Main => "Основна снимка",
+        ProductImageRole.Scale => "Мащабна референция",
+        ProductImageRole.Texture => "Близък план",
+        ProductImageRole.InHand => "В ръка",
+        ProductImageRole.Box => "Кутия и комплектация",
+        ProductImageRole.Detail => "Детайл",
+        _ => null,
+    };
+
+    // --- Спецификациите -----------------------------------------------------
+
+    /// <summary>
+    /// Спецификациите, групирани по `AttributeGroups` (Етап 4). Ред без група
+    /// отива в „Общи“ — празна група със заглавие е същият дефект като празна
+    /// секция.
+    ///
+    /// Таблицата е ТЕКСТОВА нарочно (секция 12 от проучването): текстът се
+    /// сравнява между варианти, между продукти и между сайтове, а снимка на
+    /// таблица не се чете нито от екранен четец, нито от AI агент.
+    /// </summary>
+    private async Task<IReadOnlyList<ProductSpecGroup>> SvoystvaAsync(
+        Guid produkt,
+        CancellationToken cancellationToken)
+    {
+        var redove = await _context.ProductAttributeValues
+            .AsNoTracking()
+            .Where(svoystvo => svoystvo.ProductId == produkt)
+            .Select(svoystvo => new
+            {
+                svoystvo.AttributeId,
+                Etiket = svoystvo.Attribute!.Name,
+                Edinica = svoystvo.Attribute.Unit,
+                AtributRed = svoystvo.Attribute.SortOrder,
+                Grupa = svoystvo.Attribute.Group == null
+                    ? null
+                    : svoystvo.Attribute.Group.Name,
+                GrupaRed = svoystvo.Attribute.Group == null
+                    ? int.MaxValue
+                    : svoystvo.Attribute.Group.SortOrder,
+                Rechnikova = svoystvo.AttributeValue == null
+                    ? null
+                    : svoystvo.AttributeValue.Name,
+                svoystvo.RawValue,
+                svoystvo.IsHighlight,
+            })
+            .ToListAsync(cancellationToken);
+
+        return redove
+            .GroupBy(red => new { red.Grupa, red.GrupaRed })
+            .OrderBy(grupa => grupa.Key.GrupaRed)
+            .ThenBy(grupa => grupa.Key.Grupa)
+            .Select(grupa => new ProductSpecGroup(
+                grupa.Key.Grupa ?? "Общи",
+                grupa
+                    .GroupBy(red => red.AttributeId)
+                    .OrderBy(poAtribut => poAtribut.First().AtributRed)
+                    .ThenBy(poAtribut => poAtribut.First().Etiket)
+                    .Select(poAtribut => new ProductSpecRow(
+                        poAtribut.First().Etiket,
+                        string.Join(
+                            ", ",
+                            poAtribut.Select(red =>
+                                Stoynost(red.Rechnikova, red.RawValue, red.Edinica))),
+                        poAtribut.Any(red => red.IsHighlight)))
+                    .ToList()))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Текстът на една стойност: от речника, или суровата с единицата.
+    /// Единицата се слепва тук, защото спецификацията пази „139“, а не
+    /// „139 мм“ (Р36).
+    /// </summary>
+    private static string Stoynost(string? rechnikova, string? surova, string? edinica)
+    {
+        if (!string.IsNullOrWhiteSpace(rechnikova))
+        {
+            return rechnikova;
+        }
+
+        var tekst = (surova ?? string.Empty).Trim();
+
+        return string.IsNullOrEmpty(edinica) ? tekst : $"{tekst} {edinica}";
+    }
+
+    // --- Свързаните продукти ------------------------------------------------
+
+    /// <summary>
+    /// Съвместимите, в двете посоки (Р44). `obratno` сменя коя колона се
+    /// чете: инструментът пита „кои консумативи стават за мен“, консумативът
+    /// — „за кои инструменти ставам аз“, и двата въпроса четат ЕДНИ И СЪЩИ
+    /// редове. Точно затова таблицата е една.
+    /// </summary>
+    private async Task<IReadOnlyList<CatalogCard>> SavmestimiAsync(
+        Guid produkt,
+        bool obratno,
+        CancellationToken cancellationToken)
+    {
+        var idta = await _context.ProductCompatibility
+            .AsNoTracking()
+            .Where(red => obratno
+                ? red.CompatibleWithProductId == produkt
+                : red.ProductId == produkt)
+            .OrderBy(red => red.SortOrder)
+            .Select(red => obratno ? red.ProductId : red.CompatibleWithProductId)
+            .ToListAsync(cancellationToken);
+
+        if (idta.Count == 0)
+        {
+            return [];
+        }
+
+        // Само публикуваните: връзка към чернова би показала карта, която
+        // води до страница с `noindex` и без цена.
+        var publikuvani = await _context.Products
+            .AsNoTracking()
+            .Where(red => idta.Contains(red.Id) && red.Status == ProductStatus.Published)
+            .Select(red => red.Id)
+            .ToListAsync(cancellationToken);
+
+        var podredeni = idta.Where(publikuvani.Contains).ToList();
+
+        return await _karti.KartiAsync(podredeni, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Алтернативите (Р82): същата категория, подредени по близост на цената.
+    ///
+    /// Без препоръчваща система нарочно — тя иска поведение на посетители,
+    /// каквото магазинът още не събира, а „случайни продукти от категорията“
+    /// е по-лошо от нищо. Близостта на цената е единственото, което магазинът
+    /// знае в деня на пускането, и то върши точно работата на секцията:
+    /// „какво, ако не този“.
+    /// </summary>
+    private async Task<IReadOnlyList<CatalogCard>> AlternativiAsync(
+        Product produkt,
+        CancellationToken cancellationToken)
+    {
+        var kategoriya = produkt.CategoryId;
+
+        var negovata = await _context.ProductVariants
+            .AsNoTracking()
+            .Where(variant => variant.ProductId == produkt.Id && variant.IsActive)
+            .MinAsync(variant => (decimal?)variant.Price, cancellationToken);
+
+        var kandidati = await _context.Products
+            .AsNoTracking()
+            .Where(red =>
+                red.Id != produkt.Id
+                && red.CategoryId == kategoriya
+                && red.Status == ProductStatus.Published)
+            .Select(red => new
+            {
+                red.Id,
+                Cena = red.Variants
+                    .Where(variant => variant.IsActive)
+                    .Min(variant => (decimal?)variant.Price),
+            })
+            .ToListAsync(cancellationToken);
+
+        var idta = kandidati
+            .OrderBy(red => negovata is null || red.Cena is null
+                ? decimal.MaxValue
+                : Math.Abs(red.Cena.Value - negovata.Value))
+            .ThenBy(red => red.Id)
+            .Take(CatalogLimits.AlternativiNaStranica)
+            .Select(red => red.Id)
+            .ToList();
+
+        return await _karti.KartiAsync(idta, kategoriya, cancellationToken);
+    }
+
+    /// <summary>
+    /// Трохите: каталожната пътека плюс марката и серията (секция 0.3).
+    ///
+    /// Проучването брои, че около 1 от 3 посетители влиза направо на
+    /// продуктова страница, отвън. За него трохите са единственият контекст —
+    /// и затова тук те носят и марката, която категорийната пътека не казва.
+    /// </summary>
+    private async Task<IReadOnlyList<CatalogCrumb>> TrohiAsync(
+        Product produkt,
+        CancellationToken cancellationToken)
+    {
+        var trohi = new List<CatalogCrumb>();
+
+        if (produkt.Category is { } kategoriya)
+        {
+            var patNaIdta = CategoryTree.IdsInPath(kategoriya.Path);
+
+            var redove = await _context.Categories
+                .AsNoTracking()
+                .Where(red => patNaIdta.Contains(red.Id))
+                .Select(red => new { red.Id, red.Name, red.Slug })
+                .ToListAsync(cancellationToken);
+
+            var poId = redove.ToDictionary(red => red.Id);
+
+            trohi.AddRange(patNaIdta
+                .Where(poId.ContainsKey)
+                .Select(id => new CatalogCrumb(
+                    poId[id].Name,
+                    PublicPaths.Category(poId[id].Slug))));
+        }
+
+        if (produkt.Brand is { } marka)
+        {
+            trohi.Add(new CatalogCrumb(marka.Name, PublicPaths.Brand(marka.Slug)));
+
+            if (produkt.ProductSeries is { } seriya)
+            {
+                trohi.Add(new CatalogCrumb(
+                    seriya.Name,
+                    PublicPaths.Series(marka.Slug, seriya.Slug)));
+            }
+        }
+
+        trohi.Add(new CatalogCrumb(produkt.Name, PublicPaths.Product(produkt.Slug)));
+
+        return trohi;
+    }
+}

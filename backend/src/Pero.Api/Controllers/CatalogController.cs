@@ -24,10 +24,43 @@ namespace Pero.Api.Controllers;
 public class CatalogController : ApiControllerBase
 {
     private readonly ICatalogService _katalog;
+    private readonly IProductPageService _stranica;
 
-    public CatalogController(ICatalogService katalog)
+    public CatalogController(ICatalogService katalog, IProductPageService stranica)
     {
         _katalog = katalog;
+        _stranica = stranica;
+    }
+
+    /// <summary>
+    /// Продуктовата страница с една заявка (Р74). `variant` е артикулният
+    /// номер от адреса (Р75).
+    ///
+    /// Свалените от продажба връщат **410**, не 404 (Р41, Р79): 404 казва на
+    /// търсачката „сгрешил си адреса“, а истината е „беше тук и няма да се
+    /// върне“. Тялото пак е ProblemDetails — витрината рисува страницата с
+    /// алтернативи от сървърното рендиране, не оттук.
+    /// </summary>
+    [HttpGet("product/{slug}")]
+    public async Task<IActionResult> Product(
+        string slug,
+        [FromQuery] string? variant,
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _stranica.PageAsync(slug, variant, cancellationToken);
+
+        if (rezultat.Succeeded)
+        {
+            return Ok(rezultat.Value);
+        }
+
+        var sastoyanie = rezultat.Code switch
+        {
+            "catalog.product_withdrawn" => StatusCodes.Status410Gone,
+            _ => StatusCodes.Status404NotFound,
+        };
+
+        return Fail(sastoyanie, rezultat.Code, rezultat.Error);
     }
 
     [HttpGet("category/{slug}")]
