@@ -1,0 +1,507 @@
+/* Продуктовата страница (Етап 8).
+
+   Пласт I не се разкъсва: галерията и колоната за покупка стоят една до
+   друга на десктоп и една под друга на телефон, но и в двата случая целият
+   пласт е в първите един-два екрана. Затова колоната за покупка е sticky на
+   десктоп — при дълга галерия цената не бива да излиза от екрана. */
+
+.produkt__glava {
+  padding-top: 22px;
+}
+
+.produkt {
+  padding-top: 14px;
+  padding-bottom: 48px;
+}
+
+.produkt__zarezhda {
+  text-align: center;
+  color: var(--ink2);
+  padding: 60px 0;
+}
+
+.produkt__yadro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+}
+
+.produkt__kupuvane {
+  min-width: 0;
+  position: sticky;
+  top: 183px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ───────────── Заглавен блок ───────────── */
+
+.produkt__zaglavie h1 {
+  font-family: var(--font-head);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.15;
+  margin: 6px 0 8px;
+}
+
+.produkt__marka {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.produkt__marka a {
+  color: var(--ink2);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+
+.produkt__sku {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--placeholder);
+}
+
+/* ───────────── Галерия ───────────── */
+
+.gal {
+  min-width: 0;
+}
+
+.gal__kadar {
+  margin: 0;
+  background: var(--card2);
+  border: 1px solid var(--line2);
+  border-radius: 20px;
+  overflow: hidden;
+  position: relative;
+}
+
+.gal__kadar img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.gal--prazna {
+  background: var(--card2);
+  border-radius: 20px;
+  aspect-ratio: 1;
+}
+
+/* Етикетът на ролята е за ЧОВЕКА, не само за екранния четец: „мащабна
+   референция“ обяснява защо до писалката стои монета. */
+.gal__etiket {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  padding: 5px 12px;
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+
+.gal__mini {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gal__but {
+  padding: 0;
+  border: 1.5px solid var(--line2);
+  border-radius: 12px;
+  background: var(--card2);
+  cursor: pointer;
+  overflow: hidden;
+  display: block;
+  line-height: 0;
+}
+
+.gal__but img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  display: block;
+}
+
+.gal__but--izbran {
+  border-color: var(--ink);
+}
+
+/* ───────────── Цена ───────────── */
+
+.cena__red {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+
+.cena__sega {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+
+.cena__leva {
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.cena__predi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.cena__predi s {
+  color: var(--ink2);
+}
+
+.cena__otstapka {
+  background: var(--burgundy);
+  color: var(--white);
+  border-radius: var(--radius-pill);
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Текстът на правилото е дребен, но НЕ е скрит: чл. 6а иска числото да е
+   обявено, значи и обяснението му трябва да се чете. */
+.cena__pravilo {
+  color: var(--placeholder);
+  font-size: 11.5px;
+}
+
+.cena__edinica {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+/* ───────────── Наличност ───────────── */
+
+.nalichnost {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.nalichnost--malko {
+  color: var(--gold-dark);
+}
+
+.nalichnost--nyama {
+  color: var(--ink2);
+}
+
+/* ───────────── Вариации ───────────── */
+
+.var {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.var__os {
+  border: 0;
+  border-top: 1px solid var(--cream);
+  padding: 16px 0 0;
+  margin: 0;
+}
+
+.var__ime {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.var__izbrana {
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.var__pomosht {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+
+.var__butoni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.var__but {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1.5px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  padding: 9px 16px;
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.var__but:hover:not(:disabled) {
+  border-color: var(--ink2);
+}
+
+.var__but--izbran {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+
+/* Изчерпаният е ПРОХОДИМ: посетителят трябва да може да го види и после да
+   поиска известие. Само зачертан, не заключен. */
+.var__but--izcherpan {
+  color: var(--ink2);
+  text-decoration: line-through;
+}
+
+/* Невъзможното съчетание е ВИДИМО и неактивно (Р76). Скритият бутон казва
+   „няма такъв цвят“, което е невярно. */
+.var__but--nevazmozhen {
+  opacity: 0.4;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+/* ───────────── Гравиране ───────────── */
+
+.grav {
+  border: 1px solid var(--line2);
+  border-radius: 16px;
+  background: var(--card2);
+  padding: 16px 18px;
+}
+
+.grav h2 {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.grav__spisak {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.grav__otkaz,
+.grav__skoro {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--placeholder);
+  line-height: 1.45;
+}
+
+/* ───────────── Лента за сигурност ───────────── */
+
+.produkt__sigurnost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--cream);
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+/* ───────────── Пластове II, III, V ───────────── */
+
+.akcenti,
+.opisanie,
+.spec,
+.pravno,
+.svarzani {
+  margin-top: 36px;
+}
+
+.akcenti h2,
+.opisanie h2,
+.spec h2,
+.pravno h2,
+.svarzani h2 {
+  font-family: var(--font-head);
+  font-size: 24px;
+  font-weight: 400;
+  margin: 0 0 16px;
+}
+
+.akcenti ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.akcenti li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 2px solid var(--gold);
+  padding-left: 12px;
+}
+
+.akcenti__ime {
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.akcenti__stoynost {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.opisanie {
+  max-width: 760px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.spec__grupa h3 {
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 700;
+  margin: 18px 0 8px;
+}
+
+.spec dl {
+  margin: 0;
+  border-top: 1px solid var(--cream);
+}
+
+.spec__red {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--cream);
+  font-size: 13.5px;
+}
+
+.spec__red dt {
+  color: var(--ink2);
+}
+
+.spec__red dd {
+  margin: 0;
+}
+
+.spec__red--akcent dd {
+  font-weight: 600;
+}
+
+.pravno dl {
+  margin: 0;
+  max-width: 760px;
+}
+
+.pravno__red {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--cream);
+  font-size: 13px;
+}
+
+.pravno__red dt {
+  color: var(--ink2);
+}
+
+.pravno__red dd {
+  margin: 0;
+}
+
+/* ───────────── Телефон ───────────── */
+
+@media (width <= 1040px) {
+  .produkt__yadro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .produkt__kupuvane {
+    position: static;
+  }
+}
+
+@media (width <= 860px) {
+  .produkt__zaglavie h1 {
+    font-size: 26px;
+  }
+
+  /* Квадратната галерия изяжда целия първи екран на телефон и бута цената
+     под сгъвката. Проучването дава на пласт I ДВА екрана на мобилно, но
+     цената е критерий за продължаване — тя трябва да се вижда без скрол.
+     Затова кадърът се реже по височина, а не по ширина: предметът остава
+     голям, а под него има място. */
+  .gal__kadar img {
+    max-height: 46vh;
+    aspect-ratio: auto;
+  }
+
+  /* Празният кадър следва същото правило. Той се появява само при чернова
+     без снимка — публикуваният продукт винаги има поне една (Р42) — но и
+     тогава не бива да заема екран и половина. */
+  .gal--prazna {
+    aspect-ratio: auto;
+    height: 40vh;
+  }
+
+  .gal__but img {
+    width: 60px;
+    height: 60px;
+  }
+
+  .cena__sega {
+    font-size: 26px;
+  }
+
+  .akcenti ul,
+  .spec__red,
+  .pravno__red {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  /* Зоната за докосване остава над 24 px и при по-тесен екран. */
+  .var__but {
+    padding: 10px 16px;
+  }
+}

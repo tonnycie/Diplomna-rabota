@@ -152,10 +152,10 @@
                                 }
                                 else
                                 {
-                                    @* Връзката води до варианта с тази стойност
-                                       по тази ос; останалите оси се запазват,
-                                       доколкото съчетанието съществува. *@
-                                    <a href="@SVariant(stoynost.Id.ToString())"
+                                    @* Номерът идва ГОТОВ от услугата: тя знае
+                                       матрицата и вече е решила към кой вариант
+                                       води този избор. Изгледът не смята. *@
+                                    <a href="@SVariant(stoynost.VariantSku)"
                                        aria-current="@(stoynost.Selected ? "true" : null)">
                                         @(stoynost.ShortLabel ?? stoynost.Name)
                                         @if (stoynost.State == "OutOfStock")

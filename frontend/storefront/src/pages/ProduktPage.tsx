@@ -1,0 +1,163 @@
+import type { Adres } from '../adres';
+import { imaSekciya, sVariant, useProdukt } from '../api/produkt';
+import { Galeriya } from '../components/produkt/Galeriya';
+import {
+  Akcenti,
+  Opisanie,
+  PravniBlok,
+  Specifikacii,
+  SvarzaniProdukti,
+} from '../components/produkt/Sadarzhanie';
+import {
+  CenaBlok,
+  GraviranePanel,
+  Nalichnost,
+  Variacii,
+} from '../components/produkt/ZonaNaPokupkata';
+import './Produkt.css';
+
+/**
+ * Продуктовата страница (Ф2.10).
+ *
+ * Подредбата е пластовете от проучването, в техния ред, и **пласт I не се
+ * разкъсва**: галерия, заглавен блок, цена, вариации, гравиране и наличност
+ * стоят в първия екран на десктоп. Елемент, изваден оттам надолу, спира да
+ * работи — затова нищо от тях не е в акордеон и нищо не чака скрол.
+ *
+ * Какво още го няма и защо:
+ * — **зоната на действието** (бутон „Добави в количката“, количество) и
+ *   залепената лента чакат количката, Етап 10. Лента без действие е по-лоша
+ *   от липсваща: тя обещава бутон, който не прави нищо;
+ * — **отзивите** и въпросите чакат Етап 16 и 15;
+ * — **доставка и връщане в детайл** чакат методите на доставка, Етап 12.
+ *
+ * Секциите, които МОГАТ да отпаднат, се питат от `sections` — списък, дошъл
+ * от сървъра (матрицата 11.3). Витрината не преценява сама: сървърното
+ * рендиране чете същия списък и двете трябва да покажат едно.
+ */
+export function ProduktPage({ adres }: { adres: Adres }) {
+  const { data, isPending, error } = useProdukt(adres.path, adres.search);
+
+  if (error !== null) {
+    return (
+      <main className="wrap produkt" id="sadarzhanie">
+        <h1>Продуктът не се зареди</h1>
+        <p>
+          Опитайте пак след малко. Ако сте дошли от стара връзка, продуктът може да е
+          свален от продажба.
+        </p>
+      </main>
+    );
+  }
+
+  if (data === undefined) {
+    return (
+      <main className="wrap produkt" id="sadarzhanie">
+        <p className="produkt__zarezhda">{isPending ? 'Зарежда…' : ''}</p>
+      </main>
+    );
+  }
+
+  function izberi(sku: string | null) {
+    adres.idi(sVariant(adres.path, sku));
+  }
+
+  return (
+    <>
+      <div className="wrap produkt__glava">
+        {data.breadcrumbs.length > 0 && (
+          <nav aria-label="Навигационна пътека">
+            <ol className="trohi">
+              {data.breadcrumbs.map((troha, nomer) => (
+                <li key={troha.url}>
+                  {nomer === data.breadcrumbs.length - 1 ? (
+                    <span aria-current="page">{troha.name}</span>
+                  ) : (
+                    <a href={troha.url}>{troha.name}</a>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
+      </div>
+
+      <main className="wrap produkt" id="sadarzhanie">
+        {/* ПЛАСТ I — ядро на покупката. Две колони на десктоп, една на
+            телефон; и двете са в първия екран. */}
+        <div className="produkt__yadro">
+          <Galeriya
+            snimki={data.gallery}
+            aktivna={data.activeImageId}
+            ime={data.name}
+          />
+
+          <div className="produkt__kupuvane">
+            <header className="produkt__zaglavie">
+              <p className="produkt__marka">
+                {data.brandUrl !== null ? (
+                  <a href={data.brandUrl}>{data.brandName}</a>
+                ) : (
+                  <span>{data.brandName}</span>
+                )}
+                {data.seriesUrl !== null && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <a href={data.seriesUrl}>{data.seriesName}</a>
+                  </>
+                )}
+              </p>
+
+              <h1>{data.name}</h1>
+
+              {data.variant?.sku !== null && data.variant !== null && (
+                <p className="produkt__sku">Артикулен номер: {data.variant.sku}</p>
+              )}
+            </header>
+
+            {data.variant !== null && <CenaBlok variant={data.variant} />}
+
+            {imaSekciya(data, 'Variants') && (
+              <Variacii stranica={data} onIzbor={izberi} />
+            )}
+
+            {data.variant !== null && <Nalichnost variant={data.variant} />}
+
+            {imaSekciya(data, 'Engraving') && data.engraving !== null && (
+              <GraviranePanel gravirane={data.engraving} />
+            )}
+
+            {/* Лента за сигурност (секция 8), съкратена: трите твърдения,
+                които магазинът може да докаже днес. Доставката чака Етап 12. */}
+            <ul className="produkt__sigurnost">
+              <li>Оригинален продукт</li>
+              <li>Гаранция 2 години</li>
+              <li>14 дни за връщане</li>
+            </ul>
+          </div>
+        </div>
+
+        {/* ПЛАСТ II — убеждаване. */}
+        {imaSekciya(data, 'Highlights') && <Akcenti redove={data.highlights} />}
+        {data.description !== null && <Opisanie html={data.description} />}
+
+        {/* ПЛАСТ III — проверка. */}
+        {data.specs.length > 0 && <Specifikacii grupi={data.specs} />}
+        <PravniBlok danni={data.legal} />
+
+        {/* ПЛАСТ V — задържане. Никога над пласт IV. */}
+        {imaSekciya(data, 'Compatible') && (
+          <SvarzaniProdukti zaglavie="Съвместими консумативи" karti={data.compatible} />
+        )}
+
+        {imaSekciya(data, 'FitsWith') && (
+          <SvarzaniProdukti zaglavie="Подходящо за" karti={data.fitsWith} />
+        )}
+
+        {imaSekciya(data, 'Alternatives') && (
+          <SvarzaniProdukti zaglavie="Други от същата категория" karti={data.alternatives} />
+        )}
+      </main>
+    </>
+  );
+}

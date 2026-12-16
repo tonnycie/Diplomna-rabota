@@ -28,7 +28,13 @@ public record ProductAxisValue(
     // "Available" · "OutOfStock" · "Impossible"
     string State,
 
-    bool Selected);
+    bool Selected,
+
+    // Артикулният номер на варианта, към който води ИЗБОРЪТ на тази стойност
+    // (Р75). Строи се тук, а не в изгледа: правилото иска матрицата, а два
+    // преписа на него — в Razor и в React — се разминават при първото
+    // непълно съчетание. `null` при невъзможна стойност.
+    string? VariantSku);
 
 /// <summary>
 /// Една ос на вариация, с бутоните си. `HelpText` е помощният текст на

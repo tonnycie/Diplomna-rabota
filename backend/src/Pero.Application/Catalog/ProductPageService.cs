@@ -401,11 +401,46 @@ public class ProductPageService : IProductPageService
                             .Sastoyanie(fakti, izbor, os.AttributeId, stoynost.Id)
                             .ToString(),
                         izbor.TryGetValue(os.AttributeId, out var izbrana)
-                            && izbrana == stoynost.Id))
+                            && izbrana == stoynost.Id,
+                        KamKoyVariant(varianti, izbor, os.AttributeId, stoynost.Id)))
                     .ToList()))
             .ToList();
 
         return Task.FromResult(selektori);
+    }
+
+    /// <summary>
+    /// Към кой вариант води натискането на една стойност.
+    ///
+    /// Първо се пробва ТОЧНОТО съчетание: текущият избор със сменена само
+    /// тази ос. Това е каквото посетителят очаква — „същата писалка, но
+    /// синя“.
+    ///
+    /// Когато такъв вариант няма (синьото не се прави с това перо), изборът
+    /// НЕ е задънен край: води се към първия вариант с тази стойност, пък
+    /// макар и с друго перо. Алтернативата — неактивен бутон — би казала на
+    /// посетителя „няма синьо“, което е невярно: синьо има, но с друго перо.
+    /// Невъзможно е само съчетанието, не стойността.
+    /// </summary>
+    private static string? KamKoyVariant(
+        List<VariantRed> varianti,
+        IReadOnlyDictionary<Guid, Guid> izbor,
+        Guid os,
+        Guid stoynost)
+    {
+        var nov = new Dictionary<Guid, Guid>(izbor) { [os] = stoynost };
+
+        if (VariantMatrix.Nameri(varianti.Select(ToFact), nov) is { } tochen)
+        {
+            return varianti.First(red => red.Id == tochen.VariantId).Sku;
+        }
+
+        return varianti
+            .FirstOrDefault(red =>
+                red.IsActive
+                && red.Axes.TryGetValue(os, out var negova)
+                && negova == stoynost)
+            ?.Sku;
     }
 
     /// <summary>
