@@ -23,11 +23,16 @@ public class SeoController : Controller
 {
     private readonly SeoPageFactory _pages;
     private readonly ICatalogService _katalog;
+    private readonly IProductPageService _stranica;
 
-    public SeoController(SeoPageFactory pages, ICatalogService katalog)
+    public SeoController(
+        SeoPageFactory pages,
+        ICatalogService katalog,
+        IProductPageService stranica)
     {
         _pages = pages;
         _katalog = katalog;
+        _stranica = stranica;
     }
 
     [HttpGet("/")]
@@ -43,11 +48,42 @@ public class SeoController : Controller
         return Stranica(page);
     }
 
+    /// <summary>
+    /// Продуктовата страница, рендирана от сървъра (Р1, Р67). Данните идват
+    /// от същата услуга, която отговаря и на React.
+    ///
+    /// **410 за свален от продажба продукт** (Р41, Р79) — и то СЪС страница,
+    /// не с празно тяло. Посетителят идва от търсачка или от стара връзка и
+    /// му трябва път напред: алтернативи от същата категория. Празен 410 е
+    /// верен към робота и безполезен за човека.
+    /// </summary>
     [HttpGet("/produkt/{slug}")]
-    public async Task<IActionResult> Product(string slug, CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+    public async Task<IActionResult> Product(
+        string slug,
+        [FromQuery] string? variant,
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _stranica.PageAsync(slug, variant, cancellationToken);
+
+        if (rezultat.Code == "catalog.product_withdrawn")
+        {
+            var svalen = await _pages.SvalenAsync(Request, cancellationToken);
+
+            Response.StatusCode = StatusCodes.Status410Gone;
+
+            return View("Shell", svalen);
+        }
+
+        if (!rezultat.Succeeded)
+        {
+            return NotFound();
+        }
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Product, PageSelector.PoAdres(slug),
+            produkt: rezultat.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Категорийната страница, рендирана от сървъра (решения Р1 и Р67).

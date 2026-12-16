@@ -7,6 +7,7 @@ using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
@@ -353,6 +354,27 @@ if (app.Environment.IsDevelopment())
 // своя точка и би стигнал до 404. След `UseStatusCodePages` е нарочно — 301 не е
 // грешка и не бива да минава през страницата за грешки.
 app.UseMiddleware<UrlRedirectMiddleware>();
+
+// Културата на заявката е българска (Етап 8.6). Razor изгледите форматират
+// числа с ТЕКУЩАТА култура: без този ред цената излиза „100.00 €“ вместо
+// „100,00 €“, а голяма сума — „1,234.56“ вместо „1 234,56“. Магазинът е
+// български и показва български числа.
+//
+// JSON-ът НЕ се влияе: `System.Text.Json` пише числа по спецификация, с
+// точка и без разделители, каквато и култура да е нагласена. Тоест React
+// получава същото, а форматирането там си е негова работа (`Intl`).
+//
+// `InvariantGlobalization = false` в проектния файл е условието това изобщо
+// да работи — затова и не бива да се пипа (същата настройка пази и
+// сравнението на кирилица в търсенето).
+var balgarski = new CultureInfo("bg-BG");
+
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(balgarski),
+    SupportedCultures = [balgarski],
+    SupportedUICultures = [balgarski],
+});
 
 // UseRouting изрично: политиките живеят на крайните точки, значи
 // ограничителят трябва да стои след избора на точка, за да знае коя

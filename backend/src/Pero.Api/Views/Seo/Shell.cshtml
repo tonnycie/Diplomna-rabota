@@ -61,6 +61,13 @@
                    броят ги има и без JavaScript (т. 1.5, критерий 7). *@
                 <partial name="_Katalog" model="katalog" />
             }
+            else if (Model.Product is { } produkt)
+            {
+                @* Продуктовата страница, рендирана от сървъра (Етап 8.6).
+                   Същото правило като при каталога: данните идват от същата
+                   услуга, която отговаря и на React. *@
+                <partial name="_Produkt" model="produkt" />
+            }
             else
             {
                 <h1>@Model.Heading</h1>

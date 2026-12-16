@@ -1,0 +1,45 @@
+@model (string Zaglavie, IReadOnlyList<Pero.Application.Catalog.CatalogCard> Karti)
+
+@* Списък от карти под продукта: съвместими консумативи, „подходящо за“ и
+   алтернативи. Една частица за трите, защото картата е една (Р74) — три
+   преписа биха се разминали при първото ново поле.
+
+   Картата тук е по-кратка от каталожната нарочно: тук тя е препратка, а не
+   предмет на решение. Име, марка, цена и наличност стигат. *@
+
+@if (Model.Karti.Count > 0)
+{
+    <section aria-label="@Model.Zaglavie">
+        <h2>@Model.Zaglavie</h2>
+        <ul>
+            @foreach (var karta in Model.Karti)
+            {
+                <li>
+                    <a href="@karta.Url">
+                        @if (karta.ImageMediaAssetId is { } snimka)
+                        {
+                            <img src="/media/@snimka/card" alt="@(karta.ImageAlt ?? karta.Name)"
+                                 loading="lazy" width="400" height="400" />
+                        }
+                        <span>@karta.Name</span>
+                    </a>
+
+                    <span>@karta.BrandName</span>
+
+                    @if (karta.MinPrice is { } cena)
+                    {
+                        <span>
+                            @(karta.IsPriceRange ? "от " : string.Empty)@cena.ToString("N2") €
+                            (@karta.MinPriceBgn!.Value.ToString("N2") лв.)
+                        </span>
+                    }
+
+                    @if (!karta.InStock)
+                    {
+                        <span>Изчерпан</span>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}
