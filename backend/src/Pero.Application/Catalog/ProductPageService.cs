@@ -130,7 +130,13 @@ public class ProductPageService : IProductPageService
             akcenti,
             svoystva,
 
-            produkt.EngravingAllowed
+            // Пита се СЕКЦИЯТА, не отметката. Патронче с вдигната отметка
+            // „гравиране“ е законно състояние в панела — матрицата 11.3 го
+            // отрязва, защото консуматив не се гравира. Отговор, който носи
+            // условията на гравиране за секция, която не се показва, е
+            // противоречие в себе си: витрината или ще ги покаже, или ще
+            // покаже половин секция.
+            sekcii.Contains(nameof(ProductSection.Engraving))
                 ? new ProductEngraving(
                     produkt.EngravingMaxChars,
                     produkt.EngravingPrice,
@@ -499,7 +505,6 @@ public class ProductPageService : IProductPageService
                 snimka.Role,
                 snimka.SortOrder,
                 snimka.AltText,
-                BibliotechenAlt = snimka.MediaAssetId == Guid.Empty ? null : (string?)null,
             })
             .ToListAsync(cancellationToken);
 
