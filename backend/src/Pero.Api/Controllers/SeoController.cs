@@ -98,11 +98,21 @@ public class SeoController : Controller
         return View("Shell", page);
     }
 
+    /// <summary>
+    /// Страницата на марка — същият списък като категорията, друга основа
+    /// (Р83). Дългът, който Етап 7 остави: дотук адресът връщаше заглавие и
+    /// канонически адрес, но нямаше съдържание.
+    /// </summary>
     [HttpGet("/marka/{slug}")]
-    public async Task<IActionResult> Brand(string slug, CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+    public async Task<IActionResult> Brand(string slug, CancellationToken cancellationToken)
+    {
+        var spisak = await _katalog.BrandAsync(slug, Zayavka(), cancellationToken);
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Brand, PageSelector.PoAdres(slug),
+            katalog: spisak.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Серията стои под марката си в адреса: „Sonnet“ сам не значи нищо, а
@@ -112,10 +122,15 @@ public class SeoController : Controller
     public async Task<IActionResult> Series(
         string brandSlug,
         string slug,
-        CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+        CancellationToken cancellationToken)
+    {
+        var spisak = await _katalog.SeriesAsync(brandSlug, slug, Zayavka(), cancellationToken);
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Series, PageSelector.PoAdres(slug, brandSlug),
+            katalog: spisak.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Отрезъкът носи вида на тага (`povod`, `poluchatel`, `profesiya`):
@@ -125,10 +140,15 @@ public class SeoController : Controller
     public async Task<IActionResult> Tag(
         string vid,
         string slug,
-        CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+        CancellationToken cancellationToken)
+    {
+        var spisak = await _katalog.TagAsync(vid, slug, Zayavka(), cancellationToken);
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Tag, PageSelector.PoAdres(slug, vid),
+            katalog: spisak.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Блогът идва в Етап 15. Дотогава адресът дава заглушка с `noindex`:

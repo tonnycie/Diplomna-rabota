@@ -69,6 +69,36 @@ public class CatalogController : ApiControllerBase
         return Otgovor(await _katalog.CategoryAsync(slug, Zayavka(), cancellationToken));
     }
 
+    /// <summary>
+    /// Трите други обхвата (Р83). Една и съща форма на отговора като
+    /// категорията — витрината рисува същата решетка със същите филтри и не
+    /// знае по какво е филтрирано.
+    /// </summary>
+    [HttpGet("brand/{slug}")]
+    public async Task<IActionResult> Brand(string slug, CancellationToken cancellationToken)
+    {
+        return Otgovor(await _katalog.BrandAsync(slug, Zayavka(), cancellationToken));
+    }
+
+    [HttpGet("brand/{brandSlug}/{seriesSlug}")]
+    public async Task<IActionResult> Series(
+        string brandSlug,
+        string seriesSlug,
+        CancellationToken cancellationToken)
+    {
+        return Otgovor(
+            await _katalog.SeriesAsync(brandSlug, seriesSlug, Zayavka(), cancellationToken));
+    }
+
+    [HttpGet("tag/{vid}/{slug}")]
+    public async Task<IActionResult> Tag(
+        string vid,
+        string slug,
+        CancellationToken cancellationToken)
+    {
+        return Otgovor(await _katalog.TagAsync(vid, slug, Zayavka(), cancellationToken));
+    }
+
     [HttpGet("search")]
     public async Task<IActionResult> Search(
         [FromQuery] string? q,
@@ -111,7 +141,7 @@ public class CatalogController : ApiControllerBase
             return Ok(rezultat.Value);
         }
 
-        var sastoyanie = rezultat.Code == "catalog.category_not_found"
+        var sastoyanie = rezultat.Code is "catalog.category_not_found" or "catalog.scope_not_found"
             ? StatusCodes.Status404NotFound
             : StatusCodes.Status400BadRequest;
 

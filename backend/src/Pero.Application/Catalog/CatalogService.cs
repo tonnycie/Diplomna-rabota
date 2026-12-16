@@ -106,6 +106,136 @@ public class CatalogService : ICatalogService
         return await StranicaAsync(glava, osnova, query, [], [], [], cancellationToken);
     }
 
+    /// <summary>
+    /// Марка, серия и таг минават по СЪЩИЯ път като категорията (Р83): сменя
+    /// се само основата на заявката и главата на страницата. Фасетите там са
+    /// „всички филтруеми“, както при търсенето — набор на категорията няма,
+    /// защото списъкът идва от различни категории.
+    /// </summary>
+    public async Task<Result<CatalogListPage>> BrandAsync(
+        string slug,
+        CatalogQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var marka = await _context.Brands
+            .AsNoTracking()
+            .FirstOrDefaultAsync(red => red.Slug == slug && red.IsActive, cancellationToken);
+
+        if (marka is null)
+        {
+            return Result<CatalogListPage>.Failure("catalog.scope_not_found", "Няма такава марка.");
+        }
+
+        var glava = new Glava(
+            marka.Name,
+            CategoryIntro.Intro(marka.Description),
+            CategoryIntro.Below(marka.Description),
+            PublicPaths.Brand(marka.Slug),
+            null);
+
+        return await StranicaAsync(
+            glava,
+            Publikuvani().Where(produkt => produkt.BrandId == marka.Id),
+            query,
+            [new CatalogCrumb(marka.Name, PublicPaths.Brand(marka.Slug))],
+            [],
+            [],
+            cancellationToken);
+    }
+
+    public async Task<Result<CatalogListPage>> SeriesAsync(
+        string brandSlug,
+        string seriesSlug,
+        CatalogQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        // Slug-ът на серията е уникален само в рамките на марката (Р20),
+        // затова условието е по двете наведнъж — търсене само по серията би
+        // намерило чужда „Sonnet“.
+        var seriya = await _context.ProductSeries
+            .AsNoTracking()
+            .Include(red => red.Brand)
+            .FirstOrDefaultAsync(
+                red => red.Slug == seriesSlug
+                    && red.IsActive
+                    && red.Brand != null
+                    && red.Brand.Slug == brandSlug
+                    && red.Brand.IsActive,
+                cancellationToken);
+
+        if (seriya?.Brand is not { } marka)
+        {
+            return Result<CatalogListPage>.Failure("catalog.scope_not_found", "Няма такава серия.");
+        }
+
+        var glava = new Glava(
+            $"{marka.Name} {seriya.Name}",
+            CategoryIntro.Intro(seriya.Description),
+            CategoryIntro.Below(seriya.Description),
+            PublicPaths.Series(marka.Slug, seriya.Slug),
+            null);
+
+        return await StranicaAsync(
+            glava,
+            Publikuvani().Where(produkt => produkt.ProductSeriesId == seriya.Id),
+            query,
+            [
+                new CatalogCrumb(marka.Name, PublicPaths.Brand(marka.Slug)),
+                new CatalogCrumb(seriya.Name, PublicPaths.Series(marka.Slug, seriya.Slug)),
+            ],
+            [],
+            [],
+            cancellationToken);
+    }
+
+    public async Task<Result<CatalogListPage>> TagAsync(
+        string vid,
+        string slug,
+        CatalogQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        // Видът идва от адреса като отрязък (`povod`, `poluchatel`,
+        // `profesiya`): един и същ slug може да значи повод и получател, и
+        // двата адреса са различни страници.
+        var kind = Enum.GetValues<TagKind>()
+            .Cast<TagKind?>()
+            .FirstOrDefault(red => PublicPaths.OtrezakNaVida(red!.Value) == vid);
+
+        if (kind is not { } vidNaTaga)
+        {
+            return Result<CatalogListPage>.Failure("catalog.scope_not_found", "Няма такъв вид таг.");
+        }
+
+        var tag = await _context.Tags
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                red => red.Slug == slug && red.Kind == vidNaTaga && red.IsActive,
+                cancellationToken);
+
+        if (tag is null)
+        {
+            return Result<CatalogListPage>.Failure("catalog.scope_not_found", "Няма такъв таг.");
+        }
+
+        var glava = new Glava(
+            tag.Name,
+            CategoryIntro.Intro(tag.Description),
+            CategoryIntro.Below(tag.Description),
+            PublicPaths.Tag(tag.Kind, tag.Slug) ?? "/",
+            null);
+
+        return await StranicaAsync(
+            glava,
+            Publikuvani().Where(produkt =>
+                _context.ProductTags.Any(vrazka =>
+                    vrazka.ProductId == produkt.Id && vrazka.TagId == tag.Id)),
+            query,
+            [new CatalogCrumb(tag.Name, PublicPaths.Tag(tag.Kind, tag.Slug) ?? "/")],
+            [],
+            [],
+            cancellationToken);
+    }
+
     public async Task<CatalogSuggestions> SuggestAsync(
         string? q,
         CancellationToken cancellationToken = default)
