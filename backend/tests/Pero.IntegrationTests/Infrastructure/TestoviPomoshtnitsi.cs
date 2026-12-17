@@ -501,6 +501,7 @@ public sealed record ProduktSvoystvoTyalo(
     int GroupSortOrder,
     int SortOrder,
     bool InCategorySet,
+    bool IsHighlight,
     SvoystvoStoynostTyalo[] Values);
 
 public sealed record SvoystvaTyalo(

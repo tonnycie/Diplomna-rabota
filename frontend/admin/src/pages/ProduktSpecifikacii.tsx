@@ -16,9 +16,16 @@ interface ProduktSpecifikaciiProps {
 interface Izbor {
   valueIds: string[];
   rawValue: string;
+  akcent: boolean;
 }
 
 const RECHNIKOVI = new Set(['Select', 'MultiSelect', 'Swatch']);
+
+/**
+ * Колко акцента препоръчва проучването. Над шест списъкът спира да се
+ * сканира — а блокът „Накратко“ съществува именно защото се сканира.
+ */
+const MNOGO_AKCENTI = 6;
 
 function otSarvara(specs: ProductSpecItem[]): Record<string, Izbor> {
   const izbori: Record<string, Izbor> = {};
@@ -29,6 +36,7 @@ function otSarvara(specs: ProductSpecItem[]): Record<string, Izbor> {
         .map((stoynost) => stoynost.attributeValueId)
         .filter((id): id is string => id !== null),
       rawValue: svoystvo.values.find((stoynost) => stoynost.rawValue !== null)?.rawValue ?? '',
+      akcent: svoystvo.isHighlight,
     };
   }
 
@@ -45,9 +53,18 @@ function kamZayavka(specs: ProductSpecItem[], izbori: Record<string, Izbor>): Pr
       continue;
     }
 
+    // Отметката е на АТРИБУТА, а редовете са по стойност: „материал: месинг
+    // и лак“ е едно свойство с две стойности и един акцент. Затова всеки ред
+    // на атрибута носи една и съща стойност — половин атрибут отметнат е
+    // невъзможно състояние.
     if (RECHNIKOVI.has(svoystvo.inputKind)) {
       for (const attributeValueId of izbor.valueIds) {
-        redove.push({ attributeId: svoystvo.attributeId, attributeValueId, rawValue: null });
+        redove.push({
+          attributeId: svoystvo.attributeId,
+          attributeValueId,
+          rawValue: null,
+          isHighlight: izbor.akcent,
+        });
       }
 
       continue;
@@ -60,6 +77,7 @@ function kamZayavka(specs: ProductSpecItem[], izbori: Record<string, Izbor>): Pr
         attributeId: svoystvo.attributeId,
         attributeValueId: null,
         rawValue: tekst,
+        isHighlight: izbor.akcent,
       });
     }
   }
@@ -109,6 +127,10 @@ export function ProduktSpecifikacii({ produktId, mozheDaPishe }: ProduktSpecifik
   });
 
   const spisak = svoystva.data?.specs ?? [];
+
+  // Броят акценти се чете от СЪСТОЯНИЕТО на екрана, не от отговора: иначе
+  // предупреждението ще се появява един запис по-късно от отметката.
+  const akcenti = Object.values(izbori).filter((izbor) => izbor.akcent).length;
 
   function zapishi(novi: Record<string, Izbor>) {
     setIzbori(novi);
@@ -165,6 +187,16 @@ export function ProduktSpecifikacii({ produktId, mozheDaPishe }: ProduktSpecifik
 
       {problem && <p className="forma__greshka">{problem}</p>}
 
+      {/* Предупреждение, не забрана: редакторът познава продукта си. Но над
+          шест акцента блокът „Накратко“ спира да се сканира — а той
+          съществува точно защото се сканира. */}
+      {akcenti > MNOGO_AKCENTI && (
+        <p className="forma__podskazka" role="status">
+          {akcenti} акцента. Над шест блокът „Накратко“ спира да се чете с поглед —
+          две до шест според типа на продукта.
+        </p>
+      )}
+
       {spisak.length === 0 && (
         <p className="prod-prazno">
           Категорията няма набор от свойства. Наборът се задава в екрана на
@@ -191,7 +223,9 @@ export function ProduktSpecifikacii({ produktId, mozheDaPishe }: ProduktSpecifik
               <EdnoSvoystvo
                 key={svoystvo.attributeId}
                 svoystvo={svoystvo}
-                izbor={izbori[svoystvo.attributeId] ?? { valueIds: [], rawValue: '' }}
+                izbor={
+                  izbori[svoystvo.attributeId] ?? { valueIds: [], rawValue: '', akcent: false }
+                }
                 mozheDaPishe={mozheDaPishe}
                 onSmyana={(izbor) => zapishi({ ...izbori, [svoystvo.attributeId]: izbor })}
                 onTekst={(izbor) =>
@@ -218,7 +252,40 @@ interface EdnoSvoystvoProps {
   onNapuskane: () => void;
 }
 
-function EdnoSvoystvo({
+/**
+ * Едно свойство: контролът му и отметката „Акцент“ под него.
+ *
+ * Отметката се вижда само когато свойството ИМА стойност: празно свойство не
+ * може да е акцент, а отметка, която не прави нищо, е покана за недоумение.
+ */
+function EdnoSvoystvo(props: EdnoSvoystvoProps) {
+  const { izbor, mozheDaPishe, onSmyana } = props;
+
+  const imaStoynost = izbor.valueIds.length > 0 || izbor.rawValue.trim().length > 0;
+
+  return (
+    <div className="prod-svoystvo">
+      <Kontrol {...props} />
+
+      {imaStoynost && (
+        <label className="prod-akcent">
+          <input
+            type="checkbox"
+            checked={izbor.akcent}
+            disabled={!mozheDaPishe}
+            onChange={(event) => onSmyana({ ...izbor, akcent: event.target.checked })}
+          />
+          Акцент
+          <span className="prod-akcent__pomosht">
+            Показва се в „Накратко“ над описанието.
+          </span>
+        </label>
+      )}
+    </div>
+  );
+}
+
+function Kontrol({
   svoystvo,
   izbor,
   mozheDaPishe,

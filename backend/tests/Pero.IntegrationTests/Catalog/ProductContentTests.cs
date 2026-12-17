@@ -293,6 +293,38 @@ public class ProductContentTests
         Assert.NotNull(Edna(zapisani, spisak).ValueName);
     }
 
+    /// <summary>
+    /// Р80: акцентът се записва и се чете обратно.
+    ///
+    /// Поуката от Етап 7.10, където панелът не пращаше новото поле и го
+    /// зануляваше при всеки запис: ново поле в заявката иска тест, че
+    /// ПРЕЖИВЯВА обиколката, а не само че съществува в DTO-то.
+    /// </summary>
+    [Fact]
+    public async Task Akcentat_se_zapisva_i_se_chete()
+    {
+        var (klient, token) = await AdminAsync();
+        var produkt = await ProduktAsync(klient, token, "pc10a");
+
+        var (chislo, _) = await SazdayAtributAsync(klient, token, "pc10a-dalzhina", "Number");
+
+        var zapisani = await ZapishiSvoystvaAsync(klient, token, produkt.Id, new object[]
+        {
+            new { attributeId = chislo, rawValue = "139", isHighlight = true },
+        });
+
+        Assert.True(Edno(zapisani, chislo).IsHighlight);
+
+        // И обратното: махането на отметката също преживява записа. Инак
+        // „включено“ би било еднопосочно.
+        var sled = await ZapishiSvoystvaAsync(klient, token, produkt.Id, new object[]
+        {
+            new { attributeId = chislo, rawValue = "139", isHighlight = false },
+        });
+
+        Assert.False(Edno(sled, chislo).IsHighlight);
+    }
+
     [Fact]
     public async Task Mnozhestveniyat_izbor_priema_nyakolko_stoynosti()
     {

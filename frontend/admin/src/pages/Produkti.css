@@ -173,6 +173,44 @@
   grid-column: 1 / -1;
 }
 
+/* Едно свойство: контролът му и отметката „Акцент“ под него (Р80). */
+.prod-svoystvo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.prod-svoystvo > .prod-pole--shiroko {
+  grid-column: auto;
+}
+
+.prod-akcent {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.prod-akcent__pomosht {
+  color: var(--mute);
+  font-size: 11.5px;
+}
+
+.prod-galeriya__broy {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+/* Под шестте — забележимо, но не тревожно: това е препоръка, не отказ. */
+.prod-galeriya__broy--malko {
+  color: var(--gold-dark);
+}
+
 .prod-fieldset {
   margin: 20px 0 0;
   padding: 14px 16px;

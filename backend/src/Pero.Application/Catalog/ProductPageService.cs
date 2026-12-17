@@ -211,7 +211,16 @@ public class ProductPageService : IProductPageService
         var redove = await _context.ProductVariants
             .AsNoTracking()
             .Where(variant => variant.ProductId == produkt)
+            // Подредбата решава кой вариант е по подразбиране (`PoPodrazbirane`
+            // взема първия наличен), затова тя трябва да е СМИСЛЕНА, а не само
+            // стабилна. Артикулният номер е вторият ключ, защото `SortOrder` е
+            // нула, докато търговецът не я е пипал — а подредба само по `Id`
+            // връща случаен вариант: идентификаторите са Guid v7, които са
+            // нарастващи по МИЛИСЕКУНДА, и варианти, записани в една и съща
+            // милисекунда, се подреждат на случаен принцип. Точно това въртеше
+            // цената на продуктовата страница от пуск на пуск.
             .OrderBy(variant => variant.SortOrder)
+            .ThenBy(variant => variant.Sku)
             .ThenBy(variant => variant.Id)
             .Select(variant => new
             {

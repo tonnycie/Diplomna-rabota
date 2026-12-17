@@ -102,6 +102,13 @@ export interface ProductSpecItem {
    */
   inCategorySet: boolean;
 
+  /**
+   * Акцент (Р80): показва ли се това свойство в блока „Накратко“ над
+   * описанието на продуктовата страница. Отметката е на АТРИБУТА, не на
+   * отделната стойност.
+   */
+  isHighlight: boolean;
+
   values: ProductSpecValue[];
 }
 
@@ -117,6 +124,9 @@ export interface ProductSpecInput {
   attributeId: string;
   attributeValueId: string | null;
   rawValue: string | null;
+
+  /** Акцент (Р80). Праща се с всеки ред на атрибута. */
+  isHighlight: boolean;
 }
 
 export function vzemiSpecifikaciite(produkt: string): Promise<ProductSpecsResult> {

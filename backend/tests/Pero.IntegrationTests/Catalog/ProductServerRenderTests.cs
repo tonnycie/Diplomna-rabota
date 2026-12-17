@@ -243,6 +243,26 @@ public class ProductServerRenderTests
         Assert.Contains($"/produkt/{scena.PisalkaSlug}", seriya);
     }
 
+    /// <summary>
+    /// Вариантът по подразбиране е първият НАЛИЧЕН по смислена подредба, а не
+    /// какъвто база данни върне. Сцената има три варианта с нулева подредба:
+    /// „k8-CH-EF“ (100 лв., наличен), „k8-CH-M“ (120 лв., изчерпан) и
+    /// „k8-SI-EF“ (110 лв., наличен). При подредба само по идентификатор
+    /// страницата се отваряше ту на единия, ту на другия — Guid v7 са
+    /// нарастващи по милисекунда, а трите варианта се записват в една и съща.
+    /// </summary>
+    [Fact]
+    public async Task Variantat_po_podrazbirane_ne_zavisi_ot_reda_na_zapis()
+    {
+        var (klient, scena) = await ScenaAsync();
+
+        var html = await HtmlAsync(klient, $"/produkt/{scena.PisalkaSlug}");
+
+        Assert.Contains("<strong>100,00 €</strong>", html);
+        Assert.Contains(scena.SkuCherenEF, html);
+        Assert.DoesNotContain("<strong>110,00 €</strong>", html);
+    }
+
     private async Task<(HttpClient Klient, ProduktScena Scena)> ScenaAsync()
     {
         var klient = await _fabrika.KlientAsync();
