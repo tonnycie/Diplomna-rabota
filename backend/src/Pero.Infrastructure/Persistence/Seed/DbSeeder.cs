@@ -29,7 +29,10 @@ public static class DbSeeder
 
         await context.Database.MigrateAsync(cancellationToken);
 
-        foreach (var roleName in Roles.All)
+        // `Vsichki`, не `All`: вторият е само служебните роли (онези, които
+        // администраторът присвоява), а базата трябва да има и клиентската —
+        // регистрацията от витрината я присвоява (Р84).
+        foreach (var roleName in Roles.Vsichki)
         {
             if (await roleManager.RoleExistsAsync(roleName))
             {
