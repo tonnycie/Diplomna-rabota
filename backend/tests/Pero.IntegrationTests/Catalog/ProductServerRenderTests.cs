@@ -198,6 +198,24 @@ public class ProductServerRenderTests
         Assert.Contains("noindex", html);
     }
 
+    /// <summary>
+    /// Критерий 8 докрай: 410 с АЛТЕРНАТИВИ, не само с текст. Страницата дълго
+    /// казваше „вижте какво друго предлагаме“ и не показваше нищо — обещание,
+    /// което сама не изпълнява. Алтернативите са от същата категория (Р82) и
+    /// идват от същата заявка като на продуктовата страница.
+    /// </summary>
+    [Fact]
+    public async Task Stranicata_na_410_nosi_alternativi()
+    {
+        var (klient, scena) = await ScenaAsync();
+
+        using var otgovor = await klient.GetAsync($"/produkt/{scena.SvalenSlug}");
+        var html = await otgovor.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.Gone, otgovor.StatusCode);
+        Assert.Contains($"/produkt/{scena.PisalkaSlug}", html);
+    }
+
     [Fact]
     public async Task Nepoznat_adres_dava_404()
     {

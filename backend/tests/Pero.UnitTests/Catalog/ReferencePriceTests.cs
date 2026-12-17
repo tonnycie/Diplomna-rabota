@@ -59,6 +59,48 @@ public class ReferencePriceTests
         Assert.Equal(100m, ReferencePrice.Zachertana(istoriya, Sega, 80m));
     }
 
+    /// <summary>
+    /// Историята пази и реда, с който е станало самото намаление — базата го
+    /// пише при всяка промяна. Броен заедно с останалите, той прави най-ниската
+    /// цена равна на текущата и зачертано не се полага НИКОГА веднага след
+    /// намаление, тоест точно когато се полага.
+    ///
+    /// Останалите тестове тук подаваха история БЕЗ текущата цена и затова
+    /// мълчаха; проверката на Етап 8 го намери през API-то.
+    /// </summary>
+    [Fact]
+    public void Redat_na_samoto_namalenie_ne_otmenya_zachertanoto()
+    {
+        var istoriya = new[] { Predi(20, 130m), Predi(0, 100m) };
+
+        Assert.Equal(130m, ReferencePrice.Zachertana(istoriya, Sega, 100m));
+    }
+
+    /// <summary>
+    /// Но цена, която е била в сила и ПО-РАНО в прозореца, отменя зачертаното:
+    /// 100 → 130 → 100 за един месец не е намаление, а връщане. Точно това
+    /// забранява чл. 6а, и точно това отличава правилото от „редовната цена“.
+    /// </summary>
+    [Fact]
+    public void Varnata_cena_ne_e_namalenie()
+    {
+        var istoriya = new[] { Predi(25, 100m), Predi(10, 130m), Predi(0, 100m) };
+
+        Assert.Null(ReferencePrice.Zachertana(istoriya, Sega, 100m));
+    }
+
+    /// <summary>
+    /// Две последователни записвания на една и съща цена (повторен запис от
+    /// панела) не бива да местят началото на прозореца: отрязват се и двете.
+    /// </summary>
+    [Fact]
+    public void Povtorniyat_zapis_na_sashtata_cena_ne_mesti_prozoreca()
+    {
+        var istoriya = new[] { Predi(20, 130m), Predi(1, 100m), Predi(0, 100m) };
+
+        Assert.Equal(130m, ReferencePrice.Zachertana(istoriya, Sega, 100m));
+    }
+
     [Fact]
     public void Bez_namalenie_nyama_zachertano()
     {

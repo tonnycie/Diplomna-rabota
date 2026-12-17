@@ -81,7 +81,30 @@ public static class ReferencePrice
         DateTimeOffset sega,
         decimal tekushta)
     {
-        var nayNiska = NayNiska(istoriya, sega);
+        // Прозорецът е „30 дни ПРЕДИ намалението“, не „30 дни преди днес“, а
+        // историята пази и реда, с който е станало самото намаление. Броен
+        // заедно с останалите, той прави най-ниската цена равна на текущата и
+        // зачертано не се полага НИКОГА веднага след намаление — тоест точно
+        // когато се полага. Затова редовете, установили текущата цена, се
+        // отрязват и прозорецът тече от момента, в който тя е влязла в сила.
+        //
+        // Единичните тестове не го хванаха, защото подаваха история БЕЗ реда
+        // за текущата цена; базата го пише при всяка промяна.
+        var podredeni = istoriya.OrderBy(red => red.At).ToList();
+        var vlyazla = sega;
+
+        for (var nomer = podredeni.Count - 1; nomer >= 0; nomer--)
+        {
+            if (podredeni[nomer].Price != tekushta)
+            {
+                break;
+            }
+
+            vlyazla = podredeni[nomer].At;
+        }
+
+        var predi = podredeni.Where(red => red.At < vlyazla);
+        var nayNiska = NayNiska(predi, vlyazla);
 
         if (nayNiska is not { } referentna)
         {

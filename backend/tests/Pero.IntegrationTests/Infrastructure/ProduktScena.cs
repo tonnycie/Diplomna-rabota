@@ -191,10 +191,14 @@ public static partial class ProduktScenata
         Variant(baza, patronche, 6m, 50, $"{Prefiks}-PA", []);
         Snimka(baza, patronche, 0, ProductImageRole.Main, "Патронче");
 
+        // Посоката е една и домейнът я казва: `ProductId` е КОНСУМАТИВЪТ,
+        // `CompatibleWithProductId` — инструментът, на който пасва. Сцената
+        // дълго го пишеше наопаки и се съгласуваше с еднакво обърнатата
+        // услуга, затова двата теста минаваха, а витрината показваше празно.
         baza.ProductCompatibility.Add(new ProductCompatibility
         {
-            ProductId = pisalka.Id,
-            CompatibleWithProductId = patronche.Id,
+            ProductId = patronche.Id,
+            CompatibleWithProductId = pisalka.Id,
             SortOrder = 0,
         });
 

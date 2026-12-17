@@ -31,4 +31,15 @@ public interface IProductPageService
         string slug,
         string? variant,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Алтернативите на СВАЛЕН продукт — за страницата, която придружава 410
+    /// (Р79). `PageAsync` отказва за такъв продукт и затова не може да ги
+    /// даде: 410 казва на търсачката „няма да се върне“, а страницата трябва
+    /// да каже на човека къде да отиде. Празен списък значи, че в категорията
+    /// няма друго — тогава страницата води към каталога.
+    /// </summary>
+    Task<IReadOnlyList<CatalogCard>> WithdrawnAlternativesAsync(
+        string slug,
+        CancellationToken cancellationToken = default);
 }

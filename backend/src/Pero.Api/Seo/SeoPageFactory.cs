@@ -159,6 +159,7 @@ public class SeoPageFactory
     /// </summary>
     public async Task<SeoPage> SvalenAsync(
         HttpRequest request,
+        IReadOnlyList<CatalogCard> alternativi,
         CancellationToken cancellationToken = default)
     {
         var nastroyki = await _seo.GetAsync(cancellationToken);
@@ -171,8 +172,15 @@ public class SeoPageFactory
             CanonicalUrl = CanonicalUrl.Palen(proizhod, request.Path, []),
             SiteName = nastroyki.Site.Name,
             Heading = "Този продукт вече не се продава",
-            Intro = "Свалихме го от продажба. Вижте какво друго предлагаме в каталога.",
+
+            // Уводът зависи от това ИМА ЛИ накъде: „вижте какво друго“ под
+            // празна страница е обещание, което страницата не изпълнява.
+            Intro = alternativi.Count == 0
+                ? "Свалихме го от продажба. Разгледайте каталога."
+                : "Свалихме го от продажба. Ето какво друго предлагаме.",
+
             Robots = MetaRobots.NoIndexFollow,
+            Alternatives = alternativi,
         };
     }
 

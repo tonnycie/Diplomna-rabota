@@ -21,7 +21,11 @@ public sealed record ProduktOsStoynostTyalo(
     string? SwatchHex2,
     Guid? SwatchMediaAssetId,
     string State,
-    bool Selected);
+    bool Selected,
+
+    // Към кой вариант води изборът на тази стойност. `null` при невъзможната
+    // (Р76): тя е видима и неактивна.
+    string? VariantSku);
 
 public sealed record ProduktOsTyalo(
     Guid AttributeId,

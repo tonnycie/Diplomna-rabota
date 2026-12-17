@@ -62,6 +62,12 @@ public class ProductPageService : IProductPageService
                 "catalog.product_withdrawn", "Продуктът е свален от продажба.");
         }
 
+        // Черновата НЕ е отказ: редакторът трябва да види страницата, преди
+        // да я публикува (същото правило като в Етап 6). Но тя носи `noindex`
+        // — затова състоянието излиза в отговора. До проверката на Етап 8
+        // правилото беше само записано в интерфейса: страницата се отваряше,
+        // а `meta robots` идваше от настройките по адрес, тоест „index“.
+
         var varianti = await VariantiAsync(produkt.Id, cancellationToken);
         var osi = await OsiAsync(produkt.Id, cancellationToken);
         var izbran = IzberiVariant(varianti, variant);
@@ -76,8 +82,15 @@ public class ProductPageService : IProductPageService
             .Take(ProductSections.MaksimumAkcenti)
             .ToList();
 
-        var savmestimi = await SavmestimiAsync(produkt.Id, obratno: false, cancellationToken);
-        var podhodyashto = await SavmestimiAsync(produkt.Id, obratno: true, cancellationToken);
+        // Посоката в таблицата е една: `ProductId` е КОНСУМАТИВЪТ, а
+        // `CompatibleWithProductId` — инструментът, на който пасва. Значи
+        // „съвместими консумативи“ при инструмента чете ОБРАТНАТА колона, а
+        // „подходящо за“ при консуматива — правата. Беше наопаки до проверката
+        // на Етап 8: писалката показваше своите инструменти (празно), а
+        // патрончето — своите консумативи (пак празно), и двете секции мълчаха
+        // една за друга, без нито една грешка.
+        var savmestimi = await SavmestimiAsync(produkt.Id, obratno: true, cancellationToken);
+        var podhodyashto = await SavmestimiAsync(produkt.Id, obratno: false, cancellationToken);
         var alternativi = await AlternativiAsync(produkt, cancellationToken);
 
         var fakti = new ProductFacts(
@@ -159,7 +172,24 @@ public class ProductPageService : IProductPageService
 
             ceni.Count == 0 ? null : ceni.Min(),
             ceni.Count == 0 ? null : ceni.Max(),
-            varianti.Any(red => red.IsActive && red.Stock > 0)));
+            varianti.Any(red => red.IsActive && red.Stock > 0),
+            produkt.Status == ProductStatus.Draft));
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<CatalogCard>> WithdrawnAlternativesAsync(
+        string slug,
+        CancellationToken cancellationToken = default)
+    {
+        var produkt = await _context.Products
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                red => red.Slug == slug && red.Status == ProductStatus.Hidden,
+                cancellationToken);
+
+        return produkt is null
+            ? []
+            : await AlternativiAsync(produkt, cancellationToken);
     }
 
     // --- Вариантите --------------------------------------------------------
@@ -399,19 +429,31 @@ public class ProductPageService : IProductPageService
                 os.HelpText,
                 os.Kind.ToString(),
                 os.Values
-                    .Select(stoynost => new ProductAxisValue(
-                        stoynost.Id,
-                        stoynost.Name,
-                        stoynost.ShortLabel,
-                        stoynost.SwatchHex,
-                        stoynost.SwatchHex2,
-                        stoynost.SwatchMediaAssetId,
-                        VariantMatrix
-                            .Sastoyanie(fakti, izbor, os.AttributeId, stoynost.Id)
-                            .ToString(),
-                        izbor.TryGetValue(os.AttributeId, out var izbrana)
-                            && izbrana == stoynost.Id,
-                        KamKoyVariant(varianti, izbor, os.AttributeId, stoynost.Id)))
+                    .Select(stoynost =>
+                    {
+                        var sastoyanie = VariantMatrix
+                            .Sastoyanie(fakti, izbor, os.AttributeId, stoynost.Id);
+
+                        return new ProductAxisValue(
+                            stoynost.Id,
+                            stoynost.Name,
+                            stoynost.ShortLabel,
+                            stoynost.SwatchHex,
+                            stoynost.SwatchHex2,
+                            stoynost.SwatchMediaAssetId,
+                            sastoyanie.ToString(),
+                            izbor.TryGetValue(os.AttributeId, out var izbrana)
+                                && izbrana == stoynost.Id,
+
+                            // Невъзможната стойност никъде не води (Р76): тя е
+                            // видима и НЕАКТИВНА. Иначе Razor я рисува като
+                            // неактивен надпис, а React ѝ дава връзка — и
+                            // критерий 7 („същото без JavaScript“) пада заради
+                            // едно поле.
+                            sastoyanie == AxisValueState.Impossible
+                                ? null
+                                : KamKoyVariant(varianti, izbor, os.AttributeId, stoynost.Id));
+                    })
                     .ToList()))
             .ToList();
 
@@ -425,11 +467,13 @@ public class ProductPageService : IProductPageService
     /// тази ос. Това е каквото посетителят очаква — „същата писалка, но
     /// синя“.
     ///
-    /// Когато такъв вариант няма (синьото не се прави с това перо), изборът
-    /// НЕ е задънен край: води се към първия вариант с тази стойност, пък
-    /// макар и с друго перо. Алтернативата — неактивен бутон — би казала на
-    /// посетителя „няма синьо“, което е невярно: синьо има, но с друго перо.
-    /// Невъзможно е само съчетанието, не стойността.
+    /// Когато такъв вариант няма, но стойността ИМА свой вариант с друга
+    /// стойност по другата ос, изборът не е задънен край: води се към първия
+    /// такъв. Това е случаят на непълното съчетание — стойността съществува,
+    /// просто не с този избор по другите оси.
+    ///
+    /// Извиква се само за стойности, които НЕ са невъзможни: невъзможната е
+    /// неактивна по Р76 и повикващият ѝ дава `null`.
     /// </summary>
     private static string? KamKoyVariant(
         List<VariantRed> varianti,

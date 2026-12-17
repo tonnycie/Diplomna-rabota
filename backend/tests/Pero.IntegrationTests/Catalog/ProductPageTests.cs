@@ -103,6 +103,28 @@ public class ProductPageTests
     }
 
     /// <summary>
+    /// Невъзможната стойност никъде не води (Р76), а изчерпаната води към
+    /// своя вариант: изчерпаното е състояние на наличността, не на матрицата,
+    /// и страницата му казва „изчерпан“, вместо да го скрива.
+    ///
+    /// Полето е важно точно заради двете рендирания: Razor рисува
+    /// невъзможното като неактивен надпис, а React чете `VariantSku`. Докато
+    /// услугата даваше номер и за невъзможното, двете показваха различно — и
+    /// критерий 7 („същото без JavaScript“) падаше заради едно поле.
+    /// </summary>
+    [Fact]
+    public async Task Nevazmozhnata_stoynost_nikade_ne_vodi()
+    {
+        var (klient, scena) = await ScenaAsync();
+
+        var sSin = await StranicaAsync(klient, scena.PisalkaSlug, scena.SkuSinEF);
+        var sCheren = await StranicaAsync(klient, scena.PisalkaSlug, scena.SkuCherenEF);
+
+        Assert.Null(Stoynost(sSin, scena.PeroId, scena.MId).VariantSku);
+        Assert.Equal(scena.SkuCherenM, Stoynost(sCheren, scena.PeroId, scena.MId).VariantSku);
+    }
+
+    /// <summary>
     /// О33 за вариантите: изборът на цвят НЕ прави останалите цветове
     /// невъзможни — своята ос не се брои срещу себе си. Инак вторият цвят
     /// става недостижим и посетителят трябва да нулира избора си.

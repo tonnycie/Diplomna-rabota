@@ -67,7 +67,8 @@ public class SeoController : Controller
 
         if (rezultat.Code == "catalog.product_withdrawn")
         {
-            var svalen = await _pages.SvalenAsync(Request, cancellationToken);
+            var alternativi = await _stranica.WithdrawnAlternativesAsync(slug, cancellationToken);
+            var svalen = await _pages.SvalenAsync(Request, alternativi, cancellationToken);
 
             Response.StatusCode = StatusCodes.Status410Gone;
 
