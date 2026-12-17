@@ -3,6 +3,7 @@ import { Footer } from './components/footer/Footer';
 import { Header } from './components/header/Header';
 import { KatalogPage } from './pages/KatalogPage';
 import { NachalnaPage } from './pages/NachalnaPage';
+import { ProduktPage } from './pages/ProduktPage';
 
 /**
  * Изгледът се избира по адреса, без библиотека за маршрути (решение Р73).
@@ -11,10 +12,13 @@ import { NachalnaPage } from './pages/NachalnaPage';
  * HTML, React го поема. Тоест маршрутизирането вече е направено веднъж — тук
  * остава само изборът кой компонент да поеме вече определената страница.
  *
- * Адресите, които още нямат изглед (продукт, марка, серия, тагове, блог),
- * остават на сървърното рендиране: Етап 8 рисува продуктовата страница,
- * Етап 15 — блога. Дотогава React не ги пипа и те изглеждат както сървърът
- * ги е върнал.
+ * Адресите, които още нямат изглед (блог), остават на сървърното рендиране:
+ * Етап 15 рисува блога. Дотогава React не ги пипа и те изглеждат както
+ * сървърът ги е върнал.
+ *
+ * Марката, серията и тагът минават през `KatalogPage` (Р83): те са същият
+ * списък с друга основа, значи и същият изглед. Отделен компонент за тях би
+ * бил трети препис на решетката.
  */
 export function App() {
   const adres = useAdres();
@@ -30,7 +34,23 @@ export function App() {
     );
   }
 
-  if (adres.path.startsWith('/kategoriya/') || adres.path === '/tarsene') {
+  if (adres.path.startsWith('/produkt/')) {
+    return (
+      <>
+        <Skip />
+        <Header />
+        <ProduktPage adres={adres} />
+        <Footer />
+      </>
+    );
+  }
+
+  if (
+    adres.path.startsWith('/kategoriya/') ||
+    adres.path.startsWith('/marka/') ||
+    adres.path.startsWith('/podaraci/') ||
+    adres.path === '/tarsene'
+  ) {
     return (
       <>
         <Skip />

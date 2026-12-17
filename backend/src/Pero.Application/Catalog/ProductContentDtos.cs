@@ -78,6 +78,12 @@ public record ProductSpecItem(
     // Връща се нарочно, за да я види редакторът и да реши — тихото триене
     // при преместване би изхвърлило работа без следа.
     bool InCategorySet,
+
+    // Акцент (Р80): показва ли се това свойство в блока „Накратко“ над
+    // описанието. Отметката е на АТРИБУТА за този продукт, не на отделната
+    // стойност — „материал: месинг и лак“ е един акцент с две стойности.
+    bool IsHighlight,
+
     IReadOnlyList<ProductSpecValue> Values);
 
 /// <summary>
@@ -96,7 +102,12 @@ public record ProductSpecsResult(
 public record ProductSpecInput(
     Guid AttributeId,
     Guid? AttributeValueId,
-    string? RawValue);
+    string? RawValue,
+
+    // Акцент (Р80). Панелът го праща с ВСЕКИ ред на атрибута: отметката е на
+    // атрибута, а редовете са по стойност, значи половин атрибут отметнат е
+    // невъзможно състояние и не бива да се пише.
+    bool IsHighlight = false);
 
 /// <summary>Всички спецификации наведнъж. Празен списък значи „никакви“.</summary>
 public record ProductSpecsRequest(IReadOnlyList<ProductSpecInput> Specs);

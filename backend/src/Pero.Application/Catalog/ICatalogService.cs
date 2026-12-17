@@ -58,6 +58,40 @@ public interface ICatalogService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Списъкът на една марка (решение Р83).
+    ///
+    /// Четирите обхвата — категория, марка, серия, таг — са ЕДИН списък с
+    /// различна основа. Разделени на четири услуги, те биха се разминали при
+    /// първия нов филтър, а посетителят вижда една и съща решетка.
+    /// Отказва с `catalog.scope_not_found` за непозната или изключена марка.
+    /// </summary>
+    Task<Result<CatalogListPage>> BrandAsync(
+        string slug,
+        CatalogQuery query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Списъкът на една серия. Серията стои ПОД марката си в адреса (Р20):
+    /// „Sonnet“ сам не значи нищо, а slug-ът ѝ е уникален само в рамките на
+    /// марката.
+    /// </summary>
+    Task<Result<CatalogListPage>> SeriesAsync(
+        string brandSlug,
+        string seriesSlug,
+        CatalogQuery query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Списъкът на един таг. Отрязъкът носи вида (`povod`, `poluchatel`,
+    /// `profesiya`), защото един и същ slug може да значи повод и получател.
+    /// </summary>
+    Task<Result<CatalogListPage>> TagAsync(
+        string vid,
+        string slug,
+        CatalogQuery query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Подсказките за хедъра. Под <see cref="CatalogLimits.MinimumZnaciZaTarsene"/>
     /// знака връща празно, не всичко: заявка от две букви съвпада с половин
     /// каталог и подсказката става шум.

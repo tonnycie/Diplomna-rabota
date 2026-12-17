@@ -23,11 +23,16 @@ public class SeoController : Controller
 {
     private readonly SeoPageFactory _pages;
     private readonly ICatalogService _katalog;
+    private readonly IProductPageService _stranica;
 
-    public SeoController(SeoPageFactory pages, ICatalogService katalog)
+    public SeoController(
+        SeoPageFactory pages,
+        ICatalogService katalog,
+        IProductPageService stranica)
     {
         _pages = pages;
         _katalog = katalog;
+        _stranica = stranica;
     }
 
     [HttpGet("/")]
@@ -43,11 +48,43 @@ public class SeoController : Controller
         return Stranica(page);
     }
 
+    /// <summary>
+    /// Продуктовата страница, рендирана от сървъра (Р1, Р67). Данните идват
+    /// от същата услуга, която отговаря и на React.
+    ///
+    /// **410 за свален от продажба продукт** (Р41, Р79) — и то СЪС страница,
+    /// не с празно тяло. Посетителят идва от търсачка или от стара връзка и
+    /// му трябва път напред: алтернативи от същата категория. Празен 410 е
+    /// верен към робота и безполезен за човека.
+    /// </summary>
     [HttpGet("/produkt/{slug}")]
-    public async Task<IActionResult> Product(string slug, CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+    public async Task<IActionResult> Product(
+        string slug,
+        [FromQuery] string? variant,
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _stranica.PageAsync(slug, variant, cancellationToken);
+
+        if (rezultat.Code == "catalog.product_withdrawn")
+        {
+            var alternativi = await _stranica.WithdrawnAlternativesAsync(slug, cancellationToken);
+            var svalen = await _pages.SvalenAsync(Request, alternativi, cancellationToken);
+
+            Response.StatusCode = StatusCodes.Status410Gone;
+
+            return View("Shell", svalen);
+        }
+
+        if (!rezultat.Succeeded)
+        {
+            return NotFound();
+        }
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Product, PageSelector.PoAdres(slug),
+            produkt: rezultat.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Категорийната страница, рендирана от сървъра (решения Р1 и Р67).
@@ -98,11 +135,21 @@ public class SeoController : Controller
         return View("Shell", page);
     }
 
+    /// <summary>
+    /// Страницата на марка — същият списък като категорията, друга основа
+    /// (Р83). Дългът, който Етап 7 остави: дотук адресът връщаше заглавие и
+    /// канонически адрес, но нямаше съдържание.
+    /// </summary>
     [HttpGet("/marka/{slug}")]
-    public async Task<IActionResult> Brand(string slug, CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+    public async Task<IActionResult> Brand(string slug, CancellationToken cancellationToken)
+    {
+        var spisak = await _katalog.BrandAsync(slug, Zayavka(), cancellationToken);
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Brand, PageSelector.PoAdres(slug),
+            katalog: spisak.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Серията стои под марката си в адреса: „Sonnet“ сам не значи нищо, а
@@ -112,10 +159,15 @@ public class SeoController : Controller
     public async Task<IActionResult> Series(
         string brandSlug,
         string slug,
-        CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+        CancellationToken cancellationToken)
+    {
+        var spisak = await _katalog.SeriesAsync(brandSlug, slug, Zayavka(), cancellationToken);
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Series, PageSelector.PoAdres(slug, brandSlug),
+            katalog: spisak.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Отрезъкът носи вида на тага (`povod`, `poluchatel`, `profesiya`):
@@ -125,10 +177,15 @@ public class SeoController : Controller
     public async Task<IActionResult> Tag(
         string vid,
         string slug,
-        CancellationToken cancellationToken) =>
-        Stranica(await _pages.BuildAsync(
+        CancellationToken cancellationToken)
+    {
+        var spisak = await _katalog.TagAsync(vid, slug, Zayavka(), cancellationToken);
+
+        return Stranica(await _pages.BuildAsync(
             Request, SeoPageKind.Tag, PageSelector.PoAdres(slug, vid),
+            katalog: spisak.Value,
             cancellationToken: cancellationToken));
+    }
 
     /// <summary>
     /// Блогът идва в Етап 15. Дотогава адресът дава заглушка с `noindex`:

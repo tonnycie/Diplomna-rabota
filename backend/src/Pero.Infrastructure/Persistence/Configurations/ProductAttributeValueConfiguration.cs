@@ -39,6 +39,12 @@ public class ProductAttributeValueConfiguration : IEntityTypeConfiguration<Produ
         // искаше като нов индекс — не е нужен.
         builder.HasIndex(svoystvo => svoystvo.AttributeValueId);
 
+        // Акцентите се четат за ЕДИН продукт, винаги филтрирани (Р80).
+        // Филтрираният индекс пази само отметнатите редове: те са 2–6 на
+        // продукт, а таблицата расте с десетки на продукт.
+        builder.HasIndex(svoystvo => new { svoystvo.ProductId, svoystvo.IsHighlight })
+            .HasFilter("[IsHighlight] = 1");
+
         builder.HasOne(svoystvo => svoystvo.Product)
             .WithMany()
             .HasForeignKey(svoystvo => svoystvo.ProductId)

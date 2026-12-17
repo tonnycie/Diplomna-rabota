@@ -200,6 +200,7 @@ public class ProductContentService : IProductContentService
                 ValueSortOrder = svoystvo.AttributeValue == null
                     ? 0
                     : svoystvo.AttributeValue.SortOrder,
+                svoystvo.IsHighlight,
             })
             .ToListAsync(cancellationToken);
 
@@ -243,6 +244,15 @@ public class ProductContentService : IProductContentService
                         red.RawValue))
                     .ToList());
 
+        // Акцентът е на АТРИБУТА за този продукт, а редовете са по стойност:
+        // „материал: месинг и лак“ е едно свойство с две стойности и един
+        // акцент. Затова питането е „поне един ред отметнат“, а записът
+        // отбелязва всички редове на атрибута.
+        var akcenti = stoynosti
+            .Where(red => red.IsHighlight)
+            .Select(red => red.AttributeId)
+            .ToHashSet();
+
         var redoveNaNabora = vNabora.ToHashSet();
 
         var svoystva = atributi
@@ -264,6 +274,7 @@ public class ProductContentService : IProductContentService
                 atribut.GroupSortOrder,
                 atribut.SortOrder,
                 redoveNaNabora.Contains(atribut.Id),
+                akcenti.Contains(atribut.Id),
                 poAtribut.GetValueOrDefault(atribut.Id) ?? []))
             .ToList();
 
@@ -314,6 +325,7 @@ public class ProductContentService : IProductContentService
                     && iskan.AttributeValueId == red.AttributeValueId);
 
                 red.RawValue = Prazno(nov.RawValue);
+                red.IsHighlight = nov.IsHighlight;
 
                 continue;
             }
@@ -339,6 +351,7 @@ public class ProductContentService : IProductContentService
                 AttributeId = red.AttributeId,
                 AttributeValueId = red.AttributeValueId,
                 RawValue = Prazno(red.RawValue),
+                IsHighlight = red.IsHighlight,
             });
 
             nalichni.Add((red.AttributeId, red.AttributeValueId));

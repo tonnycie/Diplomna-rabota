@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Adres } from '../adres';
 import { apiGet } from '../api/client';
 import {
+  adresNaApi,
   bezFiltri,
   sas,
   sObarnatFiltar,
@@ -89,12 +90,13 @@ export function KatalogPage({ adres }: { adres: Adres }) {
     setZarezhdaOshte(true);
 
     try {
+      // Адресът се строи от СЪЩИЯ помощник, който ползва и `useKatalog`:
+      // два преписа биха се разминали при първия нов обхват — а точно това
+      // стана в Етап 8.5, когато марката и тагът се добавиха.
       const query = sStranica(adres.search, sledvashta);
-      const adresNaApi = adres.path.startsWith('/kategoriya/')
-        ? `/api/catalog/category/${encodeURIComponent(adres.path.slice('/kategoriya/'.length))}`
-        : '/api/catalog/search';
-
-      const sled = await apiGet<KatalogStranica>(sas(adresNaApi, query));
+      const sled = await apiGet<KatalogStranica>(
+        adresNaApi(adres.path, query === '' ? '' : `?${query}`),
+      );
 
       setDopalnitelni((predishni) => [...predishni, ...sled.items]);
       setPoslednaZaredena(sledvashta);

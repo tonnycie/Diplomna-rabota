@@ -1,0 +1,174 @@
+import { useQuery } from '@tanstack/react-query';
+
+import { apiGet } from './client';
+import type { Karta, Troha } from './katalog';
+
+/**
+ * Огледало на `ProductPage` от сървъра. Типовете се пишат тук на ръка, а не
+ * се генерират: генераторът би вкарал стъпка в билда заради един отговор, а
+ * разминаване се вижда веднага — страницата спира да се рисува.
+ */
+
+export interface Snimka {
+  id: string;
+  mediaAssetId: string;
+  role: string | null;
+  roleLabel: string | null;
+  alt: string;
+}
+
+/** Трите състояния на стойност в селектора (Р76). */
+export type SastoyanieNaStoynost = 'Available' | 'OutOfStock' | 'Impossible';
+
+export interface OsStoynost {
+  id: string;
+  name: string;
+  shortLabel: string | null;
+  swatchHex: string | null;
+  swatchHex2: string | null;
+  swatchMediaAssetId: string | null;
+  state: SastoyanieNaStoynost;
+  selected: boolean;
+
+  /**
+   * Артикулният номер на варианта, към който води изборът ѝ. Идва ГОТОВ от
+   * сървъра (Р75): правилото иска матрицата на вариантите, а преписано тук,
+   * то би се разминало със сървърното рендиране при първото непълно
+   * съчетание.
+   */
+  variantSku: string | null;
+}
+
+export interface Os {
+  attributeId: string;
+  name: string;
+  slug: string;
+  helpText: string | null;
+  kind: string;
+  values: OsStoynost[];
+}
+
+export interface Variant {
+  id: string;
+  sku: string | null;
+  price: number;
+  priceBgn: number;
+  referencePrice: number | null;
+  referencePriceBgn: number | null;
+  discountPercent: number | null;
+  stock: number;
+  inStock: boolean;
+  lowStock: boolean;
+  imageId: string | null;
+  unitPrice: number | null;
+  packSize: number | null;
+  axes: Record<string, string>;
+}
+
+export interface SvoystvoRed {
+  label: string;
+  value: string;
+  isHighlight: boolean;
+}
+
+export interface SvoystvaGrupa {
+  name: string;
+  rows: SvoystvoRed[];
+}
+
+export interface Gravirane {
+  maxChars: number | null;
+  price: number | null;
+  priceBgn: number | null;
+  extraDays: number | null;
+}
+
+export interface PravniDanni {
+  manufacturerName: string;
+  manufacturerAddress: string;
+  euResponsibleName: string | null;
+  euResponsibleAddress: string | null;
+  safetyWarnings: string | null;
+}
+
+export interface ProduktovaStranica {
+  id: string;
+  name: string;
+  slug: string;
+  url: string;
+  kind: string;
+  kindLabel: string;
+
+  brandName: string;
+  brandUrl: string | null;
+  seriesName: string | null;
+  seriesUrl: string | null;
+
+  shortDescription: string | null;
+  description: string | null;
+
+  breadcrumbs: Troha[];
+  gallery: Snimka[];
+  activeImageId: string | null;
+
+  axes: Os[];
+  variant: Variant | null;
+  hasVariantChoice: boolean;
+
+  highlights: SvoystvoRed[];
+  specs: SvoystvaGrupa[];
+
+  engraving: Gravirane | null;
+  legal: PravniDanni;
+
+  compatible: Karta[];
+  fitsWith: Karta[];
+  alternatives: Karta[];
+
+  sections: string[];
+
+  minPrice: number | null;
+  maxPrice: number | null;
+  anyInStock: boolean;
+}
+
+/**
+ * Страницата по адрес. Артикулният номер идва от адреса (Р75), значи и ключът
+ * на кеша е адресът — натискане на „Назад“ показва предишния вариант, без
+ * нова заявка.
+ */
+export function useProdukt(path: string, search: string) {
+  const slug = path.slice('/produkt/'.length);
+  const adres = `/api/catalog/product/${encodeURIComponent(slug)}${search}`;
+
+  return useQuery({
+    queryKey: ['product', adres],
+    queryFn: () => apiGet<ProduktovaStranica>(adres),
+    enabled: slug !== '',
+
+    // Смяната на вариант е основното действие тук: старата страница остава
+    // видима, докато идва новата, вместо галерията да мигне празна.
+    placeholderData: (predishno) => predishno,
+  });
+}
+
+/** Показва ли се секцията. Списъкът идва готов от сървъра (матрицата 11.3). */
+export function imaSekciya(stranica: ProduktovaStranica, ime: string): boolean {
+  return stranica.sections.includes(ime);
+}
+
+/**
+ * `/produkt/pisalka?variant=SKU`.
+ *
+ * Изборът на вариант живее в АДРЕСА, не в състояние на компонента — по
+ * същата причина като филтрите в каталога: два източника на истината се
+ * разминават при натискане на „Назад“, а и адресът трябва да се споделя и
+ * да се индексира (Р75).
+ */
+export function sVariant(path: string, sku: string | null): string {
+  if (sku === null) {
+    return path;
+  }
+
+  return `${path}?variant=${encodeURIComponent(sku)}`;
+}

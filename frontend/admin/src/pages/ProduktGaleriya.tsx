@@ -175,6 +175,24 @@ export function ProduktGaleriya({ produktId, mozheDaPishe }: ProduktGaleriyaProp
         галерията на страницата.
       </p>
 
+      {/* Броячът закрива дълг 13 от Етап 5. Остава ПРЕПОРЪКА, не условие:
+          публикуването иска една снимка (Р42), а шестте са число от
+          проучването — 42% от участниците преценяват размера от снимките, но
+          и една вярна снимка е по-добра от шест случайни. Затова екранът
+          брои и назовава липсващото, без да спира работата. */}
+      {redove.length > 0 && (
+        <p
+          className={
+            redove.length < PREPORACHANI_ROLI.length
+              ? 'prod-galeriya__broy prod-galeriya__broy--malko'
+              : 'prod-galeriya__broy'
+          }
+          role="status"
+        >
+          {redove.length} от {PREPORACHANI_ROLI.length} препоръчани снимки
+        </p>
+      )}
+
       {problem && <p className="forma__greshka">{problem}</p>}
 
       {redove.length === 0 && (

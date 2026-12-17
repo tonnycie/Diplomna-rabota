@@ -146,12 +146,32 @@ export function useNachalna() {
   });
 }
 
-/** `/kategoriya/pisalki?cvyat=cheren` → `/api/catalog/category/pisalki?cvyat=cheren`. */
-function adresNaApi(path: string, search: string): string {
-  if (path.startsWith('/kategoriya/')) {
-    const slug = path.slice('/kategoriya/'.length);
+/**
+ * `/kategoriya/pisalki?cvyat=cheren` → `/api/catalog/category/pisalki?...`
+ *
+ * Четирите обхвата (Р83) водят до четири различни адреса на API-то, но до
+ * ЕДИН изглед: решетката, филтрите и подредбата са същите. Преводът е тук, а
+ * не в страницата, защото страницата не бива да знае по какво е филтрирано.
+ *
+ * Отрязъците се кодират поотделно: `encodeURIComponent` на целия път би
+ * превърнал наклонената черта между марка и серия в `%2F`.
+ */
+export function adresNaApi(path: string, search: string): string {
+  const otryazaci = path.split('/').filter((parche) => parche !== '');
+  const kodirani = otryazaci.slice(1).map(encodeURIComponent).join('/');
 
-    return `/api/catalog/category/${encodeURIComponent(slug)}${search}`;
+  if (path.startsWith('/kategoriya/')) {
+    return `/api/catalog/category/${kodirani}${search}`;
+  }
+
+  // `/marka/parker` и `/marka/parker/sonnet` — един и същ префикс, два
+  // различни обхвата. Броят на отрязъците решава кой.
+  if (path.startsWith('/marka/')) {
+    return `/api/catalog/brand/${kodirani}${search}`;
+  }
+
+  if (path.startsWith('/podaraci/')) {
+    return `/api/catalog/tag/${kodirani}${search}`;
   }
 
   return `/api/catalog/search${search}`;

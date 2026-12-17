@@ -61,12 +61,28 @@
                    броят ги има и без JavaScript (т. 1.5, критерий 7). *@
                 <partial name="_Katalog" model="katalog" />
             }
+            else if (Model.Product is { } produkt)
+            {
+                @* Продуктовата страница, рендирана от сървъра (Етап 8.6).
+                   Същото правило като при каталога: данните идват от същата
+                   услуга, която отговаря и на React. *@
+                <partial name="_Produkt" model="produkt" />
+            }
             else
             {
                 <h1>@Model.Heading</h1>
                 @if (!string.IsNullOrWhiteSpace(Model.Intro))
                 {
                     <p>@Model.Intro</p>
+                }
+
+                @* Страницата на 410 (Р79). Статусът казва на търсачката „няма
+                   да се върне“; тези карти казват на човека къде да отиде.
+                   Същата частица като на продуктовата страница — списък от
+                   карти е едно нещо, не три. *@
+                @if (Model.Alternatives.Count > 0)
+                {
+                    <partial name="_ProduktoviKarti" model="@(("Вижте вместо него", Model.Alternatives))" />
                 }
             }
         </main>

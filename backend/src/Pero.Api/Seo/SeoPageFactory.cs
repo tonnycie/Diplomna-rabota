@@ -42,6 +42,7 @@ public class SeoPageFactory
         PageSelector izbor,
         string? intro = null,
         CatalogListPage? katalog = null,
+        ProductPage? produkt = null,
         CancellationToken cancellationToken = default)
     {
         var adres = new PageAddress(Proizhod(request), request.Path, Parametri(request));
@@ -65,8 +66,9 @@ public class SeoPageFactory
             Intro = intro ?? string.Empty,
             Robots = meta.Robots,
             Breadcrumbs = meta.Breadcrumbs,
-            JsonLd = Razmetka(nastroyki, meta, Proizhod(request), katalog),
+            JsonLd = Razmetka(nastroyki, meta, Proizhod(request), katalog, produkt),
             Catalog = katalog,
+            Product = produkt,
         };
     }
 
@@ -147,6 +149,41 @@ public class SeoPageFactory
         };
     }
 
+    /// <summary>
+    /// Страницата на свален от продажба продукт (Р41, Р79). Придружава 410,
+    /// не го замества: статусът казва на търсачката „няма да се върне“,
+    /// страницата казва на човека къде да отиде.
+    ///
+    /// `noindex, follow` — няма смисъл да се индексира, но връзките от нея
+    /// водят нанякъде и роботът трябва да ги мине.
+    /// </summary>
+    public async Task<SeoPage> SvalenAsync(
+        HttpRequest request,
+        IReadOnlyList<CatalogCard> alternativi,
+        CancellationToken cancellationToken = default)
+    {
+        var nastroyki = await _seo.GetAsync(cancellationToken);
+        var proizhod = Proizhod(request);
+
+        return new SeoPage
+        {
+            Title = $"Продуктът вече не се продава — {nastroyki.Site.Name}",
+            Description = "Този продукт е свален от продажба.",
+            CanonicalUrl = CanonicalUrl.Palen(proizhod, request.Path, []),
+            SiteName = nastroyki.Site.Name,
+            Heading = "Този продукт вече не се продава",
+
+            // Уводът зависи от това ИМА ЛИ накъде: „вижте какво друго“ под
+            // празна страница е обещание, което страницата не изпълнява.
+            Intro = alternativi.Count == 0
+                ? "Свалихме го от продажба. Разгледайте каталога."
+                : "Свалихме го от продажба. Ето какво друго предлагаме.",
+
+            Robots = MetaRobots.NoIndexFollow,
+            Alternatives = alternativi,
+        };
+    }
+
     // --- Помощници --------------------------------------------------------
 
     private static string Proizhod(HttpRequest request) =>
@@ -162,7 +199,8 @@ public class SeoPageFactory
         SeoSettings nastroyki,
         PageMeta meta,
         string proizhod,
-        CatalogListPage? katalog = null)
+        CatalogListPage? katalog = null,
+        ProductPage? produkt = null)
     {
         var kanonichen = string.IsNullOrWhiteSpace(nastroyki.Site.CanonicalOrigin)
             ? proizhod
@@ -193,7 +231,87 @@ public class SeoPageFactory
                 JsonOptions));
         }
 
+        if (produkt is not null)
+        {
+            blokove.Add(JsonSerializer.Serialize(
+                Produktat(produkt, kanonichen),
+                JsonOptions));
+        }
+
         return blokove;
+    }
+
+    /// <summary>
+    /// Разметката на продукта (критерий 9).
+    ///
+    /// **`AggregateOffer` при диапазон, `Offer` при една цена.** Продукт с
+    /// три варианта на различни цени НЕ е една оферта: Google показва
+    /// „от 100 €“ само ако разметката казва същото. Един `Offer` с цената на
+    /// избрания вариант би обещал тази цена за всеки вариант.
+    ///
+    /// Цената е в ЕВРО, защото в него се пази (Р48). Двойното обозначаване е
+    /// изискване към показването, не към разметката, и лев в `priceCurrency`
+    /// би значел, че магазинът продава на две различни цени.
+    ///
+    /// Без `aggregateRating` и без `review`: отзивите идват в Етап 16, а
+    /// оценка без отзиви е точно онова, за което валидаторът се оплаква.
+    /// </summary>
+    private static Dictionary<string, object?> Produktat(ProductPage produkt, string proizhod)
+    {
+        var adres = proizhod + produkt.Url;
+        var nalichnost = produkt.AnyInStock
+            ? "https://schema.org/InStock"
+            : "https://schema.org/OutOfStock";
+
+        object? oferta = null;
+
+        if (produkt.MinPrice is { } min && produkt.MaxPrice is { } max)
+        {
+            oferta = min == max
+                ? Bez(new Dictionary<string, object?>
+                {
+                    ["@type"] = "Offer",
+                    ["url"] = adres,
+                    ["price"] = min,
+                    ["priceCurrency"] = "EUR",
+                    ["availability"] = nalichnost,
+                    ["sku"] = produkt.Variant?.Sku,
+                })
+                : new Dictionary<string, object?>
+                {
+                    ["@type"] = "AggregateOffer",
+                    ["url"] = adres,
+                    ["lowPrice"] = min,
+                    ["highPrice"] = max,
+                    ["priceCurrency"] = "EUR",
+                    ["offerCount"] = produkt.Axes.Count == 0 ? 1 : produkt.Axes
+                        .Select(os => os.Values.Count)
+                        .Aggregate(1, (sbor, broy) => sbor * broy),
+                    ["availability"] = nalichnost,
+                };
+        }
+
+        return Bez(new Dictionary<string, object?>
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "Product",
+            ["@id"] = adres + "#product",
+            ["url"] = adres,
+            ["name"] = produkt.Name,
+            ["description"] = produkt.ShortDescription,
+            ["sku"] = produkt.Variant?.Sku,
+            ["brand"] = string.IsNullOrWhiteSpace(produkt.BrandName)
+                ? null
+                : new Dictionary<string, object?>
+                {
+                    ["@type"] = "Brand",
+                    ["name"] = produkt.BrandName,
+                },
+            ["image"] = produkt.Gallery
+                .Select(snimka => $"{proizhod}/media/{snimka.MediaAssetId}/gallery")
+                .ToList(),
+            ["offers"] = oferta,
+        });
     }
 
     /// <summary>

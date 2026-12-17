@@ -740,7 +740,12 @@ public class ProductVariantService : IProductVariantService
         var varianti = await _context.ProductVariants
             .AsNoTracking()
             .Where(red => red.ProductId == productId)
+            // Артикулният номер преди идентификатора: докато търговецът не е
+            // пренареждал, `SortOrder` е нула за всички и редът в панела иначе
+            // е случаен (Guid v7 растат по милисекунда, а наборът варианти се
+            // записва в една и съща). Същата подредба има и витрината.
             .OrderBy(red => red.SortOrder)
+            .ThenBy(red => red.Sku)
             .ThenBy(red => red.Id)
             .ToListAsync(cancellationToken);
 

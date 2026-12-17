@@ -1,0 +1,294 @@
+@using Pero.Domain.Catalog
+@model Pero.Application.Catalog.ProductPage
+@{
+    // Показва ли се секцията. Отговорът носи готовия списък, изчислен от
+    // `ProductSections` (матрицата 11.3) — изгледът не преценява сам, защото
+    // React чете същия списък и двете рендирания трябва да покажат едно.
+    bool Ima(ProductSection sekciya) => Model.Sections.Contains(sekciya.ToString());
+
+    // Адресът на този продукт с избран вариант (Р75). Изборът влиза в адреса,
+    // за да може да се сподели и да се индексира — без JavaScript всеки бутон
+    // е просто връзка.
+    string SVariant(string? sku) =>
+        string.IsNullOrWhiteSpace(sku) ? Model.Url : $"{Model.Url}?variant={Uri.EscapeDataString(sku)}";
+}
+
+@* ПЛАСТ I — ядро на покупката. Секции 1–8 принадлежат на първия екран и
+   НЕ СЕ РАЗКЪСВАТ: елемент, изваден оттук надолу, спира да работи. *@
+
+<article id="produkt">
+    @* Секция 2 — заглавен блок. Марката е връзка: посетител, влязъл отвън,
+       няма друг път нагоре освен трохите и нея. *@
+    <header>
+        <p>
+            @if (Model.BrandUrl is { } markaAdres)
+            {
+                <a href="@markaAdres">@Model.BrandName</a>
+            }
+            else
+            {
+                <span>@Model.BrandName</span>
+            }
+
+            @if (Model.SeriesUrl is { } seriyaAdres)
+            {
+                <span>·</span>
+                <a href="@seriyaAdres">@Model.SeriesName</a>
+            }
+        </p>
+
+        <h1>@Model.Name</h1>
+
+        @if (Model.Variant?.Sku is { } nomer)
+        {
+            <p>Артикулен номер: <span>@nomer</span></p>
+        }
+    </header>
+
+    @* Секция 1 — галерията. Миниатюрите са ВРЪЗКИ, не точки: при точки 50%
+       от участниците не намират допълнителните изображения. Всяка носи и
+       ролята си, защото „мащабна референция“ казва повече от „снимка 3“. *@
+    @if (Model.Gallery.Count > 0)
+    {
+        <section aria-label="Снимки на продукта">
+            <h2>Снимки</h2>
+            <ol>
+                @foreach (var snimka in Model.Gallery)
+                {
+                    <li>
+                        <img src="/media/@snimka.MediaAssetId/gallery"
+                             alt="@(string.IsNullOrWhiteSpace(snimka.Alt) ? Model.Name : snimka.Alt)"
+                             width="800" height="800"
+                             loading="@(snimka.Id == Model.ActiveImageId ? "eager" : "lazy")" />
+                        @if (snimka.RoleLabel is { } etiket)
+                        {
+                            <span>@etiket</span>
+                        }
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+
+    @* Секция 3 — цената. Двойното обозначаване идва от сървъра (Р48), а
+       зачертаната цена е най-ниската от последните 30 дни (Р78) — не
+       „редовната“. Числото е правно, не маркетингово. *@
+    @if (Model.Variant is { } variant)
+    {
+        <section aria-label="Цена и наличност">
+            <h2>Цена</h2>
+
+            <p>
+                <strong>@variant.Price.ToString("N2") €</strong>
+                <span>(@variant.PriceBgn.ToString("N2") лв.)</span>
+            </p>
+
+            @if (variant.ReferencePrice is { } referentna)
+            {
+                <p>
+                    <s>@referentna.ToString("N2") €</s>
+                    @if (variant.DiscountPercent is { } procent)
+                    {
+                        <span>−@procent%</span>
+                    }
+                    <span>Най-ниска цена за последните 30 дни.</span>
+                </p>
+            }
+
+            @if (variant.UnitPrice is { } zaBroy && variant.PackSize is { } vOpakovka)
+            {
+                <p>@zaBroy.ToString("N2") € за брой (@vOpakovka в опаковка)</p>
+            }
+
+            @* Секция 6 — наличност за ИЗБРАНИЯ вариант, не за продукта. *@
+            <p>
+                @if (!variant.InStock)
+                {
+                    <span>Изчерпан</span>
+                }
+                else if (variant.LowStock)
+                {
+                    <span>Последни бройки</span>
+                }
+                else
+                {
+                    <span>В наличност</span>
+                }
+            </p>
+        </section>
+    }
+
+    @* Секция 4 — вариациите като БУТОНИ, не падащо меню. 28% от сайтовете
+       още ползват падащи менюта, а потребителите пропускат селектора и
+       грешат след бутона. Без JavaScript всяка стойност е връзка към своя
+       вариант; невъзможното съчетание е видимо и неактивно (Р76). *@
+    @if (Ima(ProductSection.Variants))
+    {
+        <section aria-label="Вариации">
+            <h2>Избор</h2>
+
+            @foreach (var os in Model.Axes)
+            {
+                <fieldset>
+                    <legend>@os.Name</legend>
+
+                    @* Секция 11 — помощ при избора. Само 2 от 9 прегледани
+                       сайта я имат; данните ги има от Етап 4 (Р31). *@
+                    @if (Ima(ProductSection.ChoiceHelp) && !string.IsNullOrWhiteSpace(os.HelpText))
+                    {
+                        <p>@os.HelpText</p>
+                    }
+
+                    <ul>
+                        @foreach (var stoynost in os.Values)
+                        {
+                            <li>
+                                @if (stoynost.State == "Impossible")
+                                {
+                                    <span aria-disabled="true">
+                                        @(stoynost.ShortLabel ?? stoynost.Name)
+                                        <span>(няма такова съчетание)</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    @* Номерът идва ГОТОВ от услугата: тя знае
+                                       матрицата и вече е решила към кой вариант
+                                       води този избор. Изгледът не смята. *@
+                                    <a href="@SVariant(stoynost.VariantSku)"
+                                       aria-current="@(stoynost.Selected ? "true" : null)">
+                                        @(stoynost.ShortLabel ?? stoynost.Name)
+                                        @if (stoynost.State == "OutOfStock")
+                                        {
+                                            <span>(изчерпан)</span>
+                                        }
+                                    </a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </fieldset>
+            }
+        </section>
+    }
+
+    @* Секция 5 — гравиране. Показва се ЦЯЛО, макар конфигураторът да чака
+       количката (Етап 10): Baymard мери, че 78% от сайтовете не показват
+       подаръчни опции, а потребителят не добавя продукта, ако не знае, че
+       опцията съществува. При гравирането аргументът е по-силен — то е
+       причината за покупката, а не допълнение към нея. *@
+    @if (Ima(ProductSection.Engraving) && Model.Engraving is { } gravirane)
+    {
+        <section aria-label="Гравиране">
+            <h2>Гравиране</h2>
+            <ul>
+                @if (gravirane.MaxChars is { } znaci)
+                {
+                    <li>До @znaci знака.</li>
+                }
+                @if (gravirane.Price is { } cena)
+                {
+                    <li>@cena.ToString("N2") € (@gravirane.PriceBgn!.Value.ToString("N2") лв.)</li>
+                }
+                @if (gravirane.ExtraDays is { } dni)
+                {
+                    <li>Добавя @dni дни към срока на доставка.</li>
+                }
+                <li>Гравираната вещ е изработена по поръчка — правото на отказ не се прилага.</li>
+            </ul>
+        </section>
+    }
+
+    @* ПЛАСТ II — убеждаване. Секции 9–11. *@
+
+    @* Секция 9 — акцентите. Единственият формат, който се сканира успешно
+       според проучването; 78% от сайтовете не структурират описанието така. *@
+    @if (Ima(ProductSection.Highlights))
+    {
+        <section aria-label="Акценти">
+            <h2>Накратко</h2>
+            <ul>
+                @foreach (var akcent in Model.Highlights)
+                {
+                    <li><strong>@akcent.Label:</strong> @akcent.Value</li>
+                }
+            </ul>
+        </section>
+    }
+
+    @* Секция 10 — разширеното описание. Всеки участник в тестването разчита
+       на него. HTML-ът е минал през белия списък на Етап 5 (Р46). *@
+    @if (!string.IsNullOrWhiteSpace(Model.Description))
+    {
+        <section aria-label="Описание">
+            <h2>Описание</h2>
+            @Html.Raw(Model.Description)
+        </section>
+    }
+
+    @* ПЛАСТ III — проверка. Секции 12 и 14. *@
+
+    @* Секция 12 — спецификациите като ТЕКСТОВА таблица с еднакви етикети.
+       Текстът се сравнява между варианти, между продукти и между сайтове;
+       снимка на таблица не се чете нито от екранен четец, нито от AI агент. *@
+    @if (Model.Specs.Count > 0)
+    {
+        <section aria-label="Спецификации">
+            <h2>Спецификации</h2>
+
+            @foreach (var grupa in Model.Specs)
+            {
+                <h3>@grupa.Name</h3>
+                <dl>
+                    @foreach (var red in grupa.Rows)
+                    {
+                        <dt>@red.Label</dt>
+                        <dd>@red.Value</dd>
+                    }
+                </dl>
+            }
+        </section>
+    }
+
+    @* Секция 14 — производител и безопасност. Чл. 19 от Регламент (ЕС)
+       2023/988, в сила от 13.12.2024. Етап 5 ги прави условие за публикуване
+       (Р42); тук просто трябва да се виждат. *@
+    <section aria-label="Производител и безопасност">
+        <h2>Производител и безопасност</h2>
+        <dl>
+            <dt>Производител</dt>
+            <dd>@Model.Legal.ManufacturerName, @Model.Legal.ManufacturerAddress</dd>
+
+            @if (!string.IsNullOrWhiteSpace(Model.Legal.EuResponsibleName))
+            {
+                <dt>Отговорно лице в ЕС</dt>
+                <dd>@Model.Legal.EuResponsibleName, @Model.Legal.EuResponsibleAddress</dd>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(Model.Legal.SafetyWarnings))
+            {
+                <dt>Предупреждения за безопасност</dt>
+                <dd>@Model.Legal.SafetyWarnings</dd>
+            }
+        </dl>
+    </section>
+
+    @* ПЛАСТ V — задържане. Секции 18 и 19.
+       Пласт V никога не влиза НАД пласт IV: крос-селовете преди отзивите
+       отклоняват вниманието от продукта, върху който се взема решение. *@
+
+    @if (Ima(ProductSection.Compatible))
+    {
+        <partial name="_ProduktoviKarti" model="@(("Съвместими консумативи", Model.Compatible))" />
+    }
+
+    @if (Ima(ProductSection.FitsWith))
+    {
+        <partial name="_ProduktoviKarti" model="@(("Подходящо за", Model.FitsWith))" />
+    }
+
+    @if (Ima(ProductSection.Alternatives))
+    {
+        <partial name="_ProduktoviKarti" model="@(("Други от същата категория", Model.Alternatives))" />
+    }
+</article>
