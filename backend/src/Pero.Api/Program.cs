@@ -258,6 +258,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(
         RateLimits.Token,
         context => Dyal(context, ogranicheniya, ogranicheniya.Token));
+
+    options.AddPolicy(
+        RateLimits.Register,
+        context => Dyal(context, ogranicheniya, ogranicheniya.Register));
 });
 
 var app = builder.Build();

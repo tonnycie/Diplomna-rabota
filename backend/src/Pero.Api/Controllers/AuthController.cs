@@ -41,6 +41,72 @@ public class AuthController : ApiControllerBase
         return Ok(Issue(result.Value!));
     }
 
+    /// <summary>
+    /// Регистрация от витрината (Етап 9). Връща същото като входа — клиентът
+    /// влиза веднага (Р85), защото регистрация, която завършва с екран
+    /// „провери си пощата“, губи човека между две форми.
+    ///
+    /// Отказът е ЕДИН за всичко освен слабата парола: зает имейл не се казва
+    /// на непознат, иначе формата става справочник кои имейли имат профил.
+    /// </summary>
+    [HttpPost("register")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Register)]
+    public async Task<IActionResult> Register(
+        RegisterRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _auth.RegisterAsync(request, ClientIp(), cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
+        }
+
+        return Ok(Issue(result.Value!));
+    }
+
+    /// <summary>
+    /// Потвърждение на имейла по връзката от писмото. Публична по
+    /// необходимост: връзката се отваря от пощата, не от влязъл профил, и то
+    /// често на друго устройство.
+    /// </summary>
+    [HttpPost("confirm-email")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Token)]
+    public async Task<IActionResult> ConfirmEmail(
+        ConfirmEmailRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _auth.ConfirmEmailAsync(request, cancellationToken);
+
+        return result.Succeeded
+            ? NoContent()
+            : Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
+    }
+
+    /// <summary>
+    /// Ново писмо за потвърждение. Иска ВЛЯЗЪЛ профил — иначе бутонът е машина
+    /// за разпращане към чужда пощенска кутия, и ограничаването по адрес не
+    /// помага, защото адресът се сменя по-евтино от пощенската кутия.
+    /// </summary>
+    [HttpPost("resend-confirmation")]
+    [Authorize]
+    [EnableRateLimiting(RateLimits.PasswordReset)]
+    public async Task<IActionResult> ResendConfirmation(CancellationToken cancellationToken)
+    {
+        if (_currentUser.UserId is not { } userId)
+        {
+            return Fail(StatusCodes.Status401Unauthorized, "auth.no_user", "Няма влязъл потребител.");
+        }
+
+        var result = await _auth.ResendConfirmationAsync(userId, cancellationToken);
+
+        return result.Succeeded
+            ? NoContent()
+            : Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
+    }
+
     [HttpPost("refresh")]
     [AllowAnonymous]
     public async Task<IActionResult> Refresh(CancellationToken cancellationToken)

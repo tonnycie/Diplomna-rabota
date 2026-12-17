@@ -12,13 +12,26 @@ public class AppUrls : IAppUrls
         _nastroyki = nastroyki.Value;
     }
 
-    public string ResetPassword(string email, string token) =>
-        Sglobi(_nastroyki.ResetPasswordPath, email, token);
+    public string ResetPassword(string email, string token, AppZone zona) =>
+        Sglobi(Osnova(zona), _nastroyki.ResetPasswordPath, email, token);
 
+    /// <summary>
+    /// Поканата е само за служебни профили — клиент не се кани, а се
+    /// регистрира сам. Затова зона тук няма.
+    /// </summary>
     public string AcceptInvite(string email, string token) =>
-        Sglobi(_nastroyki.AcceptInvitePath, email, token);
+        Sglobi(_nastroyki.AdminBase, _nastroyki.AcceptInvitePath, email, token);
 
-    private string Sglobi(string pat, string email, string token)
+    public string ConfirmEmail(string email, string token) =>
+        Sglobi(_nastroyki.StorefrontBase, _nastroyki.ConfirmEmailPath, email, token);
+
+    private string Osnova(AppZone zona) => zona switch
+    {
+        AppZone.Vitrina => _nastroyki.StorefrontBase,
+        _ => _nastroyki.AdminBase,
+    };
+
+    private static string Sglobi(string osnova, string pat, string email, string token)
     {
         // Токенът на Identity е base64 и съдържа +, / и =. Без екраниране
         // браузърът чете плюса като празно място и токенът пристига друг —
@@ -26,6 +39,6 @@ public class AppUrls : IAppUrls
         var zapitvane =
             $"?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}";
 
-        return _nastroyki.AdminBase.TrimEnd('/') + pat + zapitvane;
+        return osnova.TrimEnd('/') + pat + zapitvane;
     }
 }

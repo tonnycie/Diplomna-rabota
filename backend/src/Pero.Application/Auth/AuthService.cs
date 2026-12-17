@@ -333,7 +333,11 @@ public class AuthService : IAuthService
         }
 
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        var vrazka = _urls.ResetPassword(user.Email, token);
+
+        // Зоната зависи от потребителя (Етап 9): клиент, забравил паролата си,
+        // получаваше писмо към АДМИНИСТРАТИВНИЯ панел — вход, който не го пуска
+        // никъде. Служебните роли водят в панела, клиентът — във витрината.
+        var vrazka = _urls.ResetPassword(user.Email, token, await ZonataAsync(user));
 
         var pismo = EmailTemplates.PasswordReset(
             vrazka,
@@ -483,6 +487,252 @@ public class AuthService : IAuthService
 
         return Result<bool>.Success(true);
     }
+
+    // --- Клиентският профил (Етап 9) ---------------------------------------
+
+    public async Task<Result<AuthResult>> RegisterAsync(
+        RegisterRequest request,
+        string? ip,
+        CancellationToken cancellationToken = default)
+    {
+        var imeyl = request.Email.Trim();
+        var zaet = await _userManager.FindByEmailAsync(imeyl);
+
+        // Зает имейл НЕ се казва на непознат (критерий 2): формата за
+        // регистрация иначе става справочник кои имейли имат профил, точно
+        // както формата за вход. Затова отговорът е същият отказ, какъвто
+        // получава и невалиден имейл, а истината влиза в дневника.
+        //
+        // Писмо „някой опита да се регистрира с твоя имейл“ НЕ се праща:
+        // то е покана да се проверява кой има профил, с чужда поща за мишена.
+        if (zaet is not null)
+        {
+            _audit.Add(
+                AuditActions.CustomerRegisterRejected,
+                entityType: AppUser.AuditType,
+                entityId: zaet.Id.ToString(),
+                changes: new { imeyl, prichina = "zaet_imeyl" },
+                userEmail: imeyl);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return Result<AuthResult>.Failure("auth.register_failed", RegistraciyaOtkazana);
+        }
+
+        var sega = _clock.Now;
+
+        var user = new AppUser
+        {
+            Id = Guid.CreateVersion7(),
+            UserName = imeyl,
+            Email = imeyl,
+            FirstName = Podrjazan(request.FirstName),
+            LastName = Podrjazan(request.LastName),
+            CreatedAt = sega,
+            IsActive = true,
+        };
+
+        var sazdaden = await _userManager.CreateAsync(user, request.Password);
+
+        if (!sazdaden.Succeeded)
+        {
+            // Слабата парола си заслужава истинското съобщение — тя не казва
+            // нищо за чужд профил. Всичко останало остава безлично.
+            var samoZaParolata = sazdaden.Errors.All(greshka =>
+                greshka.Code != nameof(IdentityErrorDescriber.DuplicateEmail)
+                && greshka.Code != nameof(IdentityErrorDescriber.DuplicateUserName));
+
+            return Result<AuthResult>.Failure(
+                samoZaParolata ? "auth.weak_password" : "auth.register_failed",
+                samoZaParolata ? Opisaniya(sazdaden) : RegistraciyaOtkazana);
+        }
+
+        var vRolya = await _userManager.AddToRoleAsync(user, Roles.Customer);
+
+        if (!vRolya.Succeeded)
+        {
+            // Профил без роля е профил, който не може нищо: по-добре да го
+            // няма, отколкото да виси и да обърква следващия опит с „зает
+            // имейл“.
+            await _userManager.DeleteAsync(user);
+
+            return Result<AuthResult>.Failure("auth.register_failed", RegistraciyaOtkazana);
+        }
+
+        await PrateniPotvarzhdenieAsync(user, sega, cancellationToken);
+
+        _audit.Add(
+            AuditActions.CustomerRegistered,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        // Влиза веднага (Р85): потвърждението е отделно състояние, не врата.
+        // Иначе регистрацията завършва с екран „провери си пощата“ и клиентът
+        // си отива — а магазинът го е загубил между две форми.
+        return Result<AuthResult>.Success(await IssueAsync(user, ip, cancellationToken));
+    }
+
+    public async Task<Result<bool>> ConfirmEmailAsync(
+        ConfirmEmailRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(request.Email.Trim());
+
+        if (user is null || !user.IsActive)
+        {
+            await ZapishiNeuspeshnoPotvarzhdenieAsync(
+                request.Email, "nepoznat_ili_izklyuchen", cancellationToken);
+
+            return Result<bool>.Failure("auth.invalid_confirmation", NevalidnoPotvarzhdenie);
+        }
+
+        // Вече потвърден имейл не е грешка на човека: той е натиснал връзката
+        // втори път, или я е отворил и от телефона си. Отговорът е успех —
+        // състоянието, което иска, вече е налице.
+        if (user.EmailConfirmed)
+        {
+            return Result<bool>.Success(true);
+        }
+
+        var potvardeno = await _userManager.ConfirmEmailAsync(user, request.Token);
+
+        if (!potvardeno.Succeeded)
+        {
+            await ZapishiNeuspeshnoPotvarzhdenieAsync(
+                request.Email, "nevaliden_token", cancellationToken, user);
+
+            return Result<bool>.Failure("auth.invalid_confirmation", NevalidnoPotvarzhdenie);
+        }
+
+        _audit.Add(
+            AuditActions.EmailConfirmed,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<bool>> ResendConfirmationAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+
+        if (user is null || !user.IsActive || user.Email is null)
+        {
+            return Result<bool>.Failure("auth.no_user", "Няма влязъл потребител.");
+        }
+
+        if (user.EmailConfirmed)
+        {
+            // Не е отказ: клиентът иска потвърден имейл и той вече е такъв.
+            return Result<bool>.Success(true);
+        }
+
+        var sega = _clock.Now;
+
+        // Прагът пази чужди пощенски кутии: бутонът не иска нищо освен влязъл
+        // профил, а имейлът може да е на друг човек.
+        if (user.EmailConfirmationSentAt is { } pratenoNa
+            && sega - pratenoNa < SecurityDefaults.EmailConfirmationResendDelay)
+        {
+            return Result<bool>.Failure(
+                "auth.confirmation_too_soon",
+                "Писмото е изпратено преди малко. Изчакай няколко минути и опитай пак.");
+        }
+
+        await PrateniPotvarzhdenieAsync(user, sega, cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    /// <summary>
+    /// Слага писмото в опашката и отбелязва кога — в ЕДНА транзакция с
+    /// действието, което го е предизвикало (правило от Етап 1). Записът на
+    /// часа е в същия `SaveChanges`: иначе праг, който пази чужда поща, може
+    /// да не се запише, а писмото вече е тръгнало.
+    /// </summary>
+    private async Task PrateniPotvarzhdenieAsync(
+        AppUser user,
+        DateTimeOffset sega,
+        CancellationToken cancellationToken)
+    {
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var vrazka = _urls.ConfirmEmail(user.Email!, token);
+
+        var pismo = EmailTemplates.ConfirmEmail(
+            vrazka,
+            SecurityDefaults.EmailConfirmationTokenLifespan);
+
+        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+
+        user.EmailConfirmationSentAt = sega;
+
+        // `UpdateAsync` минава през `UserManager`, защото той пипа и
+        // `SecurityStamp`; тук стойността е обикновено поле и върви със
+        // `SaveChanges` на контекста, в чиято транзакция е и писмото.
+        _context.Users.Update(user);
+
+        _audit.Add(
+            AuditActions.EmailConfirmationSent,
+            entityType: AppUser.AuditType,
+            entityId: user.Id.ToString(),
+            userId: user.Id,
+            userEmail: user.Email);
+
+        await Task.CompletedTask;
+    }
+
+    private async Task ZapishiNeuspeshnoPotvarzhdenieAsync(
+        string imeyl,
+        string prichina,
+        CancellationToken cancellationToken,
+        AppUser? user = null)
+    {
+        _audit.Add(
+            AuditActions.EmailConfirmationFailed,
+            entityType: AppUser.AuditType,
+            entityId: user?.Id.ToString(),
+            userId: user?.Id,
+            changes: new { imeyl, prichina },
+            userEmail: imeyl);
+
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// В коя част на магазина води връзката от писмото. Служебните роли —
+    /// панел, всичко друго — витрина. Потребител без нито една роля също е
+    /// „витрина“: това е клиент, чиято роля по някаква причина липсва, и
+    /// панелът пак не би го пуснал никъде.
+    /// </summary>
+    private async Task<AppZone> ZonataAsync(AppUser user)
+    {
+        var roli = await _userManager.GetRolesAsync(user);
+
+        return roli.Any(rolya => Roles.All.Contains(rolya, StringComparer.Ordinal))
+            ? AppZone.Panel
+            : AppZone.Vitrina;
+    }
+
+    private static string? Podrjazan(string? stoynost) =>
+        string.IsNullOrWhiteSpace(stoynost) ? null : stoynost.Trim();
+
+    private const string RegistraciyaOtkazana =
+        "Регистрацията не стана. Провери имейла и паролата и опитай пак.";
+
+    private const string NevalidnoPotvarzhdenie =
+        "Връзката за потвърждение е невалидна или изтекла. Поискай нова от профила си.";
 
     private const string NevalidnaVrazka = "Връзката е невалидна или изтекла. Поискай нова.";
 

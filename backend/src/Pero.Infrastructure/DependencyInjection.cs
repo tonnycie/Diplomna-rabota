@@ -53,12 +53,22 @@ public static class DependencyInjection
 
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+
+                // Потвърждението на имейл минава през СВОЯ доставчик (Етап 9):
+                // то чака човек да отвори пощата си, а токените по
+                // подразбиране живеят колкото нулирането на парола — час.
+                // Задава се тук, за да го ползват `GenerateEmailConfirmation`
+                // и `ConfirmEmail` наготово: услугата не бива да знае името му.
+                options.Tokens.EmailConfirmationTokenProvider =
+                    SecurityDefaults.EmailConfirmationTokenProvider;
             })
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<PeroDbContext>()
             .AddErrorDescriber<PeroIdentityErrorDescriber>()
             .AddDefaultTokenProviders()
-            .AddTokenProvider<InviteTokenProvider>(SecurityDefaults.InviteTokenProvider);
+            .AddTokenProvider<InviteTokenProvider>(SecurityDefaults.InviteTokenProvider)
+            .AddTokenProvider<ConfirmEmailTokenProvider>(
+                SecurityDefaults.EmailConfirmationTokenProvider);
 
         // Токените за нулиране живеят кратко: връзката стои в пощенска кутия.
         // По подразбиране Identity им дава цял ден.

@@ -182,9 +182,35 @@ public class EmailOutboxTests
             await baza.SaveChangesAsync();
         });
 
-    private Task PusniZadachataAsync() =>
-        _fabrika.SObhvatAsync(dostavchik =>
-            dostavchik.GetRequiredService<SendPendingEmailsJob>().RunAsync());
+    /// <summary>
+    /// Пуска задачата, докато опашката се изпразни — не веднъж.
+    ///
+    /// Партидата е двайсет писма (`Email:BatchSize`), а наборът тестове пълни
+    /// опашката: от Етап 9 всяка регистрация праща писмо за потвърждение.
+    /// Един пуск вземаше първите двайсет и писмото на този тест оставаше
+    /// неизпратено — тест, който минава сам и пада в целия набор, и то без
+    /// нищо счупено в кода.
+    /// </summary>
+    private async Task PusniZadachataAsync()
+    {
+        for (var krag = 0; krag < 20; krag++)
+        {
+            var ostanali = await _fabrika.SObhvatAsync(async dostavchik =>
+            {
+                await dostavchik.GetRequiredService<SendPendingEmailsJob>().RunAsync();
+
+                return await dostavchik.GetRequiredService<PeroDbContext>()
+                    .EmailOutbox
+                    .AsNoTracking()
+                    .CountAsync(pismo => pismo.SentAt == null);
+            });
+
+            if (ostanali == 0)
+            {
+                return;
+            }
+        }
+    }
 
     private Task<OutboxEmail?> NameriAsync(string polucatel) =>
         _fabrika.SObhvatAsync(dostavchik =>

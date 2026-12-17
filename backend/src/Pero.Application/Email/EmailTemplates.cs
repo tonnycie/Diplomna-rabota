@@ -15,6 +15,7 @@ public static class EmailTemplates
     public const string PasswordResetKind = "user.password_reset";
     public const string PasswordChangedKind = "user.password_changed";
     public const string InviteKind = "user.invite";
+    public const string ConfirmEmailKind = "user.confirm_email";
 
     private const string Mastilo = "#141413";
     private const string VtoriTekst = "#6E675C";
@@ -125,6 +126,50 @@ public static class EmailTemplates
             """;
 
         return new EmailContent(InviteKind, "Профил в „Перо“", html, tekst);
+    }
+
+    /// <summary>
+    /// Потвърждение на имейла при регистрация от витрината (Етап 9).
+    ///
+    /// Писмото НЕ казва „потвърдете, за да можете да пазарувате“: входът
+    /// работи и без потвърждение (Р85), а обещание за блокировка, която я
+    /// няма, е лъжа, която клиентът ще забележи.
+    /// </summary>
+    public static EmailContent ConfirmEmail(string vrazka, TimeSpan zhivot)
+    {
+        var srok = Srok(zhivot);
+
+        var html = Stranica(
+            "Потвърдете имейла си",
+            $"""
+             <p style="{Paragraf}">Благодарим, че си създадохте профил в „Перо“.</p>
+             <p style="{Paragraf}">Остава да потвърдите, че този имейл е ваш. Така ще получавате потвържденията за поръчките си и ще можете да възстановите паролата си, ако я забравите.</p>
+             {Buton(vrazka, "Потвърждаване на имейла")}
+             <p style="{DrebenTekst}">Връзката важи {srok}. Ако изтече, поискайте нова от профила си.</p>
+             <p style="{DrebenTekst}">Ако не сте се регистрирали вие, не правете нищо — профил без потвърден имейл не получава писма от нас.</p>
+             """);
+
+        var tekst = $"""
+            Потвърдете имейла си
+
+            Благодарим, че си създадохте профил в „Перо“.
+
+            Остава да потвърдите, че този имейл е ваш:
+            {vrazka}
+
+            Така ще получавате потвържденията за поръчките си и ще можете да
+            възстановите паролата си, ако я забравите.
+
+            Връзката важи {srok}. Ако изтече, поискайте нова от профила си.
+
+            Ако не сте се регистрирали вие, не правете нищо.
+            """;
+
+        return new EmailContent(
+            ConfirmEmailKind,
+            "Потвърдете имейла си за „Перо“",
+            html,
+            tekst);
     }
 
     private static string Srok(TimeSpan zhivot) => zhivot.TotalHours switch

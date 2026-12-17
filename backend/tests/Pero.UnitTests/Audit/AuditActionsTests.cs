@@ -25,10 +25,14 @@ public class AuditActionsTests
 
             var prostranstvo = deystvie[..deystvie.IndexOf('.', StringComparison.Ordinal)];
 
-            // Две пространства: „auth“ за влизане и пароли, „user“ за
-            // действия, които администратор прави по чужд профил.
+            // Три пространства: „auth“ за влизане и пароли, „user“ за
+            // действия, които администратор прави по чужд профил, и
+            // „customer“ за онова, което клиентът прави сам на себе си
+            // (Етап 9). Последното е отделно, защото в дневника е важно
+            // точно КОЙ е създал профила: администратор с покана или
+            // човекът сам, от витрината.
             Assert.True(
-                prostranstvo is "auth" or "user",
+                prostranstvo is "auth" or "user" or "customer",
                 $"Непознато пространство „{prostranstvo}“ в „{deystvie}“.");
         });
     }
