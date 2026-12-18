@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { Adres } from '../../adres';
 import { useMenu } from '../../api/navigation';
 import { useSiteSettings } from '../../api/settings';
+import { useVhodat } from '../../auth/Vhodat';
+import { Vrazka } from '../../navigaciya';
 import { IconBurger, IconCart, IconHeart, IconProfile, IconSearch } from '../icons';
 import { CategoryNav } from './CategoryNav';
 import { MobileDrawer } from './MobileDrawer';
@@ -9,9 +12,10 @@ import { SearchBox } from './SearchBox';
 import { TopStrip } from './TopStrip';
 import './Header.css';
 
-export function Header() {
+export function Header({ adres }: { adres: Adres }) {
   const { data: settings } = useSiteSettings();
   const { data: menu } = useMenu();
+  const { sastoyanie, potrebitel } = useVhodat();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -78,10 +82,24 @@ export function Header() {
               <IconSearch size={20} />
             </button>
 
-            <a href="/profil" className="act tap" id="profileAct">
+            {/*
+              Профилната връзка показва името на влезлия, но САМО когато се
+              знае кой е влязъл. Докато състоянието е „зарежда“, надписът
+              остава „Профил“ — иначе хедърът мига при всяко презареждане:
+              „Профил“, после името.
+
+              Връзката води към `/profil` и за излезлия: пазената зона го
+              праща на входа и го връща обратно след него. Отделна връзка
+              „Вход“ би значела две места, които решават едно и също.
+            */}
+            <Vrazka adres={adres} kam="/profil" className="act tap">
               <IconProfile />
-              <span>Профил</span>
-            </a>
+              <span>
+                {sastoyanie === 'vlyazal'
+                  ? (potrebitel?.firstName ?? 'Профил')
+                  : 'Профил'}
+              </span>
+            </Vrazka>
 
             <a href="/lyubimi" className="act tap" aria-label="Любими, 2 продукта">
               <span className="iconwrap">

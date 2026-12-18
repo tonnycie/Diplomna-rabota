@@ -205,6 +205,90 @@ public class SeoController : Controller
         return View("Shell", page);
     }
 
+    /// <summary>
+    /// Профилната зона и формите около нея (Етап 9).
+    ///
+    /// Сървърът рендира РАМКАТА и заглавието, не съдържанието: профилът иска
+    /// влязъл потребител, а токенът живее в браузъра. Това е единствената
+    /// част на витрината, в която сървърното рендиране не може да покаже
+    /// същото като React — и причината е, че съдържанието е лично.
+    ///
+    /// Всички носят `noindex, nofollow`: форма за вход няма какво да
+    /// индексира, а профилна страница — още по-малко.
+    ///
+    /// Маршрутът хваща и поддървото (`/profil/adresi`), за да не стане
+    /// вторият екран 404 в деня, в който го добавим. Витрината решава кой
+    /// екран рисува; сървърът само казва „този адрес съществува и не е за
+    /// индексиране“.
+    /// </summary>
+    [HttpGet("/profil")]
+    [HttpGet("/profil/{*ostatak}")]
+    public Task<IActionResult> Profil(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Моят профил",
+            "Профил, поръчки и адреси.",
+            "Моят профил",
+            "Зареждане…",
+            cancellationToken);
+
+    [HttpGet("/vhod")]
+    public Task<IActionResult> Vhod(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Вход",
+            "Вход в профила.",
+            "Вход",
+            "Влез с имейла и паролата си.",
+            cancellationToken);
+
+    [HttpGet("/registraciya")]
+    public Task<IActionResult> Registraciya(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Създаване на профил",
+            "Създаване на профил.",
+            "Създай профил",
+            "Нужни са само имейл и парола.",
+            cancellationToken);
+
+    [HttpGet("/zabravena-parola")]
+    public Task<IActionResult> ZabravenaParola(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Забравена парола",
+            "Възстановяване на паролата.",
+            "Забравена парола",
+            "Ще изпратим връзка за нова парола.",
+            cancellationToken);
+
+    [HttpGet("/nova-parola")]
+    public Task<IActionResult> NovaParola(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Нова парола",
+            "Задаване на нова парола.",
+            "Нова парола",
+            "Избери си нова парола.",
+            cancellationToken);
+
+    [HttpGet("/potvardi-imeyl")]
+    public Task<IActionResult> PotvardiImeyl(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Потвърждение на имейла",
+            "Потвърждение на имейла.",
+            "Потвърждение на имейла",
+            "Проверяваме връзката…",
+            cancellationToken);
+
+    private async Task<IActionResult> ZaglushkaAsync(
+        string title,
+        string description,
+        string heading,
+        string intro,
+        CancellationToken cancellationToken)
+    {
+        var page = await _pages.ZaglushkaAsync(
+            Request, title, description, heading, intro, cancellationToken);
+
+        return View("Shell", page);
+    }
+
     private IActionResult Stranica(SeoPage? page) =>
         page is null ? NotFound() : View("Shell", page);
 
