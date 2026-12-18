@@ -47,7 +47,21 @@ public class UserService : IUserService
         UserQuery query,
         CancellationToken cancellationToken = default)
     {
-        var potrebiteli = _context.Users.AsNoTracking();
+        // САМО служителите (Етап 9). Клиентите са в същата таблица — един вход,
+        // една ротация на токена (Р88) — но нямат работа в екрана, от който
+        // администраторът кани хора и сменя роли: първите сто регистрации го
+        // заливат, а филтърът по роля не помага, защото подразбирането му е
+        // „всички“.
+        //
+        // Проверката е „има служебна роля“, НЕ „няма клиентска“: второто
+        // пропуска всеки бъдещ профил без роля, а първото го изключва по
+        // подразбиране. Клиентите получават свой екран в Етап 14 (Ф2.4).
+        var potrebiteli = _context.Users
+            .AsNoTracking()
+            .Where(user => _context.UserRoles.Any(vrazka =>
+                vrazka.UserId == user.Id
+                && _context.Roles.Any(red =>
+                    red.Id == vrazka.RoleId && Roles.All.Contains(red.Name!))));
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -131,7 +145,15 @@ public class UserService : IUserService
             .AsNoTracking()
             .FirstOrDefaultAsync(kandidat => kandidat.Id == id, cancellationToken);
 
-        if (user is null)
+        // Клиентът не е „потребител“ за този екран (Етап 9): той няма служебна
+        // роля, а екранът показва роля, кани и отменя сесии. Отговорът е
+        // същият отказ като за несъществуващ профил — администраторът няма
+        // какво да прави тук, а клиентите получават свой екран в Етап 14.
+        //
+        // Проверката е СЛЕД четенето нарочно: тя иска ролите, а те идват от
+        // друга таблица. Един отказ за двата случая значи и че администратор,
+        // който налучква ид-та, не разбира кое съществува.
+        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
         {
             return Result<UserDetailDto>.Failure("users.not_found", NyamaGo);
         }
@@ -241,7 +263,7 @@ public class UserService : IUserService
     {
         var user = await _userManager.FindByIdAsync(Kluch(id));
 
-        if (user is null)
+        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
         {
             return Result<bool>.Failure("users.not_found", NyamaGo);
         }
@@ -274,7 +296,10 @@ public class UserService : IUserService
 
         var user = await _userManager.FindByIdAsync(id.ToString());
 
-        if (user is null)
+        // Клиентът не се „редактира“ оттук — иначе администратор, който знае
+        // ид на клиент, го прави управител с една заявка. Отказът е същият
+        // като за несъществуващ профил.
+        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
         {
             return Result<UserDetailDto>.Failure("users.not_found", NyamaGo);
         }
@@ -338,7 +363,7 @@ public class UserService : IUserService
         var user = await _context.Users
             .FirstOrDefaultAsync(kandidat => kandidat.Id == id, cancellationToken);
 
-        if (user is null)
+        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
         {
             return Result<bool>.Failure("users.not_found", NyamaGo);
         }
@@ -380,7 +405,7 @@ public class UserService : IUserService
         var sashtestvuva = await _context.Users
             .AnyAsync(kandidat => kandidat.Id == id, cancellationToken);
 
-        if (!sashtestvuva)
+        if (!sashtestvuva || !await EsluzhitelAsync(id, cancellationToken))
         {
             return Result<bool>.Failure("users.not_found", NyamaGo);
         }
@@ -399,6 +424,25 @@ public class UserService : IUserService
     }
 
     private static string Kluch(Guid id) => id.ToString();
+
+    /// <summary>
+    /// Има ли профилът СЛУЖЕБНА роля (Етап 9). Пази целия този екран от
+    /// клиентите: списъкът, детайлът, поканата, смяната на роля, включването и
+    /// отмяната на сесии.
+    ///
+    /// Пита за „има служебна роля“, не за „няма клиентска“: второто пропуска
+    /// всеки профил без роля, а първото го изключва по подразбиране. Разликата
+    /// е важна точно защото следващият етап ще добави нещо — профил на гост,
+    /// служебен акаунт за интеграция — и то не бива да стане редактируемо само
+    /// защото никой не се е сетил да го изключи.
+    /// </summary>
+    private Task<bool> EsluzhitelAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.UserRoles
+            .AnyAsync(
+                vrazka => vrazka.UserId == id
+                    && _context.Roles.Any(red =>
+                        red.Id == vrazka.RoleId && Roles.All.Contains(red.Name!)),
+                cancellationToken);
 
     /// <summary>
     /// Слага поканата в опашката и отбелязва в дневника. Писмото и записът
