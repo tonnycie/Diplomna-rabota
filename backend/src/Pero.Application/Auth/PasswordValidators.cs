@@ -89,3 +89,40 @@ public class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequ
         RuleFor(request => request.NewPassword).NovaParola();
     }
 }
+
+public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
+{
+    public RegisterRequestValidator()
+    {
+        RuleFor(request => request.Email)
+            .NotEmpty().WithMessage("Имейлът е задължителен.")
+            .EmailAddress().WithMessage("Имейлът не е валиден.")
+            .MaximumLength(256).WithMessage("Имейлът е твърде дълъг.");
+
+        RuleFor(request => request.Password).NovaParola();
+
+        // Имената не са задължителни: клиент, който бърза, попълва само имейл
+        // и парола, а името се иска при първата поръчка — куриерът го носи на
+        // товарителницата, не профилът.
+        RuleFor(request => request.FirstName)
+            .MaximumLength(100).WithMessage("Името е твърде дълго.");
+
+        RuleFor(request => request.LastName)
+            .MaximumLength(100).WithMessage("Фамилията е твърде дълга.");
+    }
+}
+
+public class ConfirmEmailRequestValidator : AbstractValidator<ConfirmEmailRequest>
+{
+    public ConfirmEmailRequestValidator()
+    {
+        RuleFor(request => request.Email)
+            .NotEmpty().WithMessage("Имейлът е задължителен.")
+            .EmailAddress().WithMessage("Имейлът не е валиден.")
+            .MaximumLength(256).WithMessage("Имейлът е твърде дълъг.");
+
+        RuleFor(request => request.Token)
+            .NotEmpty().WithMessage("Връзката е непълна.")
+            .MaximumLength(1024).WithMessage("Връзката е невалидна.");
+    }
+}

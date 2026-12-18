@@ -28,7 +28,15 @@ public static class RateLimits
     /// </summary>
     public const string Token = "ratelimit.token";
 
-    public static readonly string[] All = [Login, PasswordReset, Token];
+    /// <summary>
+    /// Регистрация от витрината (Етап 9, Р93). Всяка заявка създава профил И
+    /// праща писмо, тоест е оръжие срещу чужда пощенска кутия точно както
+    /// „забравена парола“. По-хлабава от входа: истински човек се регистрира
+    /// веднъж, но споделен адрес (офис, училище) дава няколко законни заявки.
+    /// </summary>
+    public const string Register = "ratelimit.register";
+
+    public static readonly string[] All = [Login, PasswordReset, Token, Register];
 
     /// <summary>
     /// Заглавка, с която интеграционните тестове задават адрес на връзката.

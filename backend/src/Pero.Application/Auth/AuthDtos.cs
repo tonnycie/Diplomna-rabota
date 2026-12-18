@@ -47,6 +47,34 @@ public class AcceptInviteRequest
     public string Password { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// Регистрация от витрината (Етап 9). Телефон няма нарочно (Р91): той е
+/// задължителен при поръчка, защото куриерът го иска, а поле, което не е
+/// нужно сега, е поле, което намалява регистрациите.
+/// </summary>
+public class RegisterRequest
+{
+    public string Email { get; set; } = string.Empty;
+
+    public string Password { get; set; } = string.Empty;
+
+    public string? FirstName { get; set; }
+
+    public string? LastName { get; set; }
+}
+
+/// <summary>
+/// Потвърждение на имейла по токен от писмото. Същата форма като нулирането и
+/// по същата причина: токенът на Identity е подписан за конкретен потребител,
+/// но сам не го назовава.
+/// </summary>
+public class ConfirmEmailRequest
+{
+    public string Email { get; set; } = string.Empty;
+
+    public string Token { get; set; } = string.Empty;
+}
+
 public record UserDto(
     Guid Id,
     string Email,

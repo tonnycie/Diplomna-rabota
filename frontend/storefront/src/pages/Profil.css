@@ -1,0 +1,505 @@
+/*
+ * Профилната зона (Етап 9).
+ *
+ * Макет за „Моят акаунт“ НЯМА (пропуск 3 в указателя), затова екраните стъпват
+ * на езика на съществуващите: същите карти, същите разстояния, същата
+ * типография. Нов визуален речник тук би значел, че профилът изглежда като
+ * друг сайт.
+ */
+
+/* --- Формите (вход, регистрация, парола) ------------------------------ */
+
+.pf-wrap {
+  max-width: 460px;
+  padding-block: 48px 72px;
+}
+
+.pf-karta {
+  background: var(--card2);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  padding: 32px;
+}
+
+.pf-karta h1 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.2;
+  margin: 0 0 8px;
+}
+
+.pf-uvod {
+  color: var(--text2);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 20px;
+}
+
+.pf-pole {
+  margin-bottom: 16px;
+}
+
+.pf-pole label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.pf-pole input {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.pf-pole input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+.pf-pole input[disabled] {
+  background: var(--cream);
+  color: var(--text2);
+}
+
+.pf-pole input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.pf-pomosht {
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+
+.pf-greshka-pole {
+  color: var(--error);
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+
+/* Полето за парола и бутонът „Покажи“ до него. */
+.pf-parola {
+  position: relative;
+}
+
+.pf-oko {
+  position: absolute;
+  top: 27px;
+  right: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text2);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pf-oko:hover {
+  color: var(--ink);
+  background: var(--cream);
+}
+
+.pf-dve {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.pf-glaven,
+.pf-vtoren,
+.pf-tekstov {
+  font: inherit;
+  font-size: 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.pf-glaven {
+  width: 100%;
+  padding: 12px 16px;
+  color: var(--white);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  text-align: center;
+}
+
+.pf-glaven:hover {
+  background: var(--gold-dark);
+  border-color: var(--gold-dark);
+}
+
+.pf-glaven[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.pf-vtoren {
+  padding: 9px 14px;
+  color: var(--ink);
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+
+.pf-vtoren:hover {
+  border-color: var(--ink);
+}
+
+.pf-vtoren[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pf-tekstov {
+  padding: 9px 4px;
+  color: var(--text2);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+
+.pf-tekstov:hover {
+  color: var(--ink);
+}
+
+.pf-opasen:hover {
+  color: var(--error);
+}
+
+.pf-pod {
+  font-size: 14px;
+  margin: 16px 0 0;
+  text-align: center;
+}
+
+.pf-greshka,
+.pf-uspeh {
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 0 0 16px;
+}
+
+.pf-greshka {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 8%, var(--white));
+  border: 1px solid color-mix(in srgb, var(--error) 30%, var(--white));
+}
+
+.pf-uspeh {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 8%, var(--white));
+  border: 1px solid color-mix(in srgb, var(--success) 30%, var(--white));
+}
+
+/* --- Профилната зона --------------------------------------------------- */
+
+.pf-zona {
+  padding-block: 32px 72px;
+}
+
+.pf-glava h1 {
+  font-family: var(--font-display);
+  font-size: 32px;
+  margin: 0;
+}
+
+.pf-zdravey {
+  color: var(--text2);
+  margin: 4px 0 0;
+}
+
+.pf-reshetka {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 32px;
+  margin-top: 28px;
+  align-items: start;
+}
+
+.pf-menu ul {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.pf-menu li + li {
+  margin-top: 2px;
+}
+
+.pf-menu a {
+  display: block;
+  padding: 10px 12px;
+  font-size: 15px;
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.pf-menu a:hover {
+  background: var(--cream);
+}
+
+.pf-menu a[aria-current='page'] {
+  font-weight: 600;
+  background: var(--card2);
+}
+
+.pf-skoro {
+  color: var(--text2);
+  font-size: 13px;
+  padding: 0 12px;
+  margin: 0 0 16px;
+}
+
+.pf-izhod {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text2);
+  background: none;
+  border: 0;
+  padding: 10px 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pf-izhod:hover {
+  color: var(--ink);
+}
+
+.pf-blok {
+  background: var(--card2);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  padding: 24px;
+}
+
+.pf-blok + .pf-blok,
+.pf-napomnyane + .pf-blok {
+  margin-top: 20px;
+}
+
+.pf-blok h2,
+.pf-napomnyane h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  margin: 0 0 16px;
+}
+
+/* Напомнянето за непотвърден имейл: покана, не преграда (Р85). */
+.pf-napomnyane {
+  background: color-mix(in srgb, var(--gold) 8%, var(--white));
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--white));
+  border-radius: 10px;
+  padding: 20px 24px;
+}
+
+.pf-napomnyane p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 14px;
+}
+
+.pf-danni {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 8px 16px;
+  margin: 0 0 20px;
+  font-size: 15px;
+}
+
+.pf-danni dt {
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.pf-danni dd {
+  margin: 0;
+}
+
+.pf-prazno {
+  color: var(--text2);
+  font-style: italic;
+}
+
+.pf-bruz {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+}
+
+.pf-bruz li + li {
+  margin-top: 8px;
+}
+
+.pf-chaka {
+  color: var(--text2);
+  padding: 24px 0;
+}
+
+.pf-prazna-zona {
+  text-align: center;
+  padding: 28px 16px;
+}
+
+.pf-prazna-zona p {
+  margin: 0 0 8px;
+}
+
+.pf-prazna-zona .pf-glaven {
+  width: auto;
+  margin-top: 16px;
+}
+
+/* --- Адресите ---------------------------------------------------------- */
+
+.pf-adresi {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.pf-adres {
+  background: var(--white);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  padding: 16px 18px;
+}
+
+.pf-adres-glava {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pf-adres-glava h3 {
+  font-size: 16px;
+  margin: 0;
+}
+
+.pf-znachki {
+  display: flex;
+  gap: 6px;
+}
+
+.pf-znachka {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--gold-dark);
+  background: color-mix(in srgb, var(--gold) 12%, var(--white));
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.pf-adres-tyalo {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text2);
+  margin: 10px 0 0;
+}
+
+.pf-adres-firma {
+  font-size: 13px;
+  color: var(--text2);
+  margin: 6px 0 0;
+}
+
+/* Липсите за фактура не са ГРЕШКА: адресът си работи за доставка. */
+.pf-adres-lipsi {
+  font-size: 13px;
+  color: var(--gold-dark);
+  margin: 8px 0 0;
+}
+
+.pf-adres-butoni,
+.pf-butoni {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.pf-butoni .pf-glaven {
+  width: auto;
+}
+
+.pf-adres-forma {
+  margin-top: 4px;
+}
+
+.pf-otmetka {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin: 4px 0 16px;
+}
+
+.pf-firma {
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  padding: 16px 18px;
+  margin: 0 0 16px;
+}
+
+.pf-firma legend {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 6px;
+}
+
+/* --- Под 860 px -------------------------------------------------------- */
+
+@media (width <= 860px) {
+  .pf-reshetka {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  /*
+    Менюто става хоризонтално: вертикален списък от пет реда над съдържанието
+    избутва самото съдържание под сгъвката.
+  */
+  .pf-menu ul {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    margin-bottom: 8px;
+  }
+
+  .pf-menu a {
+    white-space: nowrap;
+  }
+
+  .pf-skoro {
+    display: none;
+  }
+
+  .pf-dve {
+    grid-template-columns: 1fr;
+  }
+
+  .pf-wrap {
+    padding-block: 24px 48px;
+  }
+
+  .pf-karta {
+    padding: 24px 20px;
+  }
+}

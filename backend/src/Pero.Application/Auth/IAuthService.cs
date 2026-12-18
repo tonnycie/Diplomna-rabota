@@ -47,4 +47,35 @@ public interface IAuthService
     Task<Result<bool>> ResetPasswordAsync(
         ResetPasswordRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Регистрация от витрината (Етап 9). Създава профил с роля „Клиент“,
+    /// праща писмо за потвърждение и ВЛИЗА веднага (Р85): потвърждението е
+    /// отделно състояние, не врата пред магазина.
+    ///
+    /// Зает имейл не се казва на непознат — отказът е същият, какъвто получава
+    /// и невалидна заявка, а истината влиза в дневника. Иначе формата за
+    /// регистрация става справочник кои имейли имат профил.
+    /// </summary>
+    Task<Result<AuthResult>> RegisterAsync(
+        RegisterRequest request,
+        string? ip,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Потвърждение на имейла по токен от писмото. Втори път върху вече
+    /// потвърден имейл връща УСПЕХ: човекът е натиснал връзката два пъти, а
+    /// състоянието, което иска, вече е налице.
+    /// </summary>
+    Task<Result<bool>> ConfirmEmailAsync(
+        ConfirmEmailRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ново писмо за потвърждение, с праг между две. Иска влязъл потребител:
+    /// иначе бутонът е машина за разпращане към чужда пощенска кутия.
+    /// </summary>
+    Task<Result<bool>> ResendConfirmationAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

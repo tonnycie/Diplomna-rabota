@@ -12,6 +12,7 @@ using Pero.Domain.Common;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
 using Pero.Domain.Catalog;
+using Pero.Domain.Customers;
 using Pero.Domain.Media;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
@@ -109,6 +110,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<ProductCompatibility> ProductCompatibility => Set<ProductCompatibility>();
 
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
+
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

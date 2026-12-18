@@ -29,6 +29,16 @@ public sealed class RateLimitOptions
 
     /// <summary>Нулиране и приемане на покана: опитите по токен.</summary>
     public RateLimitRule Token { get; set; } = new() { PermitLimit = 10, WindowMinutes = 5 };
+
+    /// <summary>
+    /// Пет на час. По-хлабаво от „забравена парола“, защото истински човек
+    /// понякога опитва пак с друга парола или друг имейл; по-строго от входа,
+    /// защото всяка успешна заявка създава профил И праща писмо.
+    ///
+    /// Дялът е по адрес на връзката, значи споделен адрес (офис, училище) дели
+    /// петте — затова не са три.
+    /// </summary>
+    public RateLimitRule Register { get; set; } = new() { PermitLimit = 5, WindowMinutes = 60 };
 }
 
 /// <summary>Колко заявки за колко време.</summary>

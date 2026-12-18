@@ -4,6 +4,7 @@ using Pero.Domain.Audit;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
 using Pero.Domain.Catalog;
+using Pero.Domain.Customers;
 using Pero.Domain.Media;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
@@ -99,6 +100,9 @@ public interface IPeroDbContext
 
     /// <summary>Таговете на продукта — третата ос получава употреба.</summary>
     DbSet<ProductTag> ProductTags { get; }
+
+    /// <summary>Адресната книга на клиента (Етап 9, Р86).</summary>
+    DbSet<CustomerAddress> CustomerAddresses { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

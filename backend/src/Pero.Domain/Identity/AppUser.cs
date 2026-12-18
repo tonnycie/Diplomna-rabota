@@ -22,6 +22,14 @@ public class AppUser : IdentityUser<Guid>, IAuditable
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// Кога последно е пратено писмо за потвърждение на имейла (Етап 9).
+    /// Нужно е, за да има „изпрати пак“ праг: без него бутонът е машина за
+    /// разпращане към чужда пощенска кутия. `null` значи „нито веднъж“ —
+    /// такива са всички профили, създадени с покана от администратор.
+    /// </summary>
+    public DateTimeOffset? EmailConfirmationSentAt { get; set; }
+
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
 
     /// <summary>

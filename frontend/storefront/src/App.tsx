@@ -1,76 +1,111 @@
 import { useAdres } from './adres';
+import { PazenaZona } from './auth/PazenaZona';
+import { VhodatProvider } from './auth/Vhodat';
 import { Footer } from './components/footer/Footer';
 import { Header } from './components/header/Header';
 import { KatalogPage } from './pages/KatalogPage';
 import { NachalnaPage } from './pages/NachalnaPage';
+import { NovaParolaPage } from './pages/NovaParolaPage';
+import { PotvardiImeylPage } from './pages/PotvardiImeylPage';
 import { ProduktPage } from './pages/ProduktPage';
+import { ProfilPage } from './pages/ProfilPage';
+import { RegistraciyaPage } from './pages/RegistraciyaPage';
+import { VhodPage } from './pages/VhodPage';
+import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
 
 /**
  * Изгледът се избира по адреса, без библиотека за маршрути (решение Р73).
  *
- * Всеки от тези адреси се рендира и от сървъра (Р1): ASP.NET връща готовия
- * HTML, React го поема. Тоест маршрутизирането вече е направено веднъж — тук
- * остава само изборът кой компонент да поеме вече определената страница.
+ * Етап 9 потвърди решението, вместо да го отмени. Планът предлагаше router
+ * заради профила (Р89), но витрината навигира с обикновени `<a href>` и всеки
+ * неин адрес се рендира от сървъра — тоест маршрутизирането вече е направено
+ * веднъж, и то така, че да работи без JavaScript. Router тук би бил ВТОРИ
+ * източник на истината за адреса, а вложената рамка на профила е компонент, не
+ * маршрут. Остана само пазената зона — един `if`.
  *
  * Адресите, които още нямат изглед (блог), остават на сървърното рендиране:
  * Етап 15 рисува блога. Дотогава React не ги пипа и те изглеждат както
  * сървърът ги е върнал.
  *
  * Марката, серията и тагът минават през `KatalogPage` (Р83): те са същият
- * списък с друга основа, значи и същият изглед. Отделен компонент за тях би
- * бил трети препис на решетката.
+ * списък с друга основа, значи и същият изглед.
  */
 export function App() {
+  return (
+    <VhodatProvider>
+      <Stranicata />
+    </VhodatProvider>
+  );
+}
+
+function Stranicata() {
   const adres = useAdres();
 
-  if (adres.path === '/') {
-    return (
-      <>
-        <Skip />
-        <Header />
-        <NachalnaPage />
-        <Footer />
-      </>
-    );
-  }
-
-  if (adres.path.startsWith('/produkt/')) {
-    return (
-      <>
-        <Skip />
-        <Header />
-        <ProduktPage adres={adres} />
-        <Footer />
-      </>
-    );
-  }
-
-  if (
-    adres.path.startsWith('/kategoriya/') ||
-    adres.path.startsWith('/marka/') ||
-    adres.path.startsWith('/podaraci/') ||
-    adres.path === '/tarsene'
-  ) {
-    return (
-      <>
-        <Skip />
-        <Header />
-        <KatalogPage adres={adres} />
-        <Footer />
-      </>
-    );
-  }
-
+  // Функция, която връща JSX, а НЕ вложен компонент: компонент, дефиниран в
+  // тялото на друг, е нов тип при всяко рендиране, и React размонтира цялото
+  // му поддърво. Тук това би значело изпразнена форма при всяко натискане на
+  // клавиш в полето за имейл.
   return (
     <>
       <Skip />
-      <Header />
-      <main className="wrap" id="sadarzhanie">
-        <p>Тази страница се рисува от сървъра. Съдържанието ѝ идва в следващ етап.</p>
-      </main>
+      <Header adres={adres} />
+      {sadarzhanie()}
       <Footer />
     </>
   );
+
+  function sadarzhanie() {
+    if (adres.path === '/') {
+      return <NachalnaPage />;
+    }
+
+    if (adres.path.startsWith('/produkt/')) {
+      return <ProduktPage adres={adres} />;
+    }
+
+    if (
+      adres.path.startsWith('/kategoriya/') ||
+      adres.path.startsWith('/marka/') ||
+      adres.path.startsWith('/podaraci/') ||
+      adres.path === '/tarsene'
+    ) {
+      return <KatalogPage adres={adres} />;
+    }
+
+    if (adres.path === '/vhod') {
+      return <VhodPage adres={adres} />;
+    }
+
+    if (adres.path === '/registraciya') {
+      return <RegistraciyaPage adres={adres} />;
+    }
+
+    if (adres.path === '/zabravena-parola') {
+      return <ZabravenaParolaPage adres={adres} />;
+    }
+
+    if (adres.path === '/nova-parola') {
+      return <NovaParolaPage adres={adres} />;
+    }
+
+    if (adres.path === '/potvardi-imeyl') {
+      return <PotvardiImeylPage adres={adres} />;
+    }
+
+    if (adres.path === '/profil' || adres.path.startsWith('/profil/')) {
+      return (
+        <PazenaZona adres={adres}>
+          <ProfilPage adres={adres} />
+        </PazenaZona>
+      );
+    }
+
+    return (
+      <main className="wrap" id="sadarzhanie">
+        <p>Тази страница се рисува от сървъра. Съдържанието ѝ идва в следващ етап.</p>
+      </main>
+    );
+  }
 }
 
 function Skip() {

@@ -46,6 +46,22 @@ public static class AuditActions
     public const string InviteAccepted = "user.invite_accepted";
     public const string InviteFailed = "user.invite_failed";
 
+    // --- Клиентският профил (Етап 9) --------------------------------------
+
+    /// <summary>
+    /// Регистрация от витрината. Отделно от `user.created`: автоматичният
+    /// запис казва „създаден потребител“, а тук е важно КОЙ го е създал — сам
+    /// себе си, не администратор с покана.
+    /// </summary>
+    public const string CustomerRegistered = "customer.registered";
+
+    /// <summary>Опит за регистрация със зает имейл — записва се, отговорът не го казва.</summary>
+    public const string CustomerRegisterRejected = "customer.register_rejected";
+
+    public const string EmailConfirmationSent = "customer.email_confirmation_sent";
+    public const string EmailConfirmed = "customer.email_confirmed";
+    public const string EmailConfirmationFailed = "customer.email_confirmation_failed";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -70,6 +86,11 @@ public static class AuditActions
         UserInvited,
         InviteAccepted,
         InviteFailed,
+        CustomerRegistered,
+        CustomerRegisterRejected,
+        EmailConfirmationSent,
+        EmailConfirmed,
+        EmailConfirmationFailed,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>
