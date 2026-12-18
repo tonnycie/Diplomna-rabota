@@ -5,6 +5,7 @@ using Pero.Application.Auth;
 using Pero.Application.Catalog;
 using Pero.Application.Media;
 using Pero.Application.Seo;
+using Pero.Application.Account;
 using Pero.Application.Users;
 
 namespace Pero.Application;
@@ -16,6 +17,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IMediaService, MediaService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IBrandService, BrandService>();
