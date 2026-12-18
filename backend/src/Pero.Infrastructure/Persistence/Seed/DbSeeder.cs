@@ -1,7 +1,9 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Pero.Domain.Carts;
 using Pero.Domain.Common;
 using Pero.Domain.Identity;
 using Pero.Domain.Settings;
@@ -140,6 +142,12 @@ public static class DbSeeder
             ["Site.Phone"] = "+359 2 123 4567",
             ["Site.Address"] = "гр. София, бул. „Витоша“ 1",
             ["Site.WorkingHours"] = "Понеделник – петък, 10:00 – 19:00",
+
+            // Прагът за безплатна доставка, както е в макетите (Етап 10, Р101).
+            // Точка за десетичен знак: чете се с InvariantCulture, за да не
+            // зависи сумата от езика на сървъра.
+            [ShopSettingKeys.PragBezplatnaDostavka] =
+                FreeShipping.PragPoPodrazbirane.ToString(CultureInfo.InvariantCulture),
         };
 
         var existing = await context.SiteSettings

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
+using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Customers;
 using Pero.Domain.Media;
@@ -103,6 +104,12 @@ public interface IPeroDbContext
 
     /// <summary>Адресната книга на клиента (Етап 9, Р86).</summary>
     DbSet<CustomerAddress> CustomerAddresses { get; }
+
+    /// <summary>Количките — на сървъра, за гост и за влязъл (Етап 10, Р94).</summary>
+    DbSet<Cart> Carts { get; }
+
+    /// <summary>Редовете на количките (Етап 10, Р98).</summary>
+    DbSet<CartItem> CartItems { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

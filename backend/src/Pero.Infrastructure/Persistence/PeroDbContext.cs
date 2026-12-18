@@ -11,6 +11,7 @@ using Pero.Domain.Audit;
 using Pero.Domain.Common;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
+using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Customers;
 using Pero.Domain.Media;
@@ -112,6 +113,10 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
 
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
+
+    public DbSet<Cart> Carts => Set<Cart>();
+
+    public DbSet<CartItem> CartItems => Set<CartItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
