@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
+using Pero.Application.Carts;
 using Pero.Application.Common.Models;
 using Pero.Application.Email;
 using Pero.Domain.Audit;
@@ -29,6 +30,7 @@ public class AuthService : IAuthService
     private readonly IAuditLog _audit;
     private readonly IEmailQueue _emails;
     private readonly IAppUrls _urls;
+    private readonly ICartService _kolichki;
 
     public AuthService(
         IPeroDbContext context,
@@ -37,7 +39,8 @@ public class AuthService : IAuthService
         IDateTime clock,
         IAuditLog audit,
         IEmailQueue emails,
-        IAppUrls urls)
+        IAppUrls urls,
+        ICartService kolichki)
     {
         _context = context;
         _userManager = userManager;
@@ -46,11 +49,13 @@ public class AuthService : IAuthService
         _audit = audit;
         _emails = emails;
         _urls = urls;
+        _kolichki = kolichki;
     }
 
     public async Task<Result<AuthResult>> LoginAsync(
         LoginRequest request,
         string? ip,
+        Guid? guestCartId = null,
         CancellationToken cancellationToken = default)
     {
         var user = await _userManager.FindByEmailAsync(request.Email);
@@ -129,7 +134,11 @@ public class AuthService : IAuthService
             userEmail: user.Email);
 
         // IssueAsync прави SaveChangesAsync — записът влиза с него.
-        return Result<AuthResult>.Success(await IssueAsync(user, ip, cancellationToken));
+        var izdaden = await IssueAsync(user, ip, cancellationToken);
+
+        await SliyKolichkataAsync(guestCartId, user.Id, cancellationToken);
+
+        return Result<AuthResult>.Success(izdaden);
     }
 
     public async Task<Result<AuthResult>> RefreshAsync(
@@ -488,11 +497,54 @@ public class AuthService : IAuthService
         return Result<bool>.Success(true);
     }
 
+    /// <summary>
+    /// Пренася количката на госта в профилната след вход или регистрация
+    /// (Етап 10, Р95).
+    ///
+    /// Отделен `SaveChangesAsync` е, не една транзакция с издаването на
+    /// токена — и това е нарочно. Сливане, което падне, не бива да вземе
+    /// входа със себе си: човек, който не може да влезе, защото количката му е
+    /// повредена, няма как и да я поправи.
+    ///
+    /// Затова отказът на БАЗАТА се преглъща — но не мълчаливо: влиза в
+    /// дневника. Два таба, които влизат едновременно, се бият за уникалния
+    /// индекс на профилната количка, и това е единственият очакван начин тук
+    /// да се стигне до отказ. Мълчаливо преглъщане би направило изгубена
+    /// количка неразличима от количка, която никога не е имало.
+    /// </summary>
+    private async Task SliyKolichkataAsync(
+        Guid? guestCartId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (guestCartId is not { } klyuch || klyuch == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            await _kolichki.SliyAsync(klyuch, userId, cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            _audit.Add(
+                AuditActions.CartMergeFailed,
+                entityType: AppUser.AuditType,
+                entityId: userId.ToString(),
+                changes: new { kolichka = klyuch.ToString() },
+                userId: userId);
+
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+    }
+
     // --- Клиентският профил (Етап 9) ---------------------------------------
 
     public async Task<Result<AuthResult>> RegisterAsync(
         RegisterRequest request,
         string? ip,
+        Guid? guestCartId = null,
         CancellationToken cancellationToken = default)
     {
         var imeyl = request.Email.Trim();
@@ -573,7 +625,14 @@ public class AuthService : IAuthService
         // Влиза веднага (Р85): потвърждението е отделно състояние, не врата.
         // Иначе регистрацията завършва с екран „провери си пощата“ и клиентът
         // си отива — а магазинът го е загубил между две форми.
-        return Result<AuthResult>.Success(await IssueAsync(user, ip, cancellationToken));
+        var izdaden = await IssueAsync(user, ip, cancellationToken);
+
+        // Количката се пренася и при регистрация, не само при вход: човекът
+        // често добавя първо и се регистрира после — точно пътеката от макета
+        // за потвърждението на поръчката.
+        await SliyKolichkataAsync(guestCartId, user.Id, cancellationToken);
+
+        return Result<AuthResult>.Success(izdaden);
     }
 
     public async Task<Result<bool>> ConfirmEmailAsync(

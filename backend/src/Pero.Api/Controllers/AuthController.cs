@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Pero.Application.Auth;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Carts;
 using Pero.Domain.Common;
 
 namespace Pero.Api.Controllers;
@@ -31,7 +32,11 @@ public class AuthController : ApiControllerBase
     [EnableRateLimiting(RateLimits.Login)]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var result = await _auth.LoginAsync(request, ClientIp(), cancellationToken);
+        var result = await _auth.LoginAsync(
+            request,
+            ClientIp(),
+            KlyuchNaKolichkata(),
+            cancellationToken);
 
         if (!result.Succeeded)
         {
@@ -56,7 +61,11 @@ public class AuthController : ApiControllerBase
         RegisterRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await _auth.RegisterAsync(request, ClientIp(), cancellationToken);
+        var result = await _auth.RegisterAsync(
+            request,
+            ClientIp(),
+            KlyuchNaKolichkata(),
+            cancellationToken);
 
         if (!result.Succeeded)
         {
@@ -284,4 +293,18 @@ public class AuthController : ApiControllerBase
     };
 
     private string? ClientIp() => HttpContext.Connection.RemoteIpAddress?.ToString();
+
+    /// <summary>
+    /// Ключът на гост-количката от бисквитката (Етап 10, Р95). Подава се на
+    /// входа и на регистрацията, за да се пренесе количката в профила.
+    ///
+    /// Бисквитката НЕ се трие тук, макар количката ѝ вече да е профилна:
+    /// изходът връща същия браузър в състояние на гост, а ключ, сочещ към
+    /// изчезнала количка, е безобиден — `NameriAsync` просто не намира нищо и
+    /// следващото добавяне ражда нов.
+    /// </summary>
+    private Guid? KlyuchNaKolichkata() =>
+        Guid.TryParse(Request.Cookies[CartLimits.ImeNaBiskvitka], out var klyuch)
+            ? klyuch
+            : null;
 }

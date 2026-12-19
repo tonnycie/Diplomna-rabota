@@ -437,6 +437,14 @@ if (hangfireVklyuchen)
         "izprashtane-na-imeyli",
         job => job.RunAsync(CancellationToken.None),
         Cron.Minutely);
+
+    // Веднъж дневно, в 3:40 през нощта: количка, изтекла преди час, не вреди
+    // на никого, а час без минути е часът, в който вървят и всички чужди
+    // задачи. Количките на влезли клиенти задачата НЕ пипа (Р100).
+    zadachi.AddOrUpdate<CleanUpExpiredCartsJob>(
+        "pochistvane-na-kolichki",
+        job => job.RunAsync(CancellationToken.None),
+        "40 3 * * *");
 }
 
 app.Run();

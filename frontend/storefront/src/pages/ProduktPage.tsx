@@ -14,6 +14,7 @@ import {
   Nalichnost,
   Variacii,
 } from '../components/produkt/ZonaNaPokupkata';
+import { ZonaNaDeystvieto } from '../components/produkt/ZonaNaDeystvieto';
 import './Produkt.css';
 
 /**
@@ -25,9 +26,6 @@ import './Produkt.css';
  * работи — затова нищо от тях не е в акордеон и нищо не чака скрол.
  *
  * Какво още го няма и защо:
- * — **зоната на действието** (бутон „Добави в количката“, количество) и
- *   залепената лента чакат количката, Етап 10. Лента без действие е по-лоша
- *   от липсваща: тя обещава бутон, който не прави нищо;
  * — **отзивите** и въпросите чакат Етап 16 и 15;
  * — **доставка и връщане в детайл** чакат методите на доставка, Етап 12.
  *
@@ -125,6 +123,19 @@ export function ProduktPage({ adres }: { adres: Adres }) {
 
             {imaSekciya(data, 'Engraving') && data.engraving !== null && (
               <GraviranePanel gravirane={data.engraving} />
+            )}
+
+            {/* Зоната на действието (секция 7) и залепената лента (секция 22),
+                Етап 10. Входът за гравиране е вътре в нея, а не в панела
+                по-горе: панелът ОБЯСНЯВА условията, зоната ПРИЕМА текста, и
+                двете са на разстояние едно око. */}
+            {data.variant !== null && (
+              <ZonaNaDeystvieto
+                stranica={data}
+                variant={data.variant}
+                gravirane={imaSekciya(data, 'Engraving') ? data.engraving : null}
+                adres={adres}
+              />
             )}
 
             {/* Лента за сигурност (секция 8), съкратена: трите твърдения,
