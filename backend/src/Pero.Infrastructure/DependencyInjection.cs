@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Pero.Application.Checkout;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Common;
 using Pero.Domain.Identity;
@@ -13,6 +14,7 @@ using Pero.Infrastructure.Email;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Media;
+using Pero.Infrastructure.Payments;
 using Pero.Infrastructure.Persistence;
 using Pero.Infrastructure.Services;
 
@@ -136,6 +138,15 @@ public static class DependencyInjection
 
         // Почистването на изтеклите гост-колички (Етап 10, Р100).
         services.AddScoped<CleanUpExpiredCartsJob>();
+
+        // Плащанията (Етап 11, Р120). Три реализации на един интерфейс:
+        // всяка казва сама кой код обслужва, значи добавянето на четвърта не
+        // пипа нито един от тримата. Stripe би влязъл точно тук.
+        //
+        // Без състояние — затова Singleton, като хранилището за медия.
+        services.AddSingleton<IPaymentProvider, CashOnDeliveryProvider>();
+        services.AddSingleton<IPaymentProvider, BankTransferProvider>();
+        services.AddSingleton<IPaymentProvider, SimulatedCardProvider>();
 
         // Hangfire зад флаг. Интеграционните тестове го изключват с
         // Hangfire:Enabled=false: иначе при всяко вдигане на приложението в

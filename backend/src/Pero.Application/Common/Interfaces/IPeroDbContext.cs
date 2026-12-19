@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
 using Pero.Domain.Email;
@@ -9,6 +9,7 @@ using Pero.Domain.Customers;
 using Pero.Domain.Media;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
+using Pero.Domain.Shipping;
 
 namespace Pero.Application.Common.Interfaces;
 
@@ -110,6 +111,15 @@ public interface IPeroDbContext
 
     /// <summary>Редовете на количките (Етап 10, Р98).</summary>
     DbSet<CartItem> CartItems { get; }
+
+    /// <summary>Методите на доставка (Етап 11, Р106).</summary>
+    DbSet<ShippingMethod> ShippingMethods { get; }
+
+    /// <summary>Начините на плащане (Етап 11).</summary>
+    DbSet<PaymentMethod> PaymentMethods { get; }
+
+    /// <summary>Офисите на куриерите — локална таблица (Етап 11, Р107).</summary>
+    DbSet<CourierOffice> CourierOffices { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
