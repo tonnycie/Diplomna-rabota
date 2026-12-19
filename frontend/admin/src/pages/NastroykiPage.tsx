@@ -25,6 +25,14 @@ export function NastroykiPage() {
           </p>
         </Link>
 
+        <Link className="nastr__karta" to="/nastroyki/magazin">
+          <h2>Магазин</h2>
+          <p>
+            Прагът за безплатна доставка. Пипнат тук, той се сменя наведнъж в
+            количката, в мини количката и на продуктовата страница.
+          </p>
+        </Link>
+
         <Link className="nastr__karta" to="/nastroyki/prenasochvaniya">
           <h2>Пренасочвания</h2>
           <p>
@@ -35,7 +43,7 @@ export function NastroykiPage() {
       </div>
 
       <p style={{ color: 'var(--ink2)', fontSize: 13, marginTop: 20 }}>
-        Доставка, плащане и имейли влизат в следващите етапи.
+        Методите на доставка, плащането и имейлите влизат в следващите етапи.
       </p>
     </section>
   );

@@ -276,6 +276,37 @@ public class SeoController : Controller
             "Проверяваме връзката…",
             cancellationToken);
 
+    /// <summary>
+    /// Количката и стъпката след нея (Етап 10, Р103).
+    ///
+    /// Същата рамка като профила и по същата причина: съдържанието е лично —
+    /// редовете идват с токена или с бисквитката. Това е второто и последно
+    /// място, където Р67 („всяка страница работи без JavaScript“) отстъпва, и
+    /// отстъпва заради личните данни, не заради удобство.
+    /// </summary>
+    [HttpGet("/kolichka")]
+    public Task<IActionResult> Kolichka(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Количка",
+            "Избраните продукти.",
+            "Количка",
+            "Зареждане…",
+            cancellationToken);
+
+    /// <summary>
+    /// Доставката и плащането — Етап 12. Адресът съществува от днес, защото
+    /// бутонът в количката води някъде, а „някъде“ не бива да е 404.
+    /// Екранът КАЗВА какво предстои, вместо да мълчи.
+    /// </summary>
+    [HttpGet("/poracha")]
+    public Task<IActionResult> Poracha(CancellationToken cancellationToken) =>
+        ZaglushkaAsync(
+            "Доставка и плащане",
+            "Завършване на поръчката.",
+            "Доставка и плащане",
+            "Зареждане…",
+            cancellationToken);
+
     private async Task<IActionResult> ZaglushkaAsync(
         string title,
         string description,

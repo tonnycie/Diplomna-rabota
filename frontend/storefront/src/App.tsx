@@ -3,8 +3,11 @@ import { PazenaZona } from './auth/PazenaZona';
 import { VhodatProvider } from './auth/Vhodat';
 import { Footer } from './components/footer/Footer';
 import { Header } from './components/header/Header';
+import { KolichkataProvider } from './kolichka/Kolichkata';
 import { KatalogPage } from './pages/KatalogPage';
+import { KolichkaPage } from './pages/KolichkaPage';
 import { NachalnaPage } from './pages/NachalnaPage';
+import { PorachkaPage } from './pages/PorachkaPage';
 import { NovaParolaPage } from './pages/NovaParolaPage';
 import { PotvardiImeylPage } from './pages/PotvardiImeylPage';
 import { ProduktPage } from './pages/ProduktPage';
@@ -31,9 +34,14 @@ import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
  * списък с друга основа, значи и същият изглед.
  */
 export function App() {
+  // Количката е ВЪТРЕ във входа: при вход количката на госта се слива в
+  // профилната на сървъра (Р95), значи контекстът на количката трябва да
+  // може да чуе смяната на състоянието и да прочете наново.
   return (
     <VhodatProvider>
-      <Stranicata />
+      <KolichkataProvider>
+        <Stranicata />
+      </KolichkataProvider>
     </VhodatProvider>
   );
 }
@@ -70,6 +78,14 @@ function Stranicata() {
       adres.path === '/tarsene'
     ) {
       return <KatalogPage adres={adres} />;
+    }
+
+    if (adres.path === '/kolichka') {
+      return <KolichkaPage adres={adres} />;
+    }
+
+    if (adres.path === '/poracha') {
+      return <PorachkaPage adres={adres} />;
     }
 
     if (adres.path === '/vhod') {

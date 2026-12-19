@@ -1,0 +1,873 @@
+﻿/*
+  Количката (Етап 10).
+
+  Макет за тази страница няма — checkout макетът я описва, без да я рисува.
+  Затова езикът е същият като на останалите екрани: картите, разстоянията и
+  типографията идват от продуктовата страница и профила, без нов визуален
+  речник.
+*/
+
+.kol {
+  padding-top: 26px;
+  padding-bottom: 64px;
+}
+
+.kol__h1 {
+  font-family: var(--font-head);
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0 0 18px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kol__broy {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.kol__sastoyanie {
+  color: var(--ink2);
+  font-size: 14px;
+}
+
+.kol__greshka {
+  background: var(--card2);
+  border: 1px solid var(--line2);
+  border-left: 3px solid var(--error);
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  margin: 0 0 18px;
+}
+
+/* --- Празното състояние ------------------------------------------------- */
+
+.kol__prazna {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 44px 28px;
+  text-align: center;
+  background: var(--white);
+}
+
+.kol__prazna p {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.kol__prazna-red {
+  color: var(--ink2);
+  font-size: 14px !important;
+  margin-bottom: 20px !important;
+}
+
+/* --- Стъпките ------------------------------------------------------------ */
+
+.stapki {
+  margin: 0 0 22px;
+}
+
+.stapki ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 13px;
+}
+
+.stapki__red {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--placeholder);
+}
+
+.stapki__red + .stapki__red::before {
+  content: '→';
+  color: var(--line2);
+  margin-right: 4px;
+}
+
+.stapki__nomer {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line2);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.stapki__red--akt {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stapki__red--akt .stapki__nomer {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+
+.stapki__red--min {
+  color: var(--ink2);
+}
+
+.stapki__red--min .stapki__nomer {
+  border-color: var(--ink2);
+}
+
+.stapki__red a {
+  color: inherit;
+}
+
+/* --- Подредбата ---------------------------------------------------------- */
+
+.kol__oformlenie {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 28px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .kol__oformlenie {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kol__redove {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* --- Редът --------------------------------------------------------------- */
+
+.kolred {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) auto auto;
+  gap: 16px;
+  align-items: start;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--white);
+}
+
+/*
+  Недостъпният ред остава ВИДИМ, само приглушен (Р104): мълчаливото
+  изчезване кара човека да търси какво още липсва.
+*/
+.kolred--siv {
+  opacity: 0.62;
+  background: var(--card2);
+}
+
+@media (max-width: 760px) {
+  .kolred {
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-areas:
+      'snimka tyalo'
+      'kolichestvo cena';
+  }
+
+  .kolred__snimka {
+    grid-area: snimka;
+  }
+
+  .kolred__tyalo {
+    grid-area: tyalo;
+  }
+
+  .kolred__kolichestvo {
+    grid-area: kolichestvo;
+  }
+
+  .kolred__cena {
+    grid-area: cena;
+    text-align: right;
+  }
+}
+
+.kolred__snimka {
+  display: block;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card2);
+}
+
+.kolred__snimka img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.kolred__bezsnimka {
+  display: block;
+  width: 80px;
+  height: 80px;
+  background: var(--card2);
+  border-radius: 10px;
+}
+
+.kolred__ime {
+  font-family: var(--font-head);
+  font-size: 17px;
+  font-weight: 500;
+  margin: 0 0 4px;
+}
+
+.kolred__ime a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.kolred__ime a:hover {
+  text-decoration: underline;
+}
+
+.kolred__variant,
+.kolred__sku,
+.kolred__grav {
+  margin: 0 0 3px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.kolred__grav {
+  color: var(--ink);
+}
+
+.kolred__beleg {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+  border-left: 2px solid var(--line2);
+  padding-left: 8px;
+}
+
+.kolred__beleg--spira {
+  color: var(--error);
+  border-left-color: var(--error);
+}
+
+/* --- Количеството -------------------------------------------------------- */
+
+.kolred__kolichestvo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.kolred__etiket {
+  font-size: 11.5px;
+  color: var(--ink2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kolred__broyach {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.kolred__broyach button {
+  width: 30px;
+  height: 32px;
+  border: 0;
+  background: var(--white);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.kolred__broyach button:hover:not(:disabled) {
+  background: var(--card2);
+}
+
+.kolred__broyach button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.kolred__broyach input {
+  width: 46px;
+  height: 32px;
+  border: 0;
+  border-left: 1px solid var(--line2);
+  border-right: 1px solid var(--line2);
+  text-align: center;
+  font: inherit;
+  font-size: 14px;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.kolred__mahni {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink2);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.kolred__mahni:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.kolred__cena {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: right;
+  min-width: 96px;
+}
+
+.kolred__cena strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.kolred__leva,
+.kolred__edinichna {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+/* --- Обобщението --------------------------------------------------------- */
+
+.kol__obobshtenie {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  background: var(--white);
+  position: sticky;
+  top: 18px;
+}
+
+@media (max-width: 900px) {
+  .kol__obobshtenie {
+    position: static;
+  }
+}
+
+.kol__obobshtenie-glava {
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 500;
+  margin: 0 0 14px;
+}
+
+.kol__red-suma {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.kol__red-suma--dop {
+  color: var(--ink2);
+}
+
+.kol__sled {
+  font-size: 13px;
+}
+
+.kol__obshto {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 14px 0 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.kol__obshto-stoynost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 19px;
+}
+
+.kol__leva {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.kol__dds {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--ink2);
+  text-align: right;
+}
+
+.kol__belezhka,
+.kol__spira {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.kol__spira {
+  color: var(--error);
+}
+
+.kol__but {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 13px 16px;
+  border: 1px solid var(--line2);
+  border-radius: 11px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kol__but--glaven {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--white);
+}
+
+.kol__but:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.kol__doverie {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+/* --- Лентата за безплатна доставка --------------------------------------- */
+
+.dostavka {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.dostavka--obobshtenie {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+}
+
+.dostavka__lenta {
+  flex: 1 1 90px;
+  min-width: 90px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line2);
+  overflow: hidden;
+}
+
+.dostavka__lenta i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  border-radius: 2px;
+}
+
+/* --- Мини количката ------------------------------------------------------ */
+
+.minikol {
+  position: relative;
+}
+
+.minikol__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  width: min(340px, calc(100vw - 32px));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+  padding: 14px;
+  box-shadow: 0 14px 40px rgb(20 20 19 / 12%);
+  text-align: left;
+}
+
+.minikol__prazna {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+
+.minikol__spisak {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.minikol__red {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.minikol__red--siv {
+  opacity: 0.6;
+}
+
+.minikol__ime {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.minikol__variant,
+.minikol__grav {
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+
+.minikol__broy {
+  white-space: nowrap;
+  color: var(--ink2);
+}
+
+.minikol__suma {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line2);
+  font-size: 13.5px;
+}
+
+.minikol__deystviya {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.minikol__but {
+  flex: 1;
+  padding: 9px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.minikol__but--glaven {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--white);
+}
+
+/* --- Зоната на действието (продуктова страница, секция 7) ---------------- */
+
+.deystvie {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.deystvie__broyach {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid var(--line2);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  flex: none;
+}
+
+.deystvie__broyach button {
+  width: 38px;
+  border: 0;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.deystvie__broyach button:hover:not(:disabled) {
+  background: var(--card2);
+}
+
+.deystvie__broyach button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.deystvie__broyach input {
+  width: 48px;
+  border: 0;
+  text-align: center;
+  font: inherit;
+  font-size: 15px;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.deystvie__cta {
+  flex: 1;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 14px 22px;
+  cursor: pointer;
+}
+
+.deystvie__cta:hover:not(:disabled) {
+  background: var(--gold-dark);
+}
+
+.deystvie__cta:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.deystvie__greshka {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--error);
+}
+
+/* --- Полето за гравиране ------------------------------------------------- */
+
+.grav__vhod {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.grav__etiket {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.grav__neobhodimo {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+
+.grav__vhod input {
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  padding: 11px 14px;
+  outline: none;
+}
+
+.grav__vhod input:focus-visible {
+  border-color: var(--ink);
+}
+
+.grav__broyach {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+
+/* --- Устойчивото потвърждение с три изхода ------------------------------- */
+
+.dobaveno {
+  border: 1px solid var(--line2);
+  background: var(--card2);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.dobaveno__glava {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.dobaveno__broy {
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.dostavka--dobaveno {
+  margin-bottom: 12px;
+}
+
+.dobaveno__izhodi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.dobaveno__but {
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 18px;
+  text-decoration: none;
+}
+
+.dobaveno__but--glaven {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.dobaveno__prodalzhi {
+  border: 0;
+  background: none;
+  padding: 10px 4px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink2);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dobaveno__prodalzhi:hover {
+  color: var(--ink);
+}
+
+/* --- Залепената лента (секция 22) ---------------------------------------- */
+
+.zalepena {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 44;
+  background: var(--white);
+  border-top: 1px solid var(--line2);
+  box-shadow: 0 -6px 18px rgb(20 20 19 / 8%);
+}
+
+.zalepena__tyalo {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 10px var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.zalepena__ime {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zalepena__cena {
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.zalepena__cta {
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 11px 24px;
+  cursor: pointer;
+}
+
+.zalepena__cta:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/*
+  Лентата не покрива съдържание на нисък екран — там мястото е твърде малко и
+  тя изяжда точно онова, което посетителят чете. Макетът го иска изрично.
+*/
+@media (max-height: 500px) {
+  .zalepena {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .zalepena__ime {
+    display: none;
+  }
+
+  .zalepena__cta {
+    flex: 1;
+  }
+}

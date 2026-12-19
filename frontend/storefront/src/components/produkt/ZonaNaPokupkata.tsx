@@ -188,7 +188,7 @@ export function GraviranePanel({ gravirane }: { gravirane: Gravirane }) {
         Гравираната вещ е изработена по поръчка — правото на отказ не се прилага.
       </p>
 
-      <p className="grav__skoro">Поръчката с гравиране идва с количката.</p>
+      <p className="grav__skoro">Текстът се въвежда под бутона за количката.</p>
     </section>
   );
 }

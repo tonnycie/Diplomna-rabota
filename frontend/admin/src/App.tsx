@@ -74,6 +74,11 @@ const DnevnikPage = lazy(() =>
 const NastroykiPage = lazy(() =>
   import('./pages/NastroykiPage').then((modul) => ({ default: modul.NastroykiPage })),
 );
+const MagazinNastroykiPage = lazy(() =>
+  import('./pages/MagazinNastroykiPage').then((modul) => ({
+    default: modul.MagazinNastroykiPage,
+  })),
+);
 const SeoNastroykiPage = lazy(() =>
   import('./pages/SeoNastroykiPage').then((modul) => ({ default: modul.SeoNastroykiPage })),
 );
@@ -361,6 +366,14 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator]}>
             <SeoNastroykiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'nastroyki/magazin',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator]}>
+            <MagazinNastroykiPage />
           </ProtectedRoute>
         ),
       },

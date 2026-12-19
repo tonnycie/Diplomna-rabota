@@ -5,7 +5,8 @@ import { useMenu } from '../../api/navigation';
 import { useSiteSettings } from '../../api/settings';
 import { useVhodat } from '../../auth/Vhodat';
 import { Vrazka } from '../../navigaciya';
-import { IconBurger, IconCart, IconHeart, IconProfile, IconSearch } from '../icons';
+import { IconBurger, IconHeart, IconProfile, IconSearch } from '../icons';
+import { KolichkaButon } from './KolichkaButon';
 import { CategoryNav } from './CategoryNav';
 import { MobileDrawer } from './MobileDrawer';
 import { SearchBox } from './SearchBox';
@@ -109,13 +110,7 @@ export function Header({ adres }: { adres: Adres }) {
               <span>Любими · 2</span>
             </a>
 
-            <a href="/kolichka" className="cartbtn tap" aria-label="Количка, 0 продукта">
-              <span className="iconwrap">
-                <IconCart />
-                <span className="badge">0</span>
-              </span>
-              <span>Количка · 0</span>
-            </a>
+            <KolichkaButon adres={adres} />
           </div>
         </div>
 
