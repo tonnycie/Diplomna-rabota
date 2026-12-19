@@ -544,29 +544,17 @@ public class ProductPageService : IProductPageService
     }
 
     /// <summary>
-    /// Цената, която посетителят вижда: промоционалната, когато прозорецът ѝ
-    /// е отворен, инак редовната. Празно начало или край значи „отворен от
-    /// тази страна“ — промоция без краен срок е нормален случай.
+    /// Цената, която посетителят вижда. Самото правило живее в домейна
+    /// (<see cref="VariantPrice"/>), защото количката е третият му читател —
+    /// тук остава само разопаковането на реда.
     /// </summary>
-    private static decimal TekushtaCena(VariantRed variant, DateTimeOffset sega)
-    {
-        if (variant.SalePrice is not { } promo)
-        {
-            return variant.Price;
-        }
-
-        if (variant.SaleStartsAt is { } ot && sega < ot)
-        {
-            return variant.Price;
-        }
-
-        if (variant.SaleEndsAt is { } do_ && sega > do_)
-        {
-            return variant.Price;
-        }
-
-        return promo;
-    }
+    private static decimal TekushtaCena(VariantRed variant, DateTimeOffset sega) =>
+        VariantPrice.Tekushta(
+            variant.Price,
+            variant.SalePrice,
+            variant.SaleStartsAt,
+            variant.SaleEndsAt,
+            sega);
 
     /// <summary>
     /// Цената за брой (Р50). Изчислява се, не се въвежда: въведена, се

@@ -75,6 +75,27 @@ public sealed class PeroApiFactory : WebApplicationFactory<global::Program>
     }
 
     /// <summary>
+    /// Клиент, който ПАЗИ бисквитките — за количката на госта (Етап 10).
+    ///
+    /// Отделен метод, а не превключвател на горния: там непазенето е част от
+    /// предмета (един тест подновява сесия с вече използвана бисквитка), а тук
+    /// пазенето е част от предмета (количката на гост оцелява между заявки
+    /// точно защото браузърът носи ключа). Два различни предмета, два метода —
+    /// иначе смяна на подразбирането троши едната група тестове мълчаливо.
+    /// </summary>
+    public async Task<HttpClient> KlientSBiskvitkiAsync()
+    {
+        await PodgotviBazataAsync();
+
+        return CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+        });
+    }
+
+    /// <summary>
     /// Работа в собствен обхват на услугите — за надничане в базата или за
     /// извикване на фонова задача направо от теста, без да минава по HTTP.
     /// </summary>

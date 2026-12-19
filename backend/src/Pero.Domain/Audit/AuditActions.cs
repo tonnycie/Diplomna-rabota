@@ -62,6 +62,15 @@ public static class AuditActions
     public const string EmailConfirmed = "customer.email_confirmed";
     public const string EmailConfirmationFailed = "customer.email_confirmation_failed";
 
+    /// <summary>
+    /// Количката на госта не можа да се пренесе в профилната при вход
+    /// (Етап 10). Единственото действие на количката, което влиза в дневника:
+    /// добавянето и премахването са събития на посетителя и биха залели екрана
+    /// на администратора, а това тук е ОТКАЗ, тоест нещо, което някой трябва
+    /// да види.
+    /// </summary>
+    public const string CartMergeFailed = "customer.cart_merge_failed";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -91,6 +100,7 @@ public static class AuditActions
         EmailConfirmationSent,
         EmailConfirmed,
         EmailConfirmationFailed,
+        CartMergeFailed,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

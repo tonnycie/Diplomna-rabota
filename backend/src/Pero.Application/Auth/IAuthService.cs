@@ -4,7 +4,21 @@ namespace Pero.Application.Auth;
 
 public interface IAuthService
 {
-    Task<Result<AuthResult>> LoginAsync(LoginRequest request, string? ip, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Вход. <paramref name="guestCartId"/> е ключът от бисквитката на
+    /// количката, ако браузърът носи такава: след успешен вход количката на
+    /// госта се пренася в профилната (Етап 10, Р95).
+    ///
+    /// Пренасянето е ТУК, а не отделна заявка от браузъра, защото количка,
+    /// която се слива само ако браузърът е сметнал за нужно да попита, се губи
+    /// при всяка пропусната заявка — и то точно у човека, който току-що е
+    /// избрал какво да купи.
+    /// </summary>
+    Task<Result<AuthResult>> LoginAsync(
+        LoginRequest request,
+        string? ip,
+        Guid? guestCartId = null,
+        CancellationToken cancellationToken = default);
 
     Task<Result<AuthResult>> RefreshAsync(string? refreshToken, string? ip, CancellationToken cancellationToken = default);
 
@@ -60,6 +74,7 @@ public interface IAuthService
     Task<Result<AuthResult>> RegisterAsync(
         RegisterRequest request,
         string? ip,
+        Guid? guestCartId = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
