@@ -134,6 +134,9 @@ public static class DependencyInjection
         // Задачата се регистрира винаги — тя иска само базата, не Hangfire.
         services.AddScoped<HealthPingJob>();
 
+        // Почистването на изтеклите гост-колички (Етап 10, Р100).
+        services.AddScoped<CleanUpExpiredCartsJob>();
+
         // Hangfire зад флаг. Интеграционните тестове го изключват с
         // Hangfire:Enabled=false: иначе при всяко вдигане на приложението в
         // тест се създава схемата hangfire и се пускат работници, които
