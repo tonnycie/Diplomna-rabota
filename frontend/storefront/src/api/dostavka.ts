@@ -108,6 +108,20 @@ const MESECI = [
 ];
 
 /**
+ * „в“ или „във“.
+ *
+ * Пред дума, която почва с „в“ или „ф“, предлогът получава гласна: „във
+ * вторник“, не „в вторник“. От седемте дни само вторникът го иска — но
+ * правилото се пише, а не се изброява, защото утре ще потрябва и за месец
+ * („във февруари“).
+ */
+function predlog(duma: string): string {
+  const parva = duma[0]?.toLowerCase();
+
+  return parva === 'в' || parva === 'ф' ? 'във' : 'в';
+}
+
+/**
  * Датата, както макетът я иска: „в сряда, 4 ноември“ при точен срок,
  * „4–5 ноември“ при диапазон.
  *
@@ -124,7 +138,8 @@ export function kogaPristiga(ot: string, do_: string): string {
   }
 
   if (ot === do_) {
-    return `в ${DNI[nachalo.getDay()]}, ${nachalo.getDate()} ${MESECI[nachalo.getMonth()]}`;
+    return `${predlog(DNI[nachalo.getDay()]!)} ${DNI[nachalo.getDay()]}, `
+      + `${nachalo.getDate()} ${MESECI[nachalo.getMonth()]}`;
   }
 
   return nachalo.getMonth() === kray.getMonth()

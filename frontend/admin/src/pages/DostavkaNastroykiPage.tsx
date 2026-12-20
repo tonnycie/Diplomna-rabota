@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { opishiGreshka } from '../api/greshki';
@@ -19,6 +19,24 @@ import type {
   ShippingMethodInput,
 } from '../api/magazin';
 import { Pole } from '../components/Pole';
+
+// ДВА чужди листа, и двата нарочно.
+//
+// `Pole` рисува `forma__pole`, `forma__etiket` и `forma__vhod`, а те живеят в
+// листа на шаблона `FormPage` — екран, който този тук НЕ ползва, защото има
+// две таблици, а не едно дърво от полета. Без този внос полетата в диалозите
+// излизат голи: етикет вляво, вход с ширина по подразбиране.
+//
+// `TaksonomiyaForma.css` носи `taks-forma__dialog` — конвенцията на панела за
+// диалог с полета. Същата, която ползват атрибутите, марките, таговете и
+// пренасочванията.
+//
+// Това се намери с ОЧИ, не с тест: екранът отваряше диалога, записваше и
+// минаваше всички проверки, а изглеждаше счупен. Същият пропуск се оказа и в
+// `PrenasochvaniyaPage`, където стои от Етап 6 — невидим, защото човек обикновено
+// идва там от друг екран, който вече е заредил листа.
+import '../components/templates/FormPage.css';
+import './TaksonomiyaForma.css';
 
 import './Nastroyki.css';
 
@@ -299,19 +317,27 @@ function MetodDialog({
     metod === null || metod.freeOver === null ? '' : String(metod.freeOver),
   );
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // `showModal()`, не `<div role="dialog">`: истинският `<dialog>` носи
+  // фокус-капан, затваряне с Esc и `::backdrop` даром. Ръчният препис на
+  // всяко от трите рано или късно изпуска едното.
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
   function postavi(chast: Partial<ShippingMethodInput>) {
     setChernova((predi) => ({ ...predi, ...chast }));
   }
 
   return (
-    <div className="nastr__dialog-fon" role="presentation" onClick={onOtkaz}>
-      <div
-        className="nastr__dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={metod === null ? 'Нов метод на доставка' : 'Промяна на метод'}
-        onClick={(sabitie) => sabitie.stopPropagation()}
-      >
+    <dialog
+      className="taks-forma__dialog"
+      ref={dialogRef}
+      onCancel={onOtkaz}
+      aria-label={metod === null ? 'Нов метод на доставка' : 'Промяна на метод'}
+    >
+      <div>
         <h2>{metod === null ? 'Нов метод на доставка' : chernova.name}</h2>
 
         <Pole id="m-kod" label="Код" required hint="По него правилата познават метода: office, address, locker.">
@@ -443,13 +469,13 @@ function MetodDialog({
           Включен
         </label>
 
-        <div className="nastr__dialog-butoni">
-          <button type="button" onClick={onOtkaz}>
+        <div className="taks-forma__dialog-butoni">
+          <button type="button" className="forma__but forma__but--tih" onClick={onOtkaz}>
             Откажи
           </button>
           <button
             type="button"
-            className="forma__but"
+            className="forma__but forma__but--glaven"
             disabled={zapazva || chernova.code.trim() === '' || chernova.name.trim() === ''}
             onClick={() => onZapis(chernova)}
           >
@@ -457,7 +483,7 @@ function MetodDialog({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -476,19 +502,24 @@ function PlashtaneDialog({
     metod === null ? PRAZNO_PLASHTANE : { ...metod },
   );
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
   function postavi(chast: Partial<PaymentMethodInput>) {
     setChernova((predi) => ({ ...predi, ...chast }));
   }
 
   return (
-    <div className="nastr__dialog-fon" role="presentation" onClick={onOtkaz}>
-      <div
-        className="nastr__dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={metod === null ? 'Нов начин на плащане' : 'Промяна на начин'}
-        onClick={(sabitie) => sabitie.stopPropagation()}
-      >
+    <dialog
+      className="taks-forma__dialog"
+      ref={dialogRef}
+      onCancel={onOtkaz}
+      aria-label={metod === null ? 'Нов начин на плащане' : 'Промяна на начин'}
+    >
+      <div>
         <h2>{metod === null ? 'Нов начин на плащане' : chernova.name}</h2>
 
         <Pole id="p-kod" label="Код" required hint="cod, bank или card.">
@@ -551,13 +582,13 @@ function PlashtaneDialog({
           Включен
         </label>
 
-        <div className="nastr__dialog-butoni">
-          <button type="button" onClick={onOtkaz}>
+        <div className="taks-forma__dialog-butoni">
+          <button type="button" className="forma__but forma__but--tih" onClick={onOtkaz}>
             Откажи
           </button>
           <button
             type="button"
-            className="forma__but"
+            className="forma__but forma__but--glaven"
             disabled={zapazva || chernova.code.trim() === '' || chernova.name.trim() === ''}
             onClick={() => onZapis(chernova)}
           >
@@ -565,6 +596,6 @@ function PlashtaneDialog({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
