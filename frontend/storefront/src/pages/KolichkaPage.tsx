@@ -1,6 +1,7 @@
 import { evro, leva } from '@shared/pari';
 
 import type { Adres } from '../adres';
+import { redZaSroka, useOpciiZaPorachka } from '../api/dostavka';
 import { mozheDaProdalzhi, tekstNaPreduprezhdenie, type RedVKolichkata } from '../api/kolichka';
 import { Stapki } from '../components/kolichka/Stapki';
 import { LentaDostavka } from '../components/kolichka/LentaDostavka';
@@ -24,6 +25,11 @@ import './Kolichka.css';
  */
 export function KolichkaPage({ adres }: { adres: Adres }) {
   const { kolichka, zarezhda, rabota, greshka } = useKolichkata();
+  // Ключът е сумата: тя решава кои методи са безплатни, а и се мени при всяка
+  // промяна на количката — включително смяна на количество, която броят
+  // артикули не хваща.
+  const opcii = useOpciiZaPorachka(kolichka.subtotal);
+  const srok = redZaSroka(opcii);
 
   if (zarezhda) {
     return (
@@ -86,12 +92,29 @@ export function KolichkaPage({ adres }: { adres: Adres }) {
             <b>{evro(kolichka.subtotal)}</b>
           </p>
 
+          {/*
+            Р114: „Безплатна“ се изписва САМО когато всички методи са
+            безплатни за тази сума. Да се покаже най-ниската цена значи число,
+            което после расте — а късно появилият се разход е водещата причина
+            за изоставяне (около 40% според Baymard).
+
+            Докато опциите се зареждат, стои прагът от количката: той е верен
+            за обичайната доставка и не обещава нищо ново.
+          */}
           <p className="kol__red-suma kol__red-suma--dop">
             <span>Доставка</span>
             <span className="kol__sled">
-              {kolichka.freeShipping.reached ? 'Безплатна' : 'На следващата стъпка'}
+              {opcii === null
+                ? kolichka.freeShipping.reached
+                  ? 'Безплатна'
+                  : 'На следващата стъпка'
+                : opcii.allFree
+                  ? 'Безплатна'
+                  : 'На следващата стъпка'}
             </span>
           </p>
+
+          {srok !== null && <p className="kol__belezhka">{srok}.</p>}
 
           <p className="kol__obshto">
             <span>Общо</span>

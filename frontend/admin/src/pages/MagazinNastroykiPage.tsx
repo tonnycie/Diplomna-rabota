@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { opishiGreshka } from '../api/greshki';
@@ -10,13 +10,34 @@ import { FormPage } from '../components/templates/FormPage';
 import './Nastroyki.css';
 
 /**
- * Търговските настройки (Етап 10).
+ * Търговските настройки (Етап 10, разширени в Етап 11).
  *
- * Засега едно поле. Екранът обаче влиза сега, а не когато полетата станат
- * пет: прагът се чете на ТРИ места на витрината (продуктовата страница,
- * количката, мини количката), и докато няма екран, единственият начин да се
- * смени е през базата.
+ * Числата се пазят като НИЗОВЕ в черновата, не като числа: `<input
+ * type="number">` минава през празен низ, докато човекът трие старата
+ * стойност, а празното не е нула.
  */
+interface Chernova {
+  prag: string;
+  dds: string;
+  chas: string;
+  bankaIme: string;
+  bankaIban: string;
+  bankaBic: string;
+  bankaPoluchatel: string;
+}
+
+function otNastroyki(nastroyki: ShopSettings): Chernova {
+  return {
+    prag: String(nastroyki.freeShippingThreshold),
+    dds: String(nastroyki.vatRate),
+    chas: String(nastroyki.cutOffHour),
+    bankaIme: nastroyki.bankName,
+    bankaIban: nastroyki.bankIban,
+    bankaBic: nastroyki.bankBic,
+    bankaPoluchatel: nastroyki.bankHolder,
+  };
+}
+
 export function MagazinNastroykiPage() {
   const opashka = useQueryClient();
 
@@ -25,37 +46,36 @@ export function MagazinNastroykiPage() {
     queryFn: vzemiNastroykiNaMagazina,
   });
 
-  // Пази се като НИЗ, не като число: `<input type="number">` минава през
-  // празен низ, докато човекът трие старата стойност, а празното не е нула.
-  const [prag, setPrag] = useState('');
+  const [chernova, setChernova] = useState<Chernova | null>(null);
   const [osnova, setOsnova] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [tab, setTab] = useState('dostavka');
 
   useEffect(() => {
     if (!data) {
       return;
     }
 
-    const stoynost = String(data.freeShippingThreshold);
+    const nachalna = otNastroyki(data);
 
-    setPrag(stoynost);
-    setOsnova(stoynost);
+    setChernova(nachalna);
+    setOsnova(JSON.stringify(nachalna));
   }, [data]);
 
   const zapis = useMutation({
     mutationFn: (telo: ShopSettings) => zapishiNastroykiNaMagazina(telo),
     onSuccess: (novi) => {
-      const stoynost = String(novi.freeShippingThreshold);
+      const nachalna = otNastroyki(novi);
 
-      setPrag(stoynost);
-      setOsnova(stoynost);
+      setChernova(nachalna);
+      setOsnova(JSON.stringify(nachalna));
       setProblem(null);
       void opashka.invalidateQueries({ queryKey: ['magazin-nastroyki'] });
     },
     onError: (greshka) => setProblem(opishiGreshka(greshka)),
   });
 
-  if (isPending) {
+  if (isPending || chernova === null) {
     return <p style={{ color: 'var(--ink2)' }}>Зареждане…</p>;
   }
 
@@ -63,9 +83,35 @@ export function MagazinNastroykiPage() {
     return <p className="taks-forma__problem" role="alert">{opishiGreshka(error)}</p>;
   }
 
-  const chislo = Number(prag.replace(',', '.'));
-  const nevalidno = prag.trim() === '' || Number.isNaN(chislo) || chislo < 0;
-  const dirty = prag !== osnova;
+  function postavi(chast: Partial<Chernova>) {
+    setChernova((predi) => (predi === null ? predi : { ...predi, ...chast }));
+  }
+
+  const prag = Number(chernova.prag.replace(',', '.'));
+  const dds = Number(chernova.dds.replace(',', '.'));
+  const chas = Number(chernova.chas);
+
+  const greshkaPrag =
+    chernova.prag.trim() === '' || Number.isNaN(prag) || prag < 0
+      ? 'Въведи число, нула или по-голямо.'
+      : undefined;
+
+  // Ставката е ДЕСЕТИЧНА ДРОБ, не проценти. „20“ вместо „0,20“ е най-честата
+  // печатна грешка тук и екранът я хваща, преди сървърът да я отхвърли.
+  const greshkaDDS =
+    chernova.dds.trim() === '' || Number.isNaN(dds) || dds < 0 || dds >= 1
+      ? 'Десетична дроб под единица: 0,20 за двайсет процента.'
+      : undefined;
+
+  const greshkaChas =
+    !Number.isInteger(chas) || chas < 0 || chas > 23
+      ? 'Цяло число от 0 до 23.'
+      : undefined;
+
+  const nevalidno =
+    greshkaPrag !== undefined || greshkaDDS !== undefined || greshkaChas !== undefined;
+
+  const dirty = JSON.stringify(chernova) !== osnova;
 
   return (
     <>
@@ -77,18 +123,18 @@ export function MagazinNastroykiPage() {
 
       <FormPage
         title="Магазин"
-        description="Числата, които посетителят вижда в количката и на продуктовата страница. Пипнати тук, те се сменят навсякъде наведнъж."
+        description="Числата, които посетителят вижда в количката и на плащането. Пипнати тук, те се сменят навсякъде наведнъж."
         tabs={[
           {
             id: 'dostavka',
-            label: 'Доставка',
+            label: 'Доставка и данък',
             content: (
               <>
                 <Pole
                   id="prag"
                   label="Праг за безплатна доставка (€)"
-                  hint="Нула изключва лентата „остават още … до безплатна доставка“. Под прага количката не обещава сума за доставка — тя зависи от метода, а методите влизат в следващия етап."
-                  error={nevalidno ? 'Въведи число, нула или по-голямо.' : undefined}
+                  hint="Нула изключва лентата „остават още … до безплатна доставка“. Отделен праг за конкретен метод се задава в екрана „Доставка и плащане“."
+                  error={greshkaPrag}
                 >
                   {(pole) => (
                     <input
@@ -98,8 +144,49 @@ export function MagazinNastroykiPage() {
                       min={0}
                       step="0.01"
                       inputMode="decimal"
-                      value={prag}
-                      onChange={(sabitie) => setPrag(sabitie.target.value)}
+                      value={chernova.prag}
+                      onChange={(sabitie) => postavi({ prag: sabitie.target.value })}
+                    />
+                  )}
+                </Pole>
+
+                <Pole
+                  id="dds"
+                  label="Ставка на ДДС"
+                  hint="Десетична дроб, не проценти: 0,20 за двайсет процента. Цените в каталога се въвеждат С включен данък; разбивката се смята обратно."
+                  error={greshkaDDS}
+                >
+                  {(pole) => (
+                    <input
+                      {...pole}
+                      className="forma__vhod"
+                      type="number"
+                      min={0}
+                      max={0.99}
+                      step="0.01"
+                      inputMode="decimal"
+                      value={chernova.dds}
+                      onChange={(sabitie) => postavi({ dds: sabitie.target.value })}
+                    />
+                  )}
+                </Pole>
+
+                <Pole
+                  id="chas"
+                  label="Час на приключване"
+                  hint="След този час поръчката тръгва на следващия работен ден. 16 значи „до 15:59 включително тръгва днес“."
+                  error={greshkaChas}
+                >
+                  {(pole) => (
+                    <input
+                      {...pole}
+                      className="forma__vhod"
+                      type="number"
+                      min={0}
+                      max={23}
+                      step={1}
+                      value={chernova.chas}
+                      onChange={(sabitie) => postavi({ chas: sabitie.target.value })}
                     />
                   )}
                 </Pole>
@@ -112,20 +199,89 @@ export function MagazinNastroykiPage() {
               </>
             ),
           },
+          {
+            id: 'banka',
+            label: 'Банкови данни',
+            content: (
+              <>
+                <p className="forma__podskazka" style={{ marginTop: 0 }}>
+                  Пращат се автоматично с писмото при избран банков превод.
+                  Поръчката се приема веднага, но тръгва след постъпване на
+                  сумата — и това е казано на клиента преди натискането.
+                </p>
+
+                <Pole id="b-ime" label="Банка">
+                  {(pole) => (
+                    <input
+                      {...pole}
+                      className="forma__vhod"
+                      value={chernova.bankaIme}
+                      onChange={(sabitie) => postavi({ bankaIme: sabitie.target.value })}
+                    />
+                  )}
+                </Pole>
+
+                <Pole
+                  id="b-iban"
+                  label="IBAN"
+                  hint="Интервалите се махат при записа: банковият софтуер ги иска слети."
+                >
+                  {(pole) => (
+                    <input
+                      {...pole}
+                      className="forma__vhod"
+                      value={chernova.bankaIban}
+                      onChange={(sabitie) => postavi({ bankaIban: sabitie.target.value })}
+                    />
+                  )}
+                </Pole>
+
+                <Pole id="b-bic" label="BIC">
+                  {(pole) => (
+                    <input
+                      {...pole}
+                      className="forma__vhod"
+                      value={chernova.bankaBic}
+                      onChange={(sabitie) => postavi({ bankaBic: sabitie.target.value })}
+                    />
+                  )}
+                </Pole>
+
+                <Pole id="b-poluchatel" label="Получател">
+                  {(pole) => (
+                    <input
+                      {...pole}
+                      className="forma__vhod"
+                      value={chernova.bankaPoluchatel}
+                      onChange={(sabitie) => postavi({ bankaPoluchatel: sabitie.target.value })}
+                    />
+                  )}
+                </Pole>
+              </>
+            ),
+          },
         ]}
-        activeTab="dostavka"
-        onTabChange={() => undefined}
+        activeTab={tab}
+        onTabChange={setTab}
         dirty={dirty}
         saving={zapis.isPending}
         onSave={() => {
-          if (nevalidno) {
+          if (nevalidno || chernova === null) {
             return;
           }
 
-          zapis.mutate({ freeShippingThreshold: chislo });
+          zapis.mutate({
+            freeShippingThreshold: prag,
+            vatRate: dds,
+            cutOffHour: chas,
+            bankName: chernova.bankaIme,
+            bankIban: chernova.bankaIban,
+            bankBic: chernova.bankaBic,
+            bankHolder: chernova.bankaPoluchatel,
+          });
         }}
         onCancel={() => {
-          setPrag(osnova);
+          setChernova(otNastroyki(data));
           setProblem(null);
         }}
       />

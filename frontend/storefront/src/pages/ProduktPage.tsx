@@ -1,4 +1,5 @@
 import type { Adres } from '../adres';
+import { redZaSroka, useOpciiZaPorachka } from '../api/dostavka';
 import { imaSekciya, sVariant, useProdukt } from '../api/produkt';
 import { Galeriya } from '../components/produkt/Galeriya';
 import {
@@ -27,7 +28,8 @@ import './Produkt.css';
  *
  * Какво още го няма и защо:
  * — **отзивите** и въпросите чакат Етап 16 и 15;
- * — **доставка и връщане в детайл** чакат методите на доставка, Етап 12.
+ * — **доставка и връщане в детайл** чакат checkout екрана, Етап 12; лентата
+ *   за сигурност вече носи най-ранната ДАТА (Етап 11).
  *
  * Секциите, които МОГАТ да отпаднат, се питат от `sections` — списък, дошъл
  * от сървъра (матрицата 11.3). Витрината не преценява сама: сървърното
@@ -35,6 +37,12 @@ import './Produkt.css';
  */
 export function ProduktPage({ adres }: { adres: Adres }) {
   const { data, isPending, error } = useProdukt(adres.path, adres.search);
+
+  // Срокът се чете ВЕДНЪЖ на страница, не на вариант: датата зависи от метода
+  // на доставка и от календара, не от цвета на писалката. Крайната точка е
+  // анонимна и само чете бисквитката — гледането на продукт не създава
+  // количка.
+  const srokNaDostavka = redZaSroka(useOpciiZaPorachka(adres.path));
 
   if (error !== null) {
     return (
@@ -138,12 +146,16 @@ export function ProduktPage({ adres }: { adres: Adres }) {
               />
             )}
 
-            {/* Лента за сигурност (секция 8), съкратена: трите твърдения,
-                които магазинът може да докаже днес. Доставката чака Етап 12. */}
+            {/* Лента за сигурност (секция 8). Четвъртото твърдение влиза в
+                Етап 11: срокът вече е КОНКРЕТНА ДАТА, не „1–2 работни дни“.
+                Датата се явява само когато е изчислена — празно място е
+                по-добро от „зарежда се“ в лента, която се чете с крайчеца на
+                окото. */}
             <ul className="produkt__sigurnost">
               <li>Оригинален продукт</li>
               <li>Гаранция 2 години</li>
               <li>14 дни за връщане</li>
+              {srokNaDostavka !== null && <li>{srokNaDostavka}</li>}
             </ul>
           </div>
         </div>

@@ -1,14 +1,26 @@
-import { api } from './client';
+﻿import { api } from './client';
 
 /**
- * Търговските настройки на магазина (Етап 10).
+ * Търговските настройки на магазина (Етап 10, разширени в Етап 11).
  *
  * Свои от SEO настройките, защото читателят е друг: SEO екранът пипа шаблони
- * за търсачките, този — числа, които посетителят вижда в количката.
+ * за търсачките, този — числа, които посетителят вижда в количката и на
+ * плащането.
  */
 export interface ShopSettings {
   /** Прагът за безплатна доставка, в евро. Нула изключва лентата. */
   freeShippingThreshold: number;
+
+  /** Ставката на ДДС като ДЕСЕТИЧНА ДРОБ: 0,20 за двайсет процента. */
+  vatRate: number;
+
+  /** След кой час поръчката тръгва на следващия работен ден. */
+  cutOffHour: number;
+
+  bankName: string;
+  bankIban: string;
+  bankBic: string;
+  bankHolder: string;
 }
 
 export function vzemiNastroykiNaMagazina(): Promise<ShopSettings> {
@@ -17,4 +29,81 @@ export function vzemiNastroykiNaMagazina(): Promise<ShopSettings> {
 
 export function zapishiNastroykiNaMagazina(telo: ShopSettings): Promise<ShopSettings> {
   return api.put<ShopSettings>('/api/shop/settings', telo);
+}
+
+// --- Методи на доставка ---------------------------------------------------
+
+export interface ShippingMethod {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  carrier: string | null;
+  price: number;
+
+  /**
+   * Свой праг. **null значи „ползвай общия“**, а **0 значи „винаги
+   * безплатна“** — две различни неща, и екранът ги различава.
+   */
+  freeOver: number | null;
+
+  leadTimeDaysMin: number;
+  leadTimeDaysMax: number;
+  requiresOffice: boolean;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export type ShippingMethodInput = Omit<ShippingMethod, 'id'>;
+
+export function vzemiMetodiNaDostavka(): Promise<ShippingMethod[]> {
+  return api.get<ShippingMethod[]>('/api/shipping/methods');
+}
+
+export function sazdayMetodNaDostavka(telo: ShippingMethodInput): Promise<ShippingMethod> {
+  return api.post<ShippingMethod>('/api/shipping/methods', telo);
+}
+
+export function zapishiMetodNaDostavka(
+  id: string,
+  telo: ShippingMethodInput,
+): Promise<ShippingMethod> {
+  return api.put<ShippingMethod>(`/api/shipping/methods/${id}`, telo);
+}
+
+export function iztriyMetodNaDostavka(id: string): Promise<void> {
+  return api.delete<void>(`/api/shipping/methods/${id}`);
+}
+
+// --- Начини на плащане ----------------------------------------------------
+
+export interface PaymentMethod {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  surcharge: number;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export type PaymentMethodInput = Omit<PaymentMethod, 'id'>;
+
+export function vzemiNachiniNaPlashtane(): Promise<PaymentMethod[]> {
+  return api.get<PaymentMethod[]>('/api/payment/methods');
+}
+
+export function sazdayNachinNaPlashtane(telo: PaymentMethodInput): Promise<PaymentMethod> {
+  return api.post<PaymentMethod>('/api/payment/methods', telo);
+}
+
+export function zapishiNachinNaPlashtane(
+  id: string,
+  telo: PaymentMethodInput,
+): Promise<PaymentMethod> {
+  return api.put<PaymentMethod>(`/api/payment/methods/${id}`, telo);
+}
+
+export function iztriyNachinNaPlashtane(id: string): Promise<void> {
+  return api.delete<void>(`/api/payment/methods/${id}`);
 }
