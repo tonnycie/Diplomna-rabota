@@ -15,6 +15,19 @@ import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
 import { useOtlozheno } from '../hooks/useOtlozheno';
 
+// ЕТАП 11: двата чужди листа липсваха от Етап 6 насам.
+//
+// Диалогът носи `taks-forma__dialog`, а полетата му — `forma__*` от `Pole`.
+// Нито един от двата класа не живее в `Nastroyki.css`, затова екранът
+// изглеждаше цял само когато човек идваше от друг екран, който вече е заредил
+// листа: Vite дели CSS-а по откъси, и откъсът на този маршрут не носеше нито
+// единия.
+//
+// Намери се с очи при проверката на Етап 11, не с тест: екранът отваряше
+// диалога и записваше — счупено беше само оформлението.
+import '../components/templates/FormPage.css';
+import './TaksonomiyaForma.css';
+
 import './Nastroyki.css';
 
 const PAGE_SIZE = 25;

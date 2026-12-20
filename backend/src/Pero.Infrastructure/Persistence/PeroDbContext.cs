@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -17,6 +17,7 @@ using Pero.Domain.Customers;
 using Pero.Domain.Media;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
+using Pero.Domain.Shipping;
 
 namespace Pero.Infrastructure.Persistence;
 
@@ -117,6 +118,12 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<Cart> Carts => Set<Cart>();
 
     public DbSet<CartItem> CartItems => Set<CartItem>();
+
+    public DbSet<ShippingMethod> ShippingMethods => Set<ShippingMethod>();
+
+    public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
+
+    public DbSet<CourierOffice> CourierOffices => Set<CourierOffice>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

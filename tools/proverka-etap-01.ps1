@@ -15,6 +15,14 @@
 # VNIMANIE: proverkata za 429 izrazhda limita za vhod za tozi adres
 # (10 opita na 5 minuti). Vtoro puskane v ramkite na pet minuti shte dade
 # 429 na parviya zhe vhod i ostalnite proverki shte padnat bez prichina.
+#
+# ETAP 11: dobaven e parametar `-Parola`, kakto go imat skriptite ot Etap 5
+# natatak. Bez nego skriptat VINAGI pitashe interaktivno - i zatova visneshe
+# pri vsyako avtomatichno puskane, a dalgat "pusni proverka-etap-01" se
+# prenasyashe desset etapa nared, bez nikoy da vidi zashto.
+#   .\tools\proverka-etap-01.ps1 -Parola '...'
+
+param([string]$Parola = '')
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -34,6 +42,27 @@ function Otchet([string]$ime, [bool]$dobre, [string]$detayl = '') {
         Write-Host ('  NE   ' + $ime) -ForegroundColor Red
         if ($detayl) { Write-Host ('       ' + $detayl) -ForegroundColor DarkGray }
     }
+}
+
+# ETAP 11, DESETA ZASADA (namerena tuk): `Invoke-WebRequest` v PowerShell 5.1
+# DEKODIRA tyaloto po `charset` ot `Content-Type`, a kogato takav nyama, priema
+# ISO-8859-1. ASP.NET Core vrashta `application/json` BEZ charset, znachi
+# vsyaka kirilitsa v otgovora izliza razvalena - i ako skriptat ya prati obratno
+# (napr. ime na rolya), sarvarat ne ya poznava i otkazva s "nyama takava rolya".
+#
+# Tochno tova darzheshe proverka 4 padnala: greshkata soceshe kam pravilata za
+# smyana na rolya, a prichinata beshe v dekodiraneto na otgovora.
+#
+# Zatova tyaloto se chete ot SUROVIYA potok i se dekodira yavno kato UTF-8.
+function Prochetiutf8($otgovor) {
+    $potok = $otgovor.RawContentStream
+
+    if ($null -eq $potok) { return [string]$otgovor.Content }
+
+    $potok.Position = 0
+    $chetec = New-Object System.IO.StreamReader($potok, [Text.Encoding]::UTF8)
+
+    return $chetec.ReadToEnd()
 }
 
 function Zayavka {
@@ -57,8 +86,12 @@ function Zayavka {
     }
 
     if ($telo) {
-        $parametri['Body'] = $telo
-        $parametri['ContentType'] = 'application/json'
+        # ETAP 11, DESETA ZASADA: tyaloto se prashta kato UTF-8 BAYTOVE, ne
+        # kato niz. Inache PowerShell 5.1 go prekodira sas sistemnata kodova
+        # stranica i kirilitsata stiga do API-to razvalena. Vsichki skriptove
+        # ot Etap 5 natatak veche go pravyat taka; tozi ostana nazad.
+        $parametri['Body'] = [Text.Encoding]::UTF8.GetBytes($telo)
+        $parametri['ContentType'] = 'application/json; charset=utf-8'
     }
 
     try {
@@ -67,14 +100,16 @@ function Zayavka {
         return [pscustomobject]@{
             Kod  = [int]$o.StatusCode
             Vid  = [string]$o.Headers['Content-Type']
-            Telo = [string]$o.Content
+            Telo = Prochetiutf8 $o
         }
     }
     catch {
         $otg = $_.Exception.Response
 
         if ($otg) {
-            $chetec = New-Object System.IO.StreamReader($otg.GetResponseStream())
+            $chetec = New-Object System.IO.StreamReader(
+                $otg.GetResponseStream(), [Text.Encoding]::UTF8)
+
             return [pscustomobject]@{
                 Kod  = [int]$otg.StatusCode
                 Vid  = [string]$otg.ContentType
@@ -114,11 +149,15 @@ Otchet '1. /health vrashta Healthy' ($jiv.Kod -eq 200 -and $jiv.Telo -match 'Hea
 # --- Paroli ot sreda ili ot vapros -------------------------------------
 
 Write-Host ''
-Write-Host 'Vsichki testovi profili sa sas sashtata parola (vzh. DbSeeder).' -ForegroundColor DarkGray
-$taen = Read-Host 'Parola na testovite profili' -AsSecureString
-$ukazatel = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($taen)
-$parola = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ukazatel)
-[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ukazatel)
+$parola = $Parola
+
+if (-not $parola) {
+    Write-Host 'Vsichki testovi profili sa sas sashtata parola (vzh. DbSeeder).' -ForegroundColor DarkGray
+    $taen = Read-Host 'Parola na testovite profili' -AsSecureString
+    $ukazatel = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($taen)
+    $parola = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ukazatel)
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ukazatel)
+}
 
 if ([string]::IsNullOrWhiteSpace($parola)) {
     Write-Host 'Bez parola ne mozhe da se proveri nishto sled vhoda.' -ForegroundColor Red
@@ -148,8 +187,26 @@ $rolyaUpravitel = ''
 if ($vhodUpravitel.Kod -eq 200) {
     $danni = $vhodUpravitel.Telo | ConvertFrom-Json
     $tokenUpravitel = $danni.accessToken
-    # Imeto na rolyata idva ot sarvara - taka v skripta nyama kirilski niz.
-    $rolyaUpravitel = @($danni.user.roles)[0]
+}
+
+# ETAP 11: rolyata se vzema ot ADMIN SPISAKA, a ne ot `user.roles` pri vhoda.
+#
+# Pri vhoda `roles` vrashta VSICHKI roli na choveka, a ot Etap 9 natatak edin
+# sluzhitel mozhe da e i klient - i `[0]` hvashtashe 'Customer', koyato NE e
+# admin rolya. Zayavkata posle padashe s `validation_failed` ("nyama takava
+# rolya") vmesto s `self_role_change`, i proverkata izglezhdashe kato greshka
+# v pravilata, a beshe greshka v skripta.
+#
+# `/api/users` vrashta po edna rolya na red - tochno onazi, koyato sarvarat
+# smyata za admin rolya na tozi chovek.
+$spisakZaRolya = Zayavka ($api + '/api/users?search=upravitel') 'GET' $null $tokenAdmin
+
+if ($spisakZaRolya.Kod -eq 200) {
+    $redove = ($spisakZaRolya.Telo | ConvertFrom-Json).items
+
+    foreach ($red in @($redove)) {
+        if ($red.email -eq 'upravitel@pero.bg') { $rolyaUpravitel = [string]$red.role }
+    }
 }
 
 $spisak = Zayavka ($api + '/api/users') 'GET' $null $tokenUpravitel
@@ -266,8 +323,24 @@ if ($reshenie) {
     $minali = 0
     $padnali = 0
 
-    if ($izhodTest -match 'succeeded:\s*(\d+)') { $minali = [int]$Matches[1] }
-    if ($izhodTest -match 'failed:\s*(\d+)') { $padnali = [int]$Matches[1] }
+    # ETAP 11: izhodat na `dotnet test` se chete v DVA formata i po VSICHKI
+    # redove, ne samo po parviya.
+    #
+    # Starata regulyarka tarseshe `succeeded: N` - format, koyto tazi versiya
+    # na .NET veche ne pishe. Zatova proverkata otchitashe "minali: 0,
+    # padnali: 0" i padashe, makar vsichki testove da minavaha. Osven tova
+    # reshenieto ima DVA testovi proekta i vseki pishe svoy red: edno
+    # sabiraneto gi broi i dvata, a `-match` varhu cyal niz hvashta samo
+    # parviya.
+    foreach ($shablon in @('(?i)passed:\s*(\d+)', '(?i)succeeded:\s*(\d+)')) {
+        foreach ($sravnenie in [regex]::Matches($izhodTest, $shablon)) {
+            $minali += [int]$sravnenie.Groups[1].Value
+        }
+    }
+
+    foreach ($sravnenie in [regex]::Matches($izhodTest, '(?i)failed:\s*(\d+)')) {
+        $padnali += [int]$sravnenie.Groups[1].Value
+    }
 
     Otchet '9. Vsichki testove minavat, i sa poveche ot 20' `
         ($padnali -eq 0 -and $minali -ge 20) `

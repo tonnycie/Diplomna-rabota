@@ -7,6 +7,7 @@ using Pero.Application.Media;
 using Pero.Application.Seo;
 using Pero.Application.Account;
 using Pero.Application.Carts;
+using Pero.Application.Checkout;
 using Pero.Application.Users;
 
 namespace Pero.Application;
@@ -41,6 +42,8 @@ public static class DependencyInjection
         services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<IProductPageService, ProductPageService>();
         services.AddScoped<ICartService, CartService>();
+        services.AddScoped<ICheckoutOptionsService, CheckoutOptionsService>();
+        services.AddScoped<IShippingAdminService, ShippingAdminService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

@@ -7,6 +7,7 @@ using Pero.Domain.Carts;
 using Pero.Domain.Common;
 using Pero.Domain.Identity;
 using Pero.Domain.Settings;
+using Pero.Domain.Shipping;
 
 namespace Pero.Infrastructure.Persistence.Seed;
 
@@ -75,6 +76,12 @@ public static class DbSeeder
         }
 
         await SeedSettingsAsync(context, cancellationToken);
+
+        // Методите на доставка и плащане влизат ВИНАГИ: без тях checkout-ът
+        // няма какво да покаже. Демо офисите следват `includeDevProfiles` —
+        // те са демонстрационни данни (Р107), а в продукция ще дойдат от
+        // синхронизация с куриера.
+        await ShippingSeeder.SeedAsync(context, includeDevProfiles, cancellationToken);
     }
 
     /// <summary>
@@ -148,6 +155,19 @@ public static class DbSeeder
             // зависи сумата от езика на сървъра.
             [ShopSettingKeys.PragBezplatnaDostavka] =
                 FreeShipping.PragPoPodrazbirane.ToString(CultureInfo.InvariantCulture),
+
+            // Етап 11. Ставката е ДЕСЕТИЧНА ДРОБ, не проценти (Р110).
+            [ShopSettingKeys.StavkaDDS] =
+                VatBreakdown.StavkaPoPodrazbirane.ToString(CultureInfo.InvariantCulture),
+            [ShopSettingKeys.ChasNaPriklyuchvane] =
+                ShopSettingKeys.ChasNaPriklyuchvanePoPodrazbirane.ToString(CultureInfo.InvariantCulture),
+
+            // Банковите данни са празни по подразбиране: измислен IBAN в
+            // продукционна база е по-лош от липсващ, защото изглежда верен.
+            [ShopSettingKeys.BankaIme] = string.Empty,
+            [ShopSettingKeys.BankaIban] = string.Empty,
+            [ShopSettingKeys.BankaBic] = string.Empty,
+            [ShopSettingKeys.BankaPoluchatel] = string.Empty,
         };
 
         var existing = await context.SiteSettings
