@@ -4,6 +4,7 @@ using Pero.Application.Carts;
 using Pero.Application.Checkout;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Application.Email;
 using Pero.Domain.Audit;
 using Pero.Domain.Common;
 using Pero.Domain.Orders;
@@ -29,6 +30,7 @@ public class OrderService : IOrderService
     private readonly IOrderNumbers _nomera;
     private readonly IEnumerable<IPaymentProvider> _plashtaniya;
     private readonly IEmailQueue _pisma;
+    private readonly IAppUrls _urls;
     private readonly IAuditLog _dnevnik;
     private readonly IDateTime _clock;
 
@@ -39,9 +41,11 @@ public class OrderService : IOrderService
         IOrderNumbers nomera,
         IEnumerable<IPaymentProvider> plashtaniya,
         IEmailQueue pisma,
+        IAppUrls urls,
         IAuditLog dnevnik,
         IDateTime clock)
     {
+        _urls = urls;
         _context = context;
         _kolichki = kolichki;
         _kuponi = kuponi;
@@ -319,6 +323,17 @@ public class OrderService : IOrderService
 
         await _kolichki.ClearAsync(owner, cancellationToken);
 
+        // Писмото влиза в опашката В СЪЩАТА транзакция (Р140). Писмо, пратено
+        // извън нея, тръгва и при провалена поръчка — а писмо „поръчката ви е
+        // приета“ за поръчка, която не съществува, е най-лошото възможно
+        // съобщение.
+        var pismo = OrderEmail.Potvardena(
+            Izgled(porachka),
+            _urls.Order(porachka.Number, porachka.AccessToken),
+            await BankoviDanniAsync(plashtane.Code, cancellationToken));
+
+        _pisma.Enqueue(porachka.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+
         // Дневникът пише в СЪЩИЯ `ChangeTracker` и се записва заедно с всичко
         // останало: ред в дневника за поръчка, която не е станала, е по-лош от
         // липсващ ред.
@@ -588,6 +603,41 @@ public class OrderService : IOrderService
             : _context.CourierOffices
                 .AsNoTracking()
                 .FirstOrDefaultAsync(red => red.Id == id && red.IsActive, cancellationToken);
+
+    /// <summary>
+    /// Банковите данни за писмото — САМО при банков превод (Р118, Р140).
+    ///
+    /// При друг начин на плащане до базата не се ходи: сметката на магазина
+    /// няма работа в писмо, което не я иска.
+    /// </summary>
+    private async Task<BankoviDanni> BankoviDanniAsync(
+        string kodNaPlashtaneto,
+        CancellationToken cancellationToken)
+    {
+        if (kodNaPlashtaneto != PaymentCodes.BankovPrevod)
+        {
+            return default;
+        }
+
+        string[] klyuchove =
+        [
+            ShopSettingKeys.BankaIme,
+            ShopSettingKeys.BankaIban,
+            ShopSettingKeys.BankaBic,
+            ShopSettingKeys.BankaPoluchatel,
+        ];
+
+        var redove = await _context.SiteSettings
+            .AsNoTracking()
+            .Where(red => klyuchove.Contains(red.Key))
+            .ToDictionaryAsync(red => red.Key, red => red.Value, cancellationToken);
+
+        return new BankoviDanni(
+            redove.GetValueOrDefault(ShopSettingKeys.BankaIme) ?? string.Empty,
+            redove.GetValueOrDefault(ShopSettingKeys.BankaIban) ?? string.Empty,
+            redove.GetValueOrDefault(ShopSettingKeys.BankaBic) ?? string.Empty,
+            redove.GetValueOrDefault(ShopSettingKeys.BankaPoluchatel) ?? string.Empty);
+    }
 
     private readonly record struct Nastroyki(decimal Prag, decimal StavkaDDS, int ChasNaPriklyuchvane);
 
