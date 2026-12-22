@@ -32,10 +32,10 @@ public class Coupon : BaseEntity, IAuditable
     /// <summary>Праг; нула значи „няма праг“.</summary>
     public decimal MinimumSubtotal { get; set; }
 
-    public DateTime? ValidFrom { get; set; }
+    public DateTimeOffset? ValidFrom { get; set; }
 
     /// <summary>До кога, ВКЛЮЧИТЕЛНО: купон „до 31 декември“ важи целия ден.</summary>
-    public DateTime? ValidTo { get; set; }
+    public DateTimeOffset? ValidTo { get; set; }
 
     /// <summary>Таван общо; нула значи „без таван“.</summary>
     public int MaxRedemptions { get; set; }
@@ -85,5 +85,5 @@ public class CouponRedemption
     /// <summary>Колко е свалил купонът в тази поръчка.</summary>
     public decimal Amount { get; set; }
 
-    public DateTime CreatedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }

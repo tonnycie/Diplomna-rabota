@@ -37,8 +37,8 @@ public readonly record struct CouponFacts(
     string Vid,
     decimal Stoynost,
     decimal MinimalnaSuma,
-    DateTime? Ot,
-    DateTime? Do,
+    DateTimeOffset? Ot,
+    DateTimeOffset? Do,
     int TavanObshto,
     int TavanNaKlient,
     string Obhvat,
@@ -85,7 +85,7 @@ public readonly record struct CouponOutcome(
 /// </summary>
 public static class CouponRules
 {
-    public static CouponOutcome Proveri(CouponFacts kupon, CartFacts kolichka, DateTime sega)
+    public static CouponOutcome Proveri(CouponFacts kupon, CartFacts kolichka, DateTimeOffset sega)
     {
         if (!kupon.Aktiven)
         {

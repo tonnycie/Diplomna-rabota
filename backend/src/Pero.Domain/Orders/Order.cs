@@ -169,6 +169,16 @@ public class OrderItem : BaseEntity
     /// <summary>Адресът на продукта в деня на поръчката — за връзка от писмото.</summary>
     public string? ProductSlug { get; set; }
 
+    /// <summary>
+    /// Снимката, която клиентът е видял.
+    ///
+    /// Преписва се заедно с името по същата причина (Р122): резюмето на
+    /// поръчката и писмото трябва да показват онова, което е било купено, а не
+    /// новата снимка, качена месец по-късно. Nullable, защото продукт без
+    /// снимка е възможен.
+    /// </summary>
+    public Guid? ImageMediaAssetId { get; set; }
+
     public int Quantity { get; set; }
 
     /// <summary>Цената за БРОЙКА, с включено ДДС.</summary>

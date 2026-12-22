@@ -7,14 +7,10 @@ namespace Pero.Infrastructure.Persistence;
 /// <summary>
 /// Раздава следващия номер на поръчка (решение Р124).
 ///
-/// Живее в Infrastructure, не в Application: единственият начин да е верен
-/// минава през СУРОВ SQL с `OUTPUT`, а суровият SQL е знание за базата.
+/// Реализацията живее тук, а интерфейсът — в `Pero.Application`: единственият
+/// верен начин минава през СУРОВ SQL с `OUTPUT`, а суровият SQL е знание за
+/// базата. Същата граница като при `IPeroDbContext`.
 /// </summary>
-public interface IOrderNumbers
-{
-    Task<string> SledvashtiyatAsync(int godina, CancellationToken cancellationToken = default);
-}
-
 public class OrderNumbers : IOrderNumbers
 {
     private readonly PeroDbContext _context;
