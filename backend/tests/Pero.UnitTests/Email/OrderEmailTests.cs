@@ -168,7 +168,7 @@ public class OrderEmailTests
     {
         // При доставка до офис улицата е празна. Тогава на реда стои офисът,
         // не три запетайки една до друга.
-        var html = OrderEmail.Potvardena(
+        var pismo = OrderEmail.Potvardena(
             Porachka() with
             {
                 OfficeLabel = "Офис Лозенец, бул. Черни връх 47",
@@ -177,9 +177,23 @@ public class OrderEmailTests
                 PostalCode = null,
             },
             Vrazka,
-            default).HtmlBody;
+            default);
 
-        Assert.Contains("Офис Лозенец", html, StringComparison.Ordinal);
+        Assert.Contains("Офис Лозенец", pismo.HtmlBody, StringComparison.Ordinal);
+
+        // И в текстовата версия: човек, избрал грешен офис, го хваща само ако
+        // го види написан, а текстовата версия е онова, което показва пощенски
+        // клиент с изключен HTML.
+        Assert.Contains("Офис Лозенец", pismo.TextBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Adresat_e_i_v_dvete_versii()
+    {
+        var pismo = OrderEmail.Potvardena(Porachka(), Vrazka, default);
+
+        Assert.Contains("ул. Раковски 12", pismo.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("ул. Раковски 12", pismo.TextBody, StringComparison.Ordinal);
     }
 
     [Fact]

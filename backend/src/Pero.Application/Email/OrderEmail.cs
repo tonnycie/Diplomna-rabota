@@ -198,12 +198,22 @@ public static class OrderEmail
             """;
     }
 
-    private static string Dostavka(OrderView porachka)
-    {
-        var adres = string.IsNullOrWhiteSpace(porachka.OfficeLabel)
+    /// <summary>
+    /// Къде отива пратката: името на офиса или адресът.
+    ///
+    /// Един метод за двете версии на писмото, защото пропускът му в едната е
+    /// точно толкова скъп: човек, избрал грешен офис, го хваща само ако го
+    /// види написан.
+    /// </summary>
+    private static string Kade(OrderView porachka) =>
+        string.IsNullOrWhiteSpace(porachka.OfficeLabel)
             ? string.Join(", ", new[] { porachka.City, porachka.Street, porachka.PostalCode }
                 .Where(chast => !string.IsNullOrWhiteSpace(chast)))
             : porachka.OfficeLabel;
+
+    private static string Dostavka(OrderView porachka)
+    {
+        var adres = Kade(porachka);
 
         var belezhka = string.IsNullOrWhiteSpace(porachka.Note)
             ? string.Empty
@@ -331,6 +341,7 @@ public static class OrderEmail
 
             Доставка: {porachka.ShippingName}
             {porachka.CustomerName}, {porachka.Phone}
+            {Kade(porachka)}
 
             Плащане: {porachka.PaymentName}{bankaTekst}
 

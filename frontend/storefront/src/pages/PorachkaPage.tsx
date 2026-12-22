@@ -1,58 +1,435 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+
 import { evro } from '@shared/pari';
 
 import type { Adres } from '../adres';
-import { Stapki } from '../components/kolichka/Stapki';
+import { ApiError } from '../api/client';
+import type { Office } from '../api/dostavka';
+import { useOpciiZaPorachka } from '../api/dostavka';
+import type { CreateOrderRequest } from '../api/porachka';
+import { kazhiGreshka, novKlyuch, sazdayPorachka } from '../api/porachka';
+import { useVhodat } from '../auth/Vhodat';
 import { useKolichkata } from '../kolichka/Kolichkata';
 import { Vrazka } from '../navigaciya';
+import { DostavkaSekciya } from '../components/porachka/DostavkaSekciya';
+import { KontaktSekciya } from '../components/porachka/KontaktSekciya';
+import { PlashtaneSekciya } from '../components/porachka/PlashtaneSekciya';
+import { IMENA, PRAZNA, REDAT, proveri, proveriPole, vazmozhnoLiE } from '../components/porachka/pravila';
+import type { Formata, Greshki, Pole } from '../components/porachka/pravila';
 
-import './Kolichka.css';
+import './Porachka.css';
 
 /**
- * Доставката и плащането — Етап 12.
+ * Checkout екранът — `/poracha` (Етап 12).
  *
- * Екранът влиза СЕГА и празен, защото бутонът в количката води някъде, а
- * „някъде“ не бива да е 404. Р90 от Етап 9 реши същото за „Моите поръчки“:
- * връзка, която води на нищо, е по-лоша от екран, който казва какво предстои.
+ * Най-скъпият екран в магазина: средното изоставяне е 70,22% (Baymard), а
+ * водещите причини се решават всичките тук.
  *
- * Разликата с обикновена заглушка е, че този екран ПОКАЗВА количката: човекът
- * вижда, че изборът му е стигнал дотук, вместо да се чуди дали се е изгубил.
+ * Едно правило държи целия файл: **на този екран не се появява нито едно ново
+ * число.** Същата междинна сума като в количката, същата цена за доставка,
+ * същата дата като на продуктовата страница. Разходите, появили се късно, са
+ * водещата причина за изоставяне (около 40%) — затова сметки тук НЕ се правят:
+ * екранът показва числата от `/api/checkout/options` и нищо свое.
  */
 export function PorachkaPage({ adres }: { adres: Adres }) {
   const { kolichka, zarezhda } = useKolichkata();
+  const { potrebitel } = useVhodat();
+
+  // Опциите се опресняват при всяка промяна на количката: цената на доставката
+  // зависи от сумата (прагът), а сумата се мени, докато човекът е на екрана —
+  // в друг таб или при изчерпана наличност.
+  const opcii = useOpciiZaPorachka(kolichka.subtotal);
+
+  const [formata, setFormata] = useState<Formata>(PRAZNA);
+  const [greshki, setGreshki] = useState<Greshki>({});
+  const [obshtaGreshka, setObshtaGreshka] = useState<string | null>(null);
+  const [prashta, setPrashta] = useState(false);
+
+  // Ключът се съставя ВЕДНЪЖ за живота на екрана, не при всяко натискане
+  // (Р137). Нов ключ при всеки опит би правил нова поръчка при всяко
+  // презареждане — точно което ключът трябва да спре.
+  const klyuch = useMemo(() => novKlyuch(), []);
+
+  const obobshtenie = useRef<HTMLDivElement>(null);
+
+  const metod = opcii?.shipping.find((red) => red.code === formata.shippingCode) ?? null;
+
+  // Подразбиращите се избори идват от сървъра, не от кода: първият метод в
+  // подредбата на търговеца и първият съвместим начин на плащане.
+  useEffect(() => {
+    if (opcii === null) {
+      return;
+    }
+
+    setFormata((predishna) => {
+      const dostavka = predishna.shippingCode === ''
+        ? opcii.shipping[0]?.code ?? ''
+        : predishna.shippingCode;
+
+      const plashtane = predishna.paymentCode === ''
+        ? opcii.payment.find((red) => vazmozhnoLiE(red.incompatibleWith, dostavka))?.code ?? ''
+        : predishna.paymentCode;
+
+      return dostavka === predishna.shippingCode && plashtane === predishna.paymentCode
+        ? predishna
+        : { ...predishna, shippingCode: dostavka, paymentCode: plashtane };
+    });
+  }, [opcii]);
+
+  // Влезлият клиент не въвежда наново онова, което профилът му вече знае.
+  useEffect(() => {
+    if (potrebitel === null) {
+      return;
+    }
+
+    setFormata((predishna) => ({
+      ...predishna,
+      email: predishna.email === '' ? potrebitel.email : predishna.email,
+      customerName:
+        predishna.customerName === ''
+          ? [potrebitel.firstName, potrebitel.lastName].filter(Boolean).join(' ')
+          : predishna.customerName,
+    }));
+  }, [potrebitel]);
+
+  if (zarezhda) {
+    return (
+      <main className="wrap por" id="sadarzhanie">
+        <p className="por__sastoyanie">Зарежда се.</p>
+      </main>
+    );
+  }
+
+  if (kolichka.items.length === 0) {
+    // Празната количка на този екран не е грешка, а недоразумение: човек е
+    // стигнал дотук по стар линк или е изпразнил количката в друг таб.
+    return (
+      <main className="wrap por" id="sadarzhanie">
+        <h1 className="por__h1">Доставка и плащане</h1>
+
+        <div className="por__prazna">
+          <p>Количката е празна, няма какво да се поръча.</p>
+
+          <Vrazka adres={adres} kam="/" className="por__but por__but--glaven">
+            Към каталога
+          </Vrazka>
+        </div>
+      </main>
+    );
+  }
+
+  const suma = opcii === null || metod === null
+    ? kolichka.subtotal
+    : opcii.subtotal + metod.price;
 
   return (
-    <main className="wrap kol" id="sadarzhanie">
-      <Stapki stapka="dostavka" adres={adres} />
+    <main className="wrap por" id="sadarzhanie">
+      <h1 className="por__h1">Доставка и плащане</h1>
 
-      <h1 className="kol__h1">Доставка и плащане</h1>
-
-      {zarezhda ? (
-        <p className="kol__sastoyanie">Зареждане…</p>
-      ) : kolichka.items.length === 0 ? (
-        <div className="kol__prazna">
-          <p>Количката е празна.</p>
-          <p className="kol__prazna-red">Няма какво да се поръча.</p>
-          <Vrazka adres={adres} kam="/" className="kol__but kol__but--glaven">
-            Към магазина
-          </Vrazka>
-        </div>
-      ) : (
-        <div className="kol__prazna">
-          <p>
-            Поръчката е за {kolichka.itemCount === 1 ? '1 продукт' : `${kolichka.itemCount} продукта`}
-            {' '}на стойност {evro(kolichka.subtotal)}.
-          </p>
-
-          <p className="kol__prazna-red">
-            Методите на доставка, плащането и завършването на поръчката влизат в
-            следващите етапи. Количката е запазена — ще я намериш тук и после.
-          </p>
-
-          <Vrazka adres={adres} kam="/kolichka" className="kol__but">
-            Назад към количката
-          </Vrazka>
+      {obshtaGreshka !== null && (
+        <div className="por__obshta" role="alert">
+          {obshtaGreshka}
         </div>
       )}
+
+      {/* Обобщението на грешките е НАД формата, с връзки към полетата (Р135).
+          Фокусът отива на него при неуспешно изпращане — иначе човек на дъното
+          на дълга форма не разбира защо нищо не стана. */}
+      {Object.keys(greshki).length > 0 && (
+        <div className="por__obobshtenie" role="alert" tabIndex={-1} ref={obobshtenie}>
+          <p className="por__obobshtenie-t">
+            {Object.keys(greshki).length === 1
+              ? 'Едно поле иска внимание:'
+              : `${Object.keys(greshki).length} полета искат внимание:`}
+          </p>
+
+          <ul>
+            {REDAT.filter((pole) => greshki[pole]).map((pole) => (
+              <li key={pole}>
+                <a
+                  href={`#${idNaPoleto(pole)}`}
+                  onClick={(sabitie) => {
+                    sabitie.preventDefault();
+                    fokusirai(pole);
+                  }}
+                >
+                  {IMENA[pole]}
+                </a>
+                {' — '}
+                {greshki[pole]}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <form className="por__grid" onSubmit={izprati} noValidate>
+        <div className="por__kolona">
+          <KontaktSekciya
+            formata={formata}
+            greshki={greshki}
+            promeni={promeni}
+            napusna={napusna}
+            vlyazal={potrebitel !== null}
+            adres={adres}
+          />
+
+          {opcii === null ? (
+            <p className="por__sastoyanie">Опциите за доставка се зареждат.</p>
+          ) : (
+            <>
+              <DostavkaSekciya
+                formata={formata}
+                greshki={greshki}
+                metodi={opcii.shipping}
+                promeni={promeni}
+                napusna={napusna}
+                smeniMetod={smeniMetod}
+                izberiOfis={izberiOfis}
+              />
+
+              <PlashtaneSekciya
+                formata={formata}
+                greshki={greshki}
+                nachini={opcii.payment}
+                promeni={promeni}
+                napusna={napusna}
+                smeniNachin={(kod) => promeni('paymentCode', kod)}
+                smeniFaktura={(iska) =>
+                  setFormata((predishna) => ({ ...predishna, wantsInvoice: iska }))
+                }
+              />
+            </>
+          )}
+        </div>
+
+        <aside className="por__rezyume" aria-label="Резюме на поръчката">
+          <p className="por__rezyume-t">За плащане</p>
+          <p className="por__rezyume-suma">{evro(suma)}</p>
+
+          <label className="por-otmetka por__saglasie" htmlFor="por-usloviya">
+            <input
+              type="checkbox"
+              id="por-usloviya"
+              checked={formata.acceptedTerms}
+              aria-invalid={greshki.acceptedTerms ? true : undefined}
+              onChange={(sabitie) => {
+                setFormata((predishna) => ({
+                  ...predishna,
+                  acceptedTerms: sabitie.target.checked,
+                }));
+
+                if (sabitie.target.checked) {
+                  setGreshki((predishni) => {
+                    const sled = { ...predishni };
+                    delete sled.acceptedTerms;
+
+                    return sled;
+                  });
+                }
+              }}
+            />
+            <span>
+              Прочетох и приемам{' '}
+              <a href="/stranica/obshti-usloviya" target="_blank" rel="noreferrer">
+                общите условия
+              </a>
+              .
+            </span>
+          </label>
+
+          {greshki.acceptedTerms && (
+            <p className="por-f__greshka" role="alert">
+              {greshki.acceptedTerms}
+            </p>
+          )}
+
+          <button
+            className="por__but por__but--glaven por__priziv"
+            type="submit"
+            disabled={prashta}
+          >
+            {prashta ? 'Обработва се…' : `Поръчай за ${evro(suma)}`}
+          </button>
+        </aside>
+      </form>
     </main>
   );
+
+  // --- Действия ------------------------------------------------------------
+
+  function promeni(pole: Pole, stoynost: string) {
+    setFormata((predishna) => ({ ...predishna, [pole]: stoynost }));
+
+    // Поправката чисти грешката веднага, без да чака напускане: червено под
+    // поле, което вече е поправено, кара човека да го поправя пак.
+    setGreshki((predishni) => {
+      if (!predishni[pole]) {
+        return predishni;
+      }
+
+      const sled = { ...predishni };
+      delete sled[pole];
+
+      return sled;
+    });
+  }
+
+  function napusna(pole: Pole) {
+    const greshka = proveriPole(pole, formata, metod);
+
+    setGreshki((predishni) => {
+      if (greshka === null) {
+        const sled = { ...predishni };
+        delete sled[pole];
+
+        return sled;
+      }
+
+      return { ...predishni, [pole]: greshka };
+    });
+  }
+
+  function smeniMetod(kod: string) {
+    setFormata((predishna) => {
+      const nov: Formata = { ...predishna, shippingCode: kod };
+
+      // Смяната на доставката може да направи избраното плащане невъзможно
+      // (Р117). Тогава се премества на първото възможно — мълчаливо
+      // оставената невъзможна двойка би се спънала чак на сървъра.
+      const sega = opcii?.payment.find((red) => red.code === predishna.paymentCode);
+
+      if (sega !== undefined && !vazmozhnoLiE(sega.incompatibleWith, kod)) {
+        nov.paymentCode =
+          opcii?.payment.find((red) => vazmozhnoLiE(red.incompatibleWith, kod))?.code ?? '';
+      }
+
+      return nov;
+    });
+
+    setGreshki((predishni) => {
+      const sled = { ...predishni };
+      delete sled.shippingCode;
+      delete sled.courierOfficeId;
+      delete sled.street;
+      delete sled.city;
+
+      return sled;
+    });
+  }
+
+  function izberiOfis(ofis: Office | null) {
+    setFormata((predishna) => ({
+      ...predishna,
+      courierOfficeId: ofis?.id ?? null,
+      officeLabel: ofis === null ? '' : `${ofis.name} — ${ofis.address}`,
+    }));
+
+    if (ofis !== null) {
+      setGreshki((predishni) => {
+        const sled = { ...predishni };
+        delete sled.courierOfficeId;
+
+        return sled;
+      });
+    }
+  }
+
+  async function izprati(sabitie: React.FormEvent) {
+    sabitie.preventDefault();
+
+    if (prashta) {
+      return;
+    }
+
+    setObshtaGreshka(null);
+
+    const namereni = proveri(formata, metod);
+
+    setGreshki(namereni);
+
+    if (Object.keys(namereni).length > 0) {
+      // Фокусът отива на обобщението, после човек избира откъде да започне.
+      // Скок направо на първото поле би отвел надолу, без да каже колко още
+      // има.
+      window.setTimeout(() => obobshtenie.current?.focus(), 0);
+
+      return;
+    }
+
+    setPrashta(true);
+
+    try {
+      const zayavka: CreateOrderRequest = {
+        idempotencyKey: klyuch,
+        email: formata.email.trim(),
+        phone: formata.phone.trim(),
+        customerName: formata.customerName.trim(),
+        shippingCode: formata.shippingCode,
+        courierOfficeId: formata.courierOfficeId,
+        city: prazno(formata.city),
+        street: prazno(formata.street),
+        postalCode: prazno(formata.postalCode),
+        note: prazno(formata.note),
+        paymentCode: formata.paymentCode,
+        couponCode: null,
+        wantsInvoice: formata.wantsInvoice,
+        companyName: prazno(formata.companyName),
+        vatNumber: prazno(formata.vatNumber),
+        companyDetails: prazno(formata.companyDetails),
+        acceptedTerms: formata.acceptedTerms,
+        expectedTotal: suma,
+      };
+
+      const sazdadena = await sazdayPorachka(zayavka);
+
+      adres.idi(
+        `/porachka/${encodeURIComponent(sazdadena.number)}`
+        + `?token=${encodeURIComponent(sazdadena.token)}`,
+      );
+    } catch (greshka) {
+      // Нищо въведено не се губи (Р136). Формата остава както е, грешката е
+      // отгоре и човекът може да избере друг начин на плащане.
+      if (greshka instanceof ApiError) {
+        setObshtaGreshka(kazhiGreshka(greshka.code, greshka.message));
+      } else {
+        setObshtaGreshka('Нещо се обърка. Опитай пак или ни се обади.');
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setPrashta(false);
+    }
+  }
+}
+
+function prazno(stoynost: string): string | null {
+  const podryazan = stoynost.trim();
+
+  return podryazan === '' ? null : podryazan;
+}
+
+/** Ид-то на полето в разметката — за връзките в обобщението. */
+function idNaPoleto(pole: Pole): string {
+  const karta: Partial<Record<Pole, string>> = {
+    email: 'por-email',
+    phone: 'por-tel',
+    customerName: 'por-ime',
+    city: 'por-grad',
+    street: 'por-ulica',
+    postalCode: 'por-kod',
+    courierOfficeId: 'por-ofis-grad',
+    companyName: 'por-firma',
+    vatNumber: 'por-eik',
+    acceptedTerms: 'por-usloviya',
+  };
+
+  return karta[pole] ?? 'sadarzhanie';
+}
+
+function fokusirai(pole: Pole) {
+  const element = document.getElementById(idNaPoleto(pole));
+
+  element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  element?.focus({ preventScroll: true });
 }
