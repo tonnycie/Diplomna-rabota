@@ -477,7 +477,7 @@
 
 /* --- Резюмето ----------------------------------------------------------- */
 
-.por__rezyume {
+.por-rez {
   position: sticky;
   top: 16px;
   display: grid;
@@ -487,23 +487,252 @@
   background: var(--card2);
 }
 
-.por__rezyume-t {
+.por-rez__glava {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.por-rez__h {
   margin: 0;
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.por-rez__promeni {
+  font-size: 13px;
+  color: var(--gold-dark);
+}
+
+.por-rez__redove {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.por-rez__red {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* Снимката носи броя в ъгъла си — по-компактно от отделна колона и по-близо
+   до начина, по който човек проверява поръчка: гледа картинката, после
+   числото до нея. */
+.por-rez__snimka {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+
+.por-rez__snimka img,
+.por-rez__bezsnimka {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid var(--line2);
+  background: var(--cream);
+}
+
+.por-rez__broy {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.por-rez__ime {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.por-rez__variant,
+.por-rez__gravirane {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.por-rez__cena {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* --- Купонът ------------------------------------------------------------ */
+
+.por-rez__kupon {
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+}
+
+.por-rez__kupon-otvori,
+.por-rez__kupon-mahni {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--gold-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.por-rez__kupon-forma {
+  display: grid;
+  gap: 6px;
+}
+
+.por-rez__kupon-red {
+  display: flex;
+  gap: 8px;
+}
+
+.por-rez__kupon-red .por-inp {
+  flex: 1;
+  min-width: 0;
+  text-transform: uppercase;
+}
+
+.por-rez__kupon-red .por__but {
+  flex: none;
+  padding: 11px 14px;
+  font-size: 14px;
+}
+
+.por-rez__kupon-priet {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.por-rez__kupon-priet svg {
+  flex: none;
+  color: var(--success);
+}
+
+/* --- Сумите ------------------------------------------------------------- */
+
+.por-rez__sumi {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+}
+
+.por-rez__sumi > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.por-rez__sumi dt {
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.por-rez__sumi dd {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.por-rez__otstapka dd {
+  color: var(--success);
+}
+
+/* Предупреждението за прага е БЕЛЕЖКА, не грешка: отстъпката важи, просто
+   доставката вече не е безплатна. Затова е в златно, не в червено. */
+.por-rez__prag {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold);
+  background: var(--cream);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.por-rez__obshto {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 2px solid var(--ink);
+}
+
+.por-rez__obshto > span:first-child {
   font-size: 13px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink2);
 }
 
-.por__rezyume-suma {
-  margin: 0;
+.por-rez__obshto strong {
   font-family: var(--font-head);
-  font-size: 30px;
+  font-size: 28px;
+  font-weight: 500;
   color: var(--ink);
 }
 
-.por__saglasie {
+.por-rez__leva {
   font-size: 13px;
+  color: var(--ink2);
+}
+
+.por-rez__saglasie {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.por-rez__doverie {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line2);
+  list-style: none;
+}
+
+.por-rez__doverie li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.por-rez__doverie svg {
+  flex: none;
+  color: var(--gold-dark);
 }
 
 .por__but {
@@ -584,8 +813,8 @@
   }
 
   /* Резюмето отива ОТГОРЕ на телефон: сумата трябва да се вижда преди
-     полетата, не след тях. Призивът остава и долу, със сумата до него. */
-  .por__rezyume {
+     полетата, не след тях (решение 19 на макета). */
+  .por-rez {
     position: static;
     order: -1;
   }

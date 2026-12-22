@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { evro } from '@shared/pari';
-
 import type { Adres } from '../adres';
 import { ApiError } from '../api/client';
 import type { Office } from '../api/dostavka';
 import { useOpciiZaPorachka } from '../api/dostavka';
-import type { CreateOrderRequest } from '../api/porachka';
-import { kazhiGreshka, novKlyuch, sazdayPorachka } from '../api/porachka';
+import type { CouponPreview, CreateOrderRequest } from '../api/porachka';
+import { kazhiGreshka, novKlyuch, proveriKupon, sazdayPorachka } from '../api/porachka';
 import { useVhodat } from '../auth/Vhodat';
 import { useKolichkata } from '../kolichka/Kolichkata';
 import { Vrazka } from '../navigaciya';
 import { DostavkaSekciya } from '../components/porachka/DostavkaSekciya';
 import { KontaktSekciya } from '../components/porachka/KontaktSekciya';
 import { PlashtaneSekciya } from '../components/porachka/PlashtaneSekciya';
+import { Rezyume } from '../components/porachka/Rezyume';
 import { IMENA, PRAZNA, REDAT, proveri, proveriPole, vazmozhnoLiE } from '../components/porachka/pravila';
 import type { Formata, Greshki, Pole } from '../components/porachka/pravila';
 
@@ -44,6 +43,10 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
   const [greshki, setGreshki] = useState<Greshki>({});
   const [obshtaGreshka, setObshtaGreshka] = useState<string | null>(null);
   const [prashta, setPrashta] = useState(false);
+
+  const [kod, setKod] = useState('');
+  const [kupon, setKupon] = useState<CouponPreview | null>(null);
+  const [proveryava, setProveryava] = useState(false);
 
   // Ключът се съставя ВЕДНЪЖ за живота на екрана, не при всяко натискане
   // (Р137). Нов ключ при всеки опит би правил нова поръчка при всяко
@@ -118,9 +121,14 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
     );
   }
 
-  const suma = opcii === null || metod === null
-    ? kolichka.subtotal
-    : opcii.subtotal + metod.price;
+  // Сумата, която влиза в заявката, е същата, която стои в бутона. Р96: ако
+  // сървърът смята друго, поръчката се отказва — а не минава тихо по стара
+  // цена.
+  const suma = kupon?.applies === true
+    ? kupon.total
+    : opcii === null || metod === null
+      ? kolichka.subtotal
+      : opcii.subtotal + metod.price;
 
   return (
     <main className="wrap por" id="sadarzhanie">
@@ -203,55 +211,41 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
           )}
         </div>
 
-        <aside className="por__rezyume" aria-label="Резюме на поръчката">
-          <p className="por__rezyume-t">За плащане</p>
-          <p className="por__rezyume-suma">{evro(suma)}</p>
+        <Rezyume
+          kolichka={kolichka}
+          metod={metod}
+          kupon={kupon}
+          kod={kod}
+          proveryava={proveryava}
+          priet={formata.acceptedTerms}
+          prashta={prashta}
+          greshkaNaSaglasieto={greshki.acceptedTerms}
+          adres={adres}
+          smeniKoda={(stoynost) => {
+            setKod(stoynost);
 
-          <label className="por-otmetka por__saglasie" htmlFor="por-usloviya">
-            <input
-              type="checkbox"
-              id="por-usloviya"
-              checked={formata.acceptedTerms}
-              aria-invalid={greshki.acceptedTerms ? true : undefined}
-              onChange={(sabitie) => {
-                setFormata((predishna) => ({
-                  ...predishna,
-                  acceptedTerms: sabitie.target.checked,
-                }));
+            // Промяната на кода изхвърля стария отговор: „Няма такъв код“ до
+            // поле, което вече пише друго, е съобщение за нещо отминало.
+            setKupon((predishen) => (predishen?.applies === true ? predishen : null));
+          }}
+          proveriKoda={() => void proveriKoda()}
+          mahniKupona={() => {
+            setKupon(null);
+            setKod('');
+          }}
+          smeniSaglasieto={(priet) => {
+            setFormata((predishna) => ({ ...predishna, acceptedTerms: priet }));
 
-                if (sabitie.target.checked) {
-                  setGreshki((predishni) => {
-                    const sled = { ...predishni };
-                    delete sled.acceptedTerms;
+            if (priet) {
+              setGreshki((predishni) => {
+                const sled = { ...predishni };
+                delete sled.acceptedTerms;
 
-                    return sled;
-                  });
-                }
-              }}
-            />
-            <span>
-              Прочетох и приемам{' '}
-              <a href="/stranica/obshti-usloviya" target="_blank" rel="noreferrer">
-                общите условия
-              </a>
-              .
-            </span>
-          </label>
-
-          {greshki.acceptedTerms && (
-            <p className="por-f__greshka" role="alert">
-              {greshki.acceptedTerms}
-            </p>
-          )}
-
-          <button
-            className="por__but por__but--glaven por__priziv"
-            type="submit"
-            disabled={prashta}
-          >
-            {prashta ? 'Обработва се…' : `Поръчай за ${evro(suma)}`}
-          </button>
-        </aside>
+                return sled;
+              });
+            }
+          }}
+        />
       </form>
     </main>
   );
@@ -290,18 +284,19 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
     });
   }
 
-  function smeniMetod(kod: string) {
+  function smeniMetod(kodNaMetoda: string) {
     setFormata((predishna) => {
-      const nov: Formata = { ...predishna, shippingCode: kod };
+      const nov: Formata = { ...predishna, shippingCode: kodNaMetoda };
 
       // Смяната на доставката може да направи избраното плащане невъзможно
       // (Р117). Тогава се премества на първото възможно — мълчаливо
       // оставената невъзможна двойка би се спънала чак на сървъра.
       const sega = opcii?.payment.find((red) => red.code === predishna.paymentCode);
 
-      if (sega !== undefined && !vazmozhnoLiE(sega.incompatibleWith, kod)) {
+      if (sega !== undefined && !vazmozhnoLiE(sega.incompatibleWith, kodNaMetoda)) {
         nov.paymentCode =
-          opcii?.payment.find((red) => vazmozhnoLiE(red.incompatibleWith, kod))?.code ?? '';
+          opcii?.payment.find((red) => vazmozhnoLiE(red.incompatibleWith, kodNaMetoda))?.code
+          ?? '';
       }
 
       return nov;
@@ -316,6 +311,19 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
 
       return sled;
     });
+
+    // Купонът се проверява наново: цената на доставката се мени, а с нея и
+    // дали отстъпката събаря прага (Р132). Стар отговор до нова доставка
+    // показва число, което вече не е вярно.
+    if (kupon?.applies === true) {
+      void (async () => {
+        try {
+          setKupon(await proveriKupon(kupon.code, kodNaMetoda));
+        } catch {
+          setKupon(null);
+        }
+      })();
+    }
   }
 
   function izberiOfis(ofis: Office | null) {
@@ -332,6 +340,45 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
 
         return sled;
       });
+    }
+  }
+
+  /**
+   * Проверка на кода срещу ТЕКУЩАТА количка — без да се записва нищо.
+   *
+   * Сървърът го проверява пак при поръчване (Р134): код, валидиран само при
+   * въвеждане, изтича между двете, ако клиентът се забави.
+   */
+  async function proveriKoda() {
+    const podryazan = kod.trim();
+
+    if (podryazan === '' || proveryava) {
+      return;
+    }
+
+    setProveryava(true);
+
+    try {
+      setKupon(await proveriKupon(podryazan, formata.shippingCode));
+    } catch (greshka) {
+      setKupon({
+        applies: false,
+        code: podryazan,
+        discount: 0,
+        discountLeva: 0,
+        subtotal: kolichka.subtotal,
+        shippingCost: metod?.price ?? 0,
+        total: suma,
+        totalLeva: kolichka.subtotalLeva,
+        thresholdLost: false,
+        errorCode: greshka instanceof ApiError ? greshka.code ?? '' : '',
+        message:
+          greshka instanceof ApiError
+            ? kazhiGreshka(greshka.code, greshka.message)
+            : 'Кодът не можа да се провери. Опитай пак.',
+      });
+    } finally {
+      setProveryava(false);
     }
   }
 
@@ -372,7 +419,7 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
         postalCode: prazno(formata.postalCode),
         note: prazno(formata.note),
         paymentCode: formata.paymentCode,
-        couponCode: null,
+        couponCode: kupon?.applies === true ? kupon.code : null,
         wantsInvoice: formata.wantsInvoice,
         companyName: prazno(formata.companyName),
         vatNumber: prazno(formata.vatNumber),
