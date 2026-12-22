@@ -51,6 +51,7 @@ public static class DependencyInjection
         // натискане на бутона (Р134).
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ICouponService, CouponService>();
+        services.AddScoped<ICouponAdminService, CouponAdminService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

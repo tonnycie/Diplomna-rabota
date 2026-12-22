@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { opishiGreshka } from '../api/greshki';
@@ -373,7 +373,7 @@ function MetodDialog({
           )}
         </Pole>
 
-        <div className="nastr__dve">
+        <div className="forma__dve">
           <Pole id="m-cena" label="Цена (€)">
             {(pole) => (
               <input
@@ -412,7 +412,7 @@ function MetodDialog({
           </Pole>
         </div>
 
-        <div className="nastr__dve">
+        <div className="forma__dve">
           <Pole id="m-srok-min" label="Срок, най-малко (работни дни)">
             {(pole) => (
               <input

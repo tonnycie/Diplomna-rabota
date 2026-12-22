@@ -79,6 +79,9 @@ const MagazinNastroykiPage = lazy(() =>
     default: modul.MagazinNastroykiPage,
   })),
 );
+const KuponiPage = lazy(() =>
+  import('./pages/KuponiPage').then((modul) => ({ default: modul.KuponiPage })),
+);
 const DostavkaNastroykiPage = lazy(() =>
   import('./pages/DostavkaNastroykiPage').then((modul) => ({
     default: modul.DostavkaNastroykiPage,
@@ -299,6 +302,14 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <Placeholder title="Поръчки" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'kuponi',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <KuponiPage />
           </ProtectedRoute>
         ),
       },
