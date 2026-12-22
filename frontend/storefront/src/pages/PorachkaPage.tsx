@@ -6,6 +6,7 @@ import type { Office } from '../api/dostavka';
 import { useOpciiZaPorachka } from '../api/dostavka';
 import type { CouponPreview, CreateOrderRequest } from '../api/porachka';
 import { kazhiGreshka, novKlyuch, proveriKupon, sazdayPorachka } from '../api/porachka';
+import type { Adres as ZapazenAdres } from '../api/profil';
 import { useVhodat } from '../auth/Vhodat';
 import { useKolichkata } from '../kolichka/Kolichkata';
 import { Vrazka } from '../navigaciya';
@@ -43,6 +44,8 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
   const [greshki, setGreshki] = useState<Greshki>({});
   const [obshtaGreshka, setObshtaGreshka] = useState<string | null>(null);
   const [prashta, setPrashta] = useState(false);
+
+  const [izbranAdres, setIzbranAdres] = useState<string | null>(null);
 
   const [kod, setKod] = useState('');
   const [kupon, setKupon] = useState<CouponPreview | null>(null);
@@ -194,6 +197,10 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
                 napusna={napusna}
                 smeniMetod={smeniMetod}
                 izberiOfis={izberiOfis}
+                vlyazal={potrebitel !== null}
+                izbranAdres={izbranAdres}
+                izberiAdres={izberiAdres}
+                drugAdres={() => setIzbranAdres(null)}
               />
 
               <PlashtaneSekciya
@@ -324,6 +331,40 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
         }
       })();
     }
+  }
+
+  /**
+   * Избран запазен адрес — формата се попълва от профила (състояние D).
+   *
+   * Попълва се СЛЕД избора, не при зареждането: тихото попълване при
+   * отваряне би изтрило вече написаното, ако профилът се зареди секунда
+   * по-късно от първата буква.
+   *
+   * Грешките по попълнените полета падат наведнъж: ако човек е натиснал
+   * „Поръчай“ и после е избрал адрес, червеното под полетата вече не важи.
+   */
+  function izberiAdres(zapazen: ZapazenAdres) {
+    setIzbranAdres(zapazen.id);
+
+    setFormata((predishna) => ({
+      ...predishna,
+      customerName: zapazen.recipientName,
+      phone: zapazen.phone,
+      city: zapazen.city,
+      street: [zapazen.line1, zapazen.line2].filter(Boolean).join(', '),
+      postalCode: zapazen.postalCode,
+    }));
+
+    setGreshki((predishni) => {
+      const sled = { ...predishni };
+
+      delete sled.customerName;
+      delete sled.phone;
+      delete sled.city;
+      delete sled.street;
+
+      return sled;
+    });
   }
 
   function izberiOfis(ofis: Office | null) {

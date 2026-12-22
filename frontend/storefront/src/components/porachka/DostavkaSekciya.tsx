@@ -1,7 +1,9 @@
 import type { Office, ShippingOption } from '../../api/dostavka';
 import { kogaPristiga } from '../../api/dostavka';
 import { evro, leva } from '@shared/pari';
+import type { Adres as ZapazenAdres } from '../../api/profil';
 import { IzborNaOfis } from './IzborNaOfis';
+import { ZapazeniAdresi } from './ZapazeniAdresi';
 import { Pole, Sekciya } from './Pole';
 import type { Formata, Greshki, Pole as ImeNaPole } from './pravila';
 
@@ -28,6 +30,10 @@ export function DostavkaSekciya({
   napusna,
   smeniMetod,
   izberiOfis,
+  vlyazal,
+  izbranAdres,
+  izberiAdres,
+  drugAdres,
 }: {
   formata: Formata;
   greshki: Greshki;
@@ -36,11 +42,19 @@ export function DostavkaSekciya({
   napusna: (pole: ImeNaPole) => void;
   smeniMetod: (kod: string) => void;
   izberiOfis: (ofis: Office | null) => void;
+  vlyazal: boolean;
+  izbranAdres: string | null;
+  izberiAdres: (adres: ZapazenAdres) => void;
+  drugAdres: () => void;
 }) {
   const izbran = metodi.find((metod) => metod.code === formata.shippingCode) ?? null;
 
   return (
     <Sekciya nomer={2} zaglavie="Доставка">
+      {vlyazal && (
+        <ZapazeniAdresi izbran={izbranAdres} izberi={izberiAdres} drugAdres={drugAdres} />
+      )}
+
       <Pole
         id="por-ime"
         etiket="Име и фамилия"

@@ -127,7 +127,9 @@ export const iztriyAdres = (id: string) =>
 export const zadayPodrazbirane = (id: string, shipping: boolean, billing: boolean) =>
   apiPost<Adres[]>(`/api/account/addresses/${id}/default`, { shipping, billing });
 
-export const chetiPorachki = () => apiGet<unknown[]>('/api/account/orders');
+// `chetiPorachki` живееше тук като `unknown[]`, докато поръчките ги нямаше.
+// Етап 12 ѝ даде тип и дом: `vzemiMoitePorachki` в `api/porachka.ts`, при
+// останалите неща за поръчки.
 
 /** Празен адрес за нова форма — едно място, вместо по едно във всеки екран. */
 export function prazenAdres(): AdresVhod {
