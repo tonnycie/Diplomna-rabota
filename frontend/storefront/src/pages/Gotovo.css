@@ -1,0 +1,332 @@
+/* Страницата „Готово“ — `/porachka/{nomer}` (Етап 12).
+
+   Подредбата следва въпросите след покупка, не структурата на базата:
+   мина ли → кога идва → какво поръчах. Затова „Какво следва“ стои НАД
+   резюмето, а резюмето е последното нещо преди изходите.
+
+   Редовете на поръчката ползват `por-rez__*` от `Porachka.css`: същата
+   разметка на екрана преди натискането и след него не е спестяване, а
+   обещание — човек сверява едното с другото. */
+
+.got {
+  max-width: 760px;
+}
+
+.got__glava {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 20px 32px;
+  text-align: center;
+}
+
+.got__otmetka {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--success);
+  color: var(--white);
+}
+
+.got__h1 {
+  margin: 6px 0 0;
+  font-family: var(--font-head);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.got__nomer {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink2);
+}
+
+.got__nomer strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.got__pismo {
+  max-width: 46ch;
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+.got__blok,
+.got__zadacha,
+.got__profil {
+  margin: 0 0 18px;
+  padding: 20px;
+  border: 1px solid var(--line2);
+  background: var(--white);
+}
+
+.got__blok h2,
+.got__zadacha h2,
+.got__profil h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.got__blok p {
+  margin: 0 0 8px;
+  line-height: 1.6;
+}
+
+.got__data {
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.got__kade {
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+/* --- Таймлайнът --------------------------------------------------------- */
+
+.got__taymlayn {
+  display: grid;
+  margin: 18px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.got__stapka {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  grid-template-areas:
+    'tochka titla'
+    'liniya red';
+  padding-bottom: 14px;
+  color: var(--ink2);
+}
+
+.got__stapka:last-child {
+  padding-bottom: 0;
+}
+
+/* Линията между точките се рисува от самата стъпка, не от отделен елемент:
+   така последната няма опашка, която да виси в нищото. */
+.got__stapka:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: 5px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--line2);
+}
+
+.got__tochka {
+  grid-area: tochka;
+  width: 11px;
+  height: 11px;
+  margin-top: 5px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+}
+
+.got__stapka--minala .got__tochka,
+.got__stapka--sega .got__tochka {
+  border-color: var(--ink);
+}
+
+.got__stapka--sega .got__tochka {
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--cream);
+}
+
+.got__stapka-t {
+  grid-area: titla;
+  font-size: 15px;
+}
+
+.got__stapka--sega .got__stapka-t {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.got__stapka-r {
+  grid-area: red;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.got__otkazana {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--error);
+  background: var(--cream);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.got__prozorec {
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+/* --- Задачата: наложен платеж и превод ---------------------------------- */
+
+.got__zadacha {
+  border-left: 3px solid var(--gold);
+  background: var(--cream);
+}
+
+.got__zadacha-suma {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 32px;
+  color: var(--ink);
+}
+
+.got__zadacha-red {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+/* --- Четирите факта и редовете ------------------------------------------ */
+
+.got__fakti {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--line2);
+}
+
+.got__fakti dt {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.got__fakti dd {
+  margin: 3px 0 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.got__redove {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.got__red-ceni {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex: none;
+  text-align: right;
+}
+
+/* --- Профилът ----------------------------------------------------------- */
+
+.got__profil {
+  border-left: 3px solid var(--gold);
+}
+
+.got__profil--gotov {
+  border-left-color: var(--success);
+}
+
+.got__profil-vavedenie {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.got__polzi {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+
+.got__profil-forma {
+  display: grid;
+  gap: 12px;
+  max-width: 380px;
+}
+
+.got__profil-imeyl {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.got__profil-posle {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+/* --- Помощта и изходите -------------------------------------------------- */
+
+.got__pomosht {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 0 0 20px;
+  padding: 14px 20px;
+  border: 1px solid var(--line2);
+  background: var(--card2);
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.got__pomosht li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.got__pomosht svg {
+  flex: none;
+  color: var(--gold-dark);
+}
+
+.got__izhodi {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 8px;
+}
+
+/* --- Телефон (решение 18 на макета) -------------------------------------- */
+
+@media (max-width: 700px) {
+  /* На малък екран първото екранно пространство отговаря само на „мина ли“ —
+     затова главата остава плътна, а блоковете под нея се свиват. */
+  .got__glava {
+    padding: 20px 0 24px;
+  }
+
+  .got__blok,
+  .got__zadacha,
+  .got__profil {
+    padding: 16px;
+  }
+}

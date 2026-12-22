@@ -5,6 +5,7 @@ import { Footer } from './components/footer/Footer';
 import { Header } from './components/header/Header';
 import { FooterZaPorachka, HeaderZaPorachka } from './components/porachka/HeaderZaPorachka';
 import { KolichkataProvider } from './kolichka/Kolichkata';
+import { GotovoPage } from './pages/GotovoPage';
 import { KatalogPage } from './pages/KatalogPage';
 import { KolichkaPage } from './pages/KolichkaPage';
 import { NachalnaPage } from './pages/NachalnaPage';
@@ -108,6 +109,10 @@ function Stranicata() {
 
     if (adres.path === '/poracha') {
       return <PorachkaPage adres={adres} />;
+    }
+
+    if (adres.path.startsWith('/porachka/')) {
+      return <GotovoPage adres={adres} />;
     }
 
     if (adres.path === '/vhod') {
