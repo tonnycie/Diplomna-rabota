@@ -26,6 +26,13 @@ export const NAVIGATION: NavItem[] = [
   // „съдържание“. Трите роли, защото снимки искат и продуктът, и блогът.
   { path: '/mediya', label: 'Медия', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
   { path: '/porachki', label: 'Поръчки', roles: [ROLES.administrator, ROLES.manager] },
+
+  // Купоните са под „поръчки“ по роля, не под „настройки“ (Етап 12): купонът
+  // е търговски инструмент и управителят трябва да може да пусне кампания,
+  // без да чака администратора. Методите на доставка остават при
+  // администратора, защото те важат за всяка поръчка.
+  { path: '/kuponi', label: 'Купони', roles: [ROLES.administrator, ROLES.manager] },
+
   { path: '/klienti', label: 'Клиенти', roles: [ROLES.administrator, ROLES.manager] },
   { path: '/sadarzhanie', label: 'Съдържание', roles: [ROLES.administrator, ROLES.editor] },
   { path: '/potrebiteli', label: 'Потребители', roles: [ROLES.administrator] },

@@ -234,16 +234,5 @@
  * едното.
  */
 
-.nastr__dve {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-@media (width <= 560px) {
-  .nastr__dve {
-    grid-template-columns: 1fr;
-  }
-}
-
-
+/* `nastr__dve` се премести в `FormPage.css` като `forma__dve` (Етап 12):
+ * той описва форма, не настройки, и екранът за купоните го поиска. */

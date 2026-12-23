@@ -7,6 +7,7 @@ using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Customers;
 using Pero.Domain.Media;
+using Pero.Domain.Orders;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
@@ -120,6 +121,24 @@ public interface IPeroDbContext
 
     /// <summary>Офисите на куриерите — локална таблица (Етап 11, Р107).</summary>
     DbSet<CourierOffice> CourierOffices { get; }
+
+    /// <summary>Поръчките — снимка на сделката, не връзки (Етап 12, Р122).</summary>
+    DbSet<Order> Orders { get; }
+
+    /// <summary>Редовете на поръчките.</summary>
+    DbSet<OrderItem> OrderItems { get; }
+
+    /// <summary>Броячът на поредните номера, по година (Етап 12, Р124).</summary>
+    DbSet<OrderNumberSequence> OrderNumberSequences { get; }
+
+    /// <summary>Ключовете срещу двойна поръчка (Етап 12, Р137).</summary>
+    DbSet<IdempotencyKey> IdempotencyKeys { get; }
+
+    /// <summary>Купоните (Етап 12, Р131).</summary>
+    DbSet<Coupon> Coupons { get; }
+
+    /// <summary>Употребите на купони — append-only (Етап 12, Р133).</summary>
+    DbSet<CouponRedemption> CouponRedemptions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

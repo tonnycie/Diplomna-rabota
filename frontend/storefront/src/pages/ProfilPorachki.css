@@ -1,0 +1,55 @@
+/* Списъкът в „Моите поръчки“ (Етап 12).
+
+   Отделен лист от `Profil.css`, защото е единственото в профилната зона, което
+   зависи от поръчките: Етап 13 ще го разшири със състояния и действия, а
+   останалата част на профила няма да се пипа. */
+
+.pf-porachki {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-porachka {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line2);
+  background: var(--white);
+}
+
+.pf-porachka__glava {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pf-porachka__nomer {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.pf-porachka__sastoyanie {
+  padding: 2px 9px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--cream);
+  font-size: 12px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.pf-porachka__red {
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.pf-porachka__suma {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}

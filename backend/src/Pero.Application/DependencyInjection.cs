@@ -8,6 +8,7 @@ using Pero.Application.Seo;
 using Pero.Application.Account;
 using Pero.Application.Carts;
 using Pero.Application.Checkout;
+using Pero.Application.Orders;
 using Pero.Application.Users;
 
 namespace Pero.Application;
@@ -44,6 +45,13 @@ public static class DependencyInjection
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<ICheckoutOptionsService, CheckoutOptionsService>();
         services.AddScoped<IShippingAdminService, ShippingAdminService>();
+
+        // Поръчките (Етап 12). `ICouponService` е отделна, защото проверката
+        // на купон се вика от ДВЕ места: при въвеждане на кода и пак при
+        // натискане на бутона (Р134).
+        services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<ICouponService, CouponService>();
+        services.AddScoped<ICouponAdminService, CouponAdminService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

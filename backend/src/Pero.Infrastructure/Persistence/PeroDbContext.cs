@@ -15,6 +15,7 @@ using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Customers;
 using Pero.Domain.Media;
+using Pero.Domain.Orders;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
@@ -124,6 +125,18 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
 
     public DbSet<CourierOffice> CourierOffices => Set<CourierOffice>();
+
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    public DbSet<OrderNumberSequence> OrderNumberSequences => Set<OrderNumberSequence>();
+
+    public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
+
+    public DbSet<Coupon> Coupons => Set<Coupon>();
+
+    public DbSet<CouponRedemption> CouponRedemptions => Set<CouponRedemption>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

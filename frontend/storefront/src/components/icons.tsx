@@ -36,6 +36,25 @@ export function IconPhone({ size = 15 }: IconProps) {
   );
 }
 
+export function IconLock({ size = 15 }: IconProps) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4.5" y="10.5" width="15" height="9.5" rx="1.6" />
+      <path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9" />
+    </svg>
+  );
+}
+
+export function IconCheck({ size = 15 }: IconProps) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 13l4 4L19 7" />
+    </svg>
+  );
+}
+
 export function IconBurger({ size = 19 }: IconProps) {
   return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none"

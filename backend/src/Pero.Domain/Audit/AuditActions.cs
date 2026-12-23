@@ -71,6 +71,18 @@ public static class AuditActions
     /// </summary>
     public const string CartMergeFailed = "customer.cart_merge_failed";
 
+    // --- Поръчки (Етап 12) ---------------------------------------------------
+
+    /// <summary>
+    /// Създадена поръчка.
+    ///
+    /// Изричен запис, не автоматичният от `IAuditable`: автоматичният казва
+    /// „създаден ред в Orders“, а тук трябва да се види номерът и сумата, без
+    /// да се отваря поръчката. Дневникът е първото място, където търговецът
+    /// гледа, когато клиент се обади.
+    /// </summary>
+    public const string OrderPlaced = "order.placed";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -101,6 +113,7 @@ public static class AuditActions
         EmailConfirmed,
         EmailConfirmationFailed,
         CartMergeFailed,
+        OrderPlaced,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

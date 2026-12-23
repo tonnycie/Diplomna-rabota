@@ -3,7 +3,9 @@ import { PazenaZona } from './auth/PazenaZona';
 import { VhodatProvider } from './auth/Vhodat';
 import { Footer } from './components/footer/Footer';
 import { Header } from './components/header/Header';
+import { FooterZaPorachka, HeaderZaPorachka } from './components/porachka/HeaderZaPorachka';
 import { KolichkataProvider } from './kolichka/Kolichkata';
+import { GotovoPage } from './pages/GotovoPage';
 import { KatalogPage } from './pages/KatalogPage';
 import { KolichkaPage } from './pages/KolichkaPage';
 import { NachalnaPage } from './pages/NachalnaPage';
@@ -53,6 +55,27 @@ function Stranicata() {
   // тялото на друг, е нов тип при всяко рендиране, и React размонтира цялото
   // му поддърво. Тук това би значело изпразнена форма при всяко натискане на
   // клавиш в полето за имейл.
+
+  // Стъпките на плащането носят СВОЙ хедър и футър (Р138): затворени, с един
+  // изход. Пълният хедър там е 122 връзки встрани от екрана, на който човекът
+  // трябва да остане — но напълно гол хедър е другата грешка, защото без
+  // телефон и знак за сигурност доверието пада точно при въвеждането на данни.
+  const plashtane = adres.path === '/poracha' || adres.path.startsWith('/porachka/');
+
+  if (plashtane) {
+    return (
+      <>
+        <Skip />
+        <HeaderZaPorachka
+          adres={adres}
+          stapka={adres.path === '/poracha' ? 'dostavka' : 'gotovo'}
+        />
+        {sadarzhanie()}
+        <FooterZaPorachka />
+      </>
+    );
+  }
+
   return (
     <>
       <Skip />
@@ -86,6 +109,10 @@ function Stranicata() {
 
     if (adres.path === '/poracha') {
       return <PorachkaPage adres={adres} />;
+    }
+
+    if (adres.path.startsWith('/porachka/')) {
+      return <GotovoPage adres={adres} />;
     }
 
     if (adres.path === '/vhod') {

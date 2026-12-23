@@ -25,6 +25,20 @@ public class AppUrls : IAppUrls
     public string ConfirmEmail(string email, string token) =>
         Sglobi(_nastroyki.StorefrontBase, _nastroyki.ConfirmEmailPath, email, token);
 
+    /// <summary>
+    /// `/porachka/PERO-2026-000123?token=…` във витрината.
+    ///
+    /// Не минава през `Sglobi`: там заявката е винаги имейл и токен, а тук
+    /// номерът е част от ПЪТЯ. Номерът все пак се екранира — човек може да
+    /// въведе каквото си иска в адреса, а този низ влиза в писмо.
+    /// </summary>
+    public string Order(string nomer, string token) =>
+        _nastroyki.StorefrontBase.TrimEnd('/')
+        + "/porachka/"
+        + Uri.EscapeDataString(nomer)
+        + "?token="
+        + Uri.EscapeDataString(token);
+
     private string Osnova(AppZone zona) => zona switch
     {
         AppZone.Vitrina => _nastroyki.StorefrontBase,

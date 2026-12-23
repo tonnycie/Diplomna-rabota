@@ -6,7 +6,10 @@ type Stapka = 'kolichka' | 'dostavka' | 'gotovo';
 const REDAT: { id: Stapka; etiket: string; adres: string }[] = [
   { id: 'kolichka', etiket: 'Количка', adres: '/kolichka' },
   { id: 'dostavka', etiket: 'Доставка и плащане', adres: '/poracha' },
-  { id: 'gotovo', etiket: 'Готово', adres: '/blagodarim' },
+  // Третата стъпка няма СВОЙ адрес: тя е една поръчка, а не страница, на
+  // която се отива предварително. Затова адресът е празен — стъпката се
+  // откроява, когато се стигне до нея, но никога не е връзка.
+  { id: 'gotovo', etiket: 'Готово', adres: '' },
 ];
 
 /**
@@ -45,7 +48,7 @@ export function Stapki({ stapka, adres }: { stapka: Stapka; adres: Adres }) {
                 {minala ? '✓' : nomer + 1}
               </span>
 
-              {minala ? (
+              {minala && red.adres !== '' ? (
                 <Vrazka adres={adres} kam={red.adres}>
                   {red.etiket}
                 </Vrazka>

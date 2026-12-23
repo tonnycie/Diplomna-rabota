@@ -39,6 +39,11 @@ public static class DependencyInjection
 
         services.AddScoped<IPeroDbContext>(provider => provider.GetRequiredService<PeroDbContext>());
 
+        // Раздава поредните номера на поръчките (Р124). Живее тук, а не в
+        // Application, защото единственият верен начин минава през суров SQL
+        // с `OUTPUT` — знание за базата, не за приложението.
+        services.AddScoped<IOrderNumbers, OrderNumbers>();
+
         // Доставчиците на токени на Identity (потвърждаване на имейл, нулиране на
         // парола) подписват токените с Data Protection. AddIdentityCore не го вдига.
         services.AddDataProtection();
