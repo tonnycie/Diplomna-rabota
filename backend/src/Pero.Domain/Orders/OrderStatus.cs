@@ -24,6 +24,15 @@ public static class OrderStatus
     /// <summary>Отказана — от клиента или от търговеца.</summary>
     public const string Otkazana = "Cancelled";
 
+    /// <summary>
+    /// Върната след доставка (Етап 13).
+    ///
+    /// Образецът иска „отказана / върната“ като СЪСТОЯНИЯ на поръчката, не
+    /// като отделен документ. Отделен документ за връщане (RMA) е пълна
+    /// система с приемане, оглед и решение — друг проект.
+    /// </summary>
+    public const string Vrasteno = "Returned";
+
     public static readonly string[] Vsichki =
     [
         Nova,
@@ -31,6 +40,7 @@ public static class OrderStatus
         Izpratena,
         Dostavena,
         Otkazana,
+        Vrasteno,
     ];
 }
 
@@ -96,8 +106,14 @@ public static class OrderStatusTransitions
         [OrderStatus.Nova] = [OrderStatus.Prieta, OrderStatus.Otkazana],
         [OrderStatus.Prieta] = [OrderStatus.Izpratena, OrderStatus.Otkazana],
         [OrderStatus.Izpratena] = [OrderStatus.Dostavena],
-        [OrderStatus.Dostavena] = [],
+
+        // Етап 13 добави връщането. Етап 12 писа тук, че доставената поръчка е
+        // окончателна и връщането е „отделен документ“ — предположение, което
+        // образецът отменя: той иска „отказана / върната“ като СЪСТОЯНИЯ.
+        [OrderStatus.Dostavena] = [OrderStatus.Vrasteno],
+
         [OrderStatus.Otkazana] = [],
+        [OrderStatus.Vrasteno] = [],
     };
 
     public static bool Mozhe(string ot, string kam) =>
@@ -117,7 +133,7 @@ public static class OrderStatusTransitions
     /// отказаните — не.
     /// </summary>
     public static bool Kraino(string sastoyanie) =>
-        sastoyanie is OrderStatus.Dostavena or OrderStatus.Otkazana;
+        sastoyanie is OrderStatus.Otkazana or OrderStatus.Vrasteno;
 
     /// <summary>
     /// Защо преходът не става — на български, за екрана.
@@ -134,9 +150,14 @@ public static class OrderStatusTransitions
 
         if (Kraino(ot))
         {
-            return ot == OrderStatus.Dostavena
-                ? "Доставената поръчка е приключила. Връщането е отделен документ."
+            return ot == OrderStatus.Vrasteno
+                ? "Върнатата поръчка е приключила."
                 : "Отказаната поръчка е приключила.";
+        }
+
+        if (ot == OrderStatus.Dostavena)
+        {
+            return "Доставената поръчка може само да бъде върната.";
         }
 
         if (kam == OrderStatus.Otkazana && ot == OrderStatus.Izpratena)

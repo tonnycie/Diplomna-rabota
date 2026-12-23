@@ -28,14 +28,18 @@ public static class OrderEmail
 {
     public const string OrderPlacedKind = "order.placed";
 
-    private const string Mastilo = "#141413";
-    private const string VtoriTekst = "#6E675C";
-    private const string Liniya = "#E2DCCF";
-    private const string Karta = "#FBF9F4";
-    private const string TamnoZlatno = "#7A5F26";
+    // Рамката и цветовете са `internal`, а не частни, защото Етап 13 добави
+    // второ търговско писмо (`OrderStatusEmail`). Второ копие на рамката значи
+    // две писма, които се разминават при първата смяна на шрифта — и клиентът
+    // вижда два различни магазина в един ден.
+    internal const string Mastilo = "#141413";
+    internal const string VtoriTekst = "#6E675C";
+    internal const string Liniya = "#E2DCCF";
+    internal const string Karta = "#FBF9F4";
+    internal const string TamnoZlatno = "#7A5F26";
 
-    private const string Zaglavnishrift = "Georgia,'Times New Roman',serif";
-    private const string Tekstovishrift = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
+    internal const string Zaglavnishrift = "Georgia,'Times New Roman',serif";
+    internal const string Tekstovishrift = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 
     private static readonly CultureInfo BgKultura = CultureInfo.GetCultureInfo("bg-BG");
 
@@ -399,13 +403,13 @@ public static class OrderEmail
          </tr>
          """;
 
-    private static string Paragraf() =>
+    internal static string Paragraf() =>
         $"margin:0 0 16px;font-size:16px;line-height:1.6;color:{Mastilo};";
 
-    private static string Dreben() =>
+    internal static string Dreben() =>
         $"margin:0 0 12px;font-size:14px;line-height:1.6;color:{VtoriTekst};";
 
-    private static string Pari(decimal suma) =>
+    internal static string Pari(decimal suma) =>
         suma.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',') + " €";
 
     private static string Leva(decimal suma) =>
@@ -414,9 +418,9 @@ public static class OrderEmail
     private static string Procent(decimal stavka) =>
         Math.Round(stavka * 100m, 0).ToString("0", CultureInfo.InvariantCulture) + "%";
 
-    private static string Escape(string stoynost) => WebUtility.HtmlEncode(stoynost);
+    internal static string Escape(string stoynost) => WebUtility.HtmlEncode(stoynost);
 
-    private static string Stranica(string zaglavie, string sadarzhanie) =>
+    internal static string Stranica(string zaglavie, string sadarzhanie) =>
         $"""
          <!DOCTYPE html>
          <html lang="bg">

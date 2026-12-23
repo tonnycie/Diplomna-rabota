@@ -10,6 +10,7 @@ using Pero.Domain.Common;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
+using Pero.Domain.Stock;
 
 using DomainFreeShipping = Pero.Domain.Carts.FreeShipping;
 
@@ -290,12 +291,27 @@ public class OrderService : IOrderService
             });
         }
 
-        var nedostig = await SvaliNalichnostAsync(dostapni, cancellationToken);
+        var nedostig = await SvaliNalichnostAsync(dostapni, porachka.Id, sega, cancellationToken);
 
         if (nedostig is not null)
         {
             return Result<OrderCreated>.Failure("order.out_of_stock", nedostig);
         }
+
+        // Раждането влиза в дневника на състоянията като първи ред (Етап 13).
+        // „От“ е празно: поръчката идва отникъде. Без този ред разказът на
+        // екрана започва от втората крачка и изглежда, сякаш първата липсва.
+        porachka.StatusHistory.Add(new OrderStatusChange
+        {
+            Id = Guid.CreateVersion7(),
+            OrderId = porachka.Id,
+            FromStatus = string.Empty,
+            ToStatus = porachka.Status,
+            UserId = porachka.UserId,
+            UserEmail = porachka.Email,
+            Note = null,
+            CreatedAt = sega,
+        });
 
         _context.Orders.Add(porachka);
 
@@ -399,6 +415,68 @@ public class OrderService : IOrderService
         }
 
         return Result<OrderView>.Success(Izgled(porachka));
+    }
+
+    public async Task<Result<string>> InvoiceAsync(
+        string nomer,
+        string? token,
+        Guid? userId,
+        CancellationToken cancellationToken = default)
+    {
+        // Достъпът минава през СЪЩИЯ метод, а не през свое копие на
+        // проверката: две проверки на едно право се разминават, а разминаване
+        // тук значи чужда фактура.
+        var izhod = await GetAsync(nomer, token, userId, cancellationToken);
+
+        if (!izhod.Succeeded || izhod.Value is not { } porachka)
+        {
+            return Result<string>.Failure(
+                izhod.Code ?? "order.not_found",
+                izhod.Error ?? "Няма такава поръчка.");
+        }
+
+        if (!InvoiceNumber.Polaga(porachka.Status))
+        {
+            return Result<string>.Failure(
+                "order.invoice_not_due",
+                porachka.Status == OrderStatus.Nova
+                    ? "Фактурата се издава, след като приемем поръчката."
+                    : "На отказана или върната поръчка не се издава фактура.");
+        }
+
+        return Result<string>.Success(
+            InvoiceDocument.Sglobi(porachka, await DostavchikAsync(cancellationToken)));
+    }
+
+    /// <summary>
+    /// Издателят на фактурата — от настройките `Site.*`, не от константи.
+    ///
+    /// Името и адресът на магазина се менят от екран (Етап 0) и фактура с
+    /// вписан в кода адрес би останала вярна точно до първото преместване.
+    /// </summary>
+    private async Task<DostavchikDanni> DostavchikAsync(CancellationToken cancellationToken)
+    {
+        var klyuchove = new[] { "Site.Name", "Site.Address", "Site.Email", "Site.Phone" };
+
+        var redove = await _context.SiteSettings
+            .AsNoTracking()
+            .Where(red => klyuchove.Contains(red.Key))
+            .ToDictionaryAsync(red => red.Key, red => red.Value, cancellationToken);
+
+        // Празна стойност се чете като липсваща: настройка, изчистена от
+        // екрана, не бива да изпише „null“ във фактура.
+        string Vzemi(string klyuch, string poPodrazbirane = "")
+        {
+            var stoynost = redove.GetValueOrDefault(klyuch);
+
+            return string.IsNullOrWhiteSpace(stoynost) ? poPodrazbirane : stoynost;
+        }
+
+        return new DostavchikDanni(
+            Vzemi("Site.Name", "Перо"),
+            Vzemi("Site.Address"),
+            Vzemi("Site.Email"),
+            Vzemi("Site.Phone"));
     }
 
     public async Task<Result<IReadOnlyList<OrderSummary>>> MineAsync(
@@ -530,9 +608,17 @@ public class OrderService : IOrderService
     /// може да е купил последната бройка. Резервация няма (Р97) и няма да има.
     ///
     /// Връща null при успех, или името на реда, който не е стигнал.
+    ///
+    /// Етап 13: всяко сваляне влиза и в книгата на движенията. Редът се ДОБАВЯ
+    /// в контекста (не се записва веднага) — тръгва със `SaveChangesAsync`
+    /// заедно с поръчката, за да няма движение за поръчка, която е пропаднала
+    /// по-нататък. Самата наличност вече е свалена: това е старата сделка
+    /// (Р125), книгата само я описва.
     /// </summary>
     private async Task<string?> SvaliNalichnostAsync(
         IReadOnlyList<CartItemView> redove,
+        Guid porachka,
+        DateTimeOffset sega,
         CancellationToken cancellationToken)
     {
         // Редовете се групират по вариант: една писалка с две различни
@@ -558,6 +644,26 @@ public class OrderService : IOrderService
             {
                 return $"„{grupa.Ime}“ вече не е наличен в това количество.";
             }
+
+            var sled = await _context.ProductVariants
+                .AsNoTracking()
+                .Where(red => red.Id == grupa.Variant)
+                .Select(red => red.Stock)
+                .FirstAsync(cancellationToken);
+
+            _context.StockMovements.Add(new StockMovement
+            {
+                Id = Guid.CreateVersion7(),
+                ProductVariantId = grupa.Variant,
+                Kind = StockMovementKind.Order,
+                Quantity = -grupa.Kolichestvo,
+                StockAfter = sled,
+                Reason = null,
+                OrderId = porachka,
+                UserId = null,
+                UserEmail = null,
+                CreatedAt = sega,
+            });
         }
 
         return null;

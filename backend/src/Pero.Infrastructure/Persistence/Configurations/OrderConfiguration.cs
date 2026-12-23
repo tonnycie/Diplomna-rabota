@@ -46,6 +46,11 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(porachka => porachka.VatNumber).HasMaxLength(40);
         builder.Property(porachka => porachka.CompanyDetails).HasMaxLength(500);
 
+        // --- Обработка (Етап 13) --------------------------------------------
+
+        builder.Property(porachka => porachka.TrackingNumber).HasMaxLength(64);
+        builder.Property(porachka => porachka.CancelReason).HasMaxLength(500);
+
         // Номерът е онова, което клиентът диктува по телефона: два еднакви
         // номера правят телефонния разговор невъзможен, а не само неудобен.
         builder.HasIndex(porachka => porachka.Number).IsUnique();

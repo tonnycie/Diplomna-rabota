@@ -4,7 +4,12 @@ import { evro } from '@shared/pari';
 
 import type { Adres } from '../../adres';
 import type { OrderSummary } from '../../api/porachka';
-import { vzemiMoitePorachki } from '../../api/porachka';
+import {
+  adresNaFakturata,
+  kazhiGreshka,
+  otkazhiPorachka,
+  vzemiMoitePorachki,
+} from '../../api/porachka';
 import { Vrazka } from '../../navigaciya';
 
 import '../../pages/ProfilPorachki.css';
@@ -23,6 +28,14 @@ import '../../pages/ProfilPorachki.css';
 export function ProfilPorachki({ adres }: { adres: Adres }) {
   const [porachki, setPorachki] = useState<OrderSummary[] | null>(null);
   const [greshka, setGreshka] = useState(false);
+  const [otkazvana, setOtkazvana] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function prochetiAsync() {
+    const spisak = await vzemiMoitePorachki();
+
+    setPorachki(spisak);
+  }
 
   useEffect(() => {
     let otkazano = false;
@@ -45,6 +58,39 @@ export function ProfilPorachki({ adres }: { adres: Adres }) {
       otkazano = true;
     };
   }, []);
+
+  /**
+   * Отмяната пита ВЕДНЪЖ и после не се връща.
+   *
+   * Поръчка не се отменя „по погрешка“ без въпрос: бройките се връщат в
+   * склада и клиентът получава писмо. Но въпросът е един — диалог с две
+   * потвърждения учи хората да натискат, без да четат.
+   */
+  async function otkazhi(porachka: OrderSummary) {
+    const vapros = `Да откажа ли поръчка ${porachka.number}? Това не може да се върне назад.`;
+
+    if (!window.confirm(vapros)) {
+      return;
+    }
+
+    setOtkazvana(porachka.number);
+    setProblem(null);
+
+    try {
+      await otkazhiPorachka(porachka.number);
+      await prochetiAsync();
+    } catch (greshkata) {
+      // Съобщението идва от СЪРВЪРА: той знае защо е отказал — поръчката вече
+      // се обработва, или някой я е отменил преди секунда от панела.
+      const kod = (greshkata as { code?: string } | null)?.code;
+
+      setProblem(
+        kazhiGreshka(kod, 'Поръчката не се отказа. Обади ни се на 02 123 4567.'),
+      );
+    } finally {
+      setOtkazvana(null);
+    }
+  }
 
   return (
     <section className="pf-blok" aria-labelledby="pf-porachki-h">
@@ -90,12 +136,51 @@ export function ProfilPorachki({ adres }: { adres: Adres }) {
               </span>
 
               <span className="pf-porachka__suma">{evro(porachka.total)}</span>
+
+              <span className="pf-porachka__deystviya">
+                {/* Фактурата се полага чак на приета поръчка (Р149): връзка,
+                    която връща отказ, е по-лоша от липсваща връзка. */}
+                {imaFaktura(porachka.status) && (
+                  <a
+                    className="pf-porachka__deystvie"
+                    href={adresNaFakturata(porachka.number)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Фактура
+                  </a>
+                )}
+
+                {/* Бутонът се показва точно докато обещанието на „Готово“
+                    важи — после си отива, вместо да връща отказ. */}
+                {porachka.status === 'New' && (
+                  <button
+                    type="button"
+                    className="pf-porachka__deystvie pf-porachka__deystvie--opasno"
+                    disabled={otkazvana !== null}
+                    onClick={() => void otkazhi(porachka)}
+                  >
+                    {otkazvana === porachka.number ? 'Отказва се…' : 'Откажи'}
+                  </button>
+                )}
+              </span>
             </li>
           ))}
         </ul>
       )}
+
+      {problem !== null && (
+        <p className="pf-pomosht" role="alert">
+          {problem}
+        </p>
+      )}
     </section>
   );
+}
+
+/** На отказана и върната поръчка не се издава фактура (Р149). */
+function imaFaktura(sastoyanie: string): boolean {
+  return sastoyanie === 'Accepted' || sastoyanie === 'Shipped' || sastoyanie === 'Delivered';
 }
 
 /**
@@ -112,6 +197,7 @@ function dumata(sastoyanie: string): string {
     Shipped: 'Изпратена',
     Delivered: 'Доставена',
     Cancelled: 'Отказана',
+    Returned: 'Върната',
   };
 
   return karta[sastoyanie] ?? sastoyanie;

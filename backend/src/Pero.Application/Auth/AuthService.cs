@@ -674,9 +674,61 @@ public class AuthService : IAuthService
             userId: user.Id,
             userEmail: user.Email);
 
+        var svarzani = await SvarzhiPorachkiteAsync(user, cancellationToken);
+
         await _context.SaveChangesAsync(cancellationToken);
 
+        if (svarzani > 0)
+        {
+            _audit.Add(
+                AuditActions.OrdersLinked,
+                entityType: AppUser.AuditType,
+                entityId: user.Id.ToString(),
+                changes: new { Broy = svarzani },
+                userId: user.Id,
+                userEmail: user.Email);
+
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
         return Result<bool>.Success(true);
+    }
+
+    /// <summary>
+    /// Поръчките на гост се връзват за профила при ПОТВЪРЖДАВАНЕ на имейла
+    /// (Р127, Р155) — не при регистрация.
+    ///
+    /// Разликата не е формална. Регистрация с чужд имейл е безплатна: всеки
+    /// може да напише чужд адрес и да натисне бутона. Потвърждението е онова,
+    /// което доказва, че адресът е негов — а поръчките носят имена, адреси и
+    /// телефони.
+    ///
+    /// Връзват се САМО поръчките без профил. Поръчка, която вече сочи към
+    /// някого, си остава негова, дори имейлът да съвпада: същият адрес може да
+    /// е бил ползван от двама души в едно домакинство.
+    ///
+    /// Връща броя на вързаните — той влиза в дневника, за да се обясни как
+    /// чужди на пръв поглед поръчки са се появили в „Моите поръчки“.
+    /// </summary>
+    private async Task<int> SvarzhiPorachkiteAsync(
+        AppUser user,
+        CancellationToken cancellationToken)
+    {
+        if (user.Email is null)
+        {
+            return 0;
+        }
+
+        var porachki = await _context.Orders
+            .Where(red => red.UserId == null && red.Email == user.Email)
+            .ToListAsync(cancellationToken);
+
+        foreach (var porachka in porachki)
+        {
+            porachka.UserId = user.Id;
+        }
+
+        return porachki.Count;
     }
 
     public async Task<Result<bool>> ResendConfirmationAsync(

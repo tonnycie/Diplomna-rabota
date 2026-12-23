@@ -1,0 +1,39 @@
+using Pero.Application.Common.Models;
+
+namespace Pero.Application.Stock;
+
+/// <param name="Tarsene">Търси в името на продукта и в артикулния номер.</param>
+/// <param name="SamoPodPraga">Само вариантите под прага си.</param>
+/// <param name="SamoIzcherpani">Само тези с нула бройки.</param>
+public record StockFilters(
+    string? Tarsene = null,
+    bool SamoPodPraga = false,
+    bool SamoIzcherpani = false,
+    int Page = 1,
+    int PageSize = 50);
+
+public interface IStockService
+{
+    Task<StockPage> ListAsync(StockFilters filtri, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<StockMovementView>> MovementsAsync(
+        Guid productVariantId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Корекция: подава се желаната наличност (Р144).</summary>
+    Task<Result<StockRow>> AdjustAsync(
+        Guid productVariantId,
+        AdjustStockRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Отписване: подава се колко бройки изчезват.</summary>
+    Task<Result<StockRow>> WriteOffAsync(
+        Guid productVariantId,
+        WriteOffStockRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Вариантите под прага, подредени по спешност — за писмото и за таблото.
+    /// </summary>
+    Task<IReadOnlyList<LowStockRow>> LowStockAsync(CancellationToken cancellationToken = default);
+}

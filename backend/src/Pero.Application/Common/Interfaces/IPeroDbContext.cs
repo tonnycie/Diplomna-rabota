@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
 using Pero.Domain.Email;
@@ -11,6 +11,7 @@ using Pero.Domain.Orders;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Common.Interfaces;
 
@@ -128,6 +129,10 @@ public interface IPeroDbContext
     /// <summary>Редовете на поръчките.</summary>
     DbSet<OrderItem> OrderItems { get; }
 
+    DbSet<OrderStatusChange> OrderStatusHistory { get; }
+
+    DbSet<OrderNote> OrderNotes { get; }
+
     /// <summary>Броячът на поредните номера, по година (Етап 12, Р124).</summary>
     DbSet<OrderNumberSequence> OrderNumberSequences { get; }
 
@@ -139,6 +144,9 @@ public interface IPeroDbContext
 
     /// <summary>Употребите на купони — append-only (Етап 12, Р133).</summary>
     DbSet<CouponRedemption> CouponRedemptions { get; }
+
+    /// <summary>Книгата на склада (Етап 13, Р144) — append-only.</summary>
+    DbSet<StockMovement> StockMovements { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

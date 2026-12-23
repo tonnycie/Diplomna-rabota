@@ -445,6 +445,15 @@ if (hangfireVklyuchen)
         "pochistvane-na-kolichki",
         job => job.RunAsync(CancellationToken.None),
         "40 3 * * *");
+
+    // В 7:20 сутринта: напомняне, което пристига нощем, се чете заедно с
+    // нощната поща и се пропуска; пристигнало по обяд, то вече е закъсняло с
+    // една сутрин поръчки. Задачата сама пази да не прати второ писмо в
+    // същия ден, ако някой я пусне ръчно от таблото на Hangfire.
+    zadachi.AddOrUpdate<LowStockNoticeJob>(
+        "napomnyane-za-niska-nalichnost",
+        job => job.RunAsync(CancellationToken.None),
+        "20 7 * * *");
 }
 
 app.Run();

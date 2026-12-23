@@ -37,6 +37,22 @@ public interface IOrderService
         Guid? userId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Фактурата като ГОТОВА HTML страница (Етап 13).
+    ///
+    /// Връща HTML, а не данни за рендиране: документът е един и същ за всички
+    /// изходи — екран, принтер, PDF от браузъра — и сглобяването му на две
+    /// места значи две фактури, които се разминават.
+    ///
+    /// Достъпът е същият като на `GetAsync`. Отказана и върната поръчка нямат
+    /// фактура (Р149) и получават `order.invoice_not_due`.
+    /// </summary>
+    Task<Result<string>> InvoiceAsync(
+        string nomer,
+        string? token,
+        Guid? userId,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Поръчките на влезлия клиент — „Моите поръчки“ (Р90).</summary>
     Task<Result<IReadOnlyList<OrderSummary>>> MineAsync(
         Guid userId,

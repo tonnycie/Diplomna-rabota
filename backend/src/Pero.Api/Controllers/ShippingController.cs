@@ -94,7 +94,8 @@ public class ShippingController : ApiControllerBase
         // „Зает код“ и „ползва се“ са КОНФЛИКТ, не лоша заявка: заявката е
         // валидна, състоянието на базата я отказва. Същото правило като при
         // таксономията от Етап 3.
-        "shipping.code_taken" or "payment.code_taken" or "shipping.method_in_use" =>
+        "shipping.code_taken" or "payment.code_taken"
+            or "shipping.method_in_use" or "payment.method_in_use" =>
             Fail(StatusCodes.Status409Conflict, kod, greshka),
 
         _ => Fail(StatusCodes.Status400BadRequest, kod, greshka),

@@ -56,9 +56,12 @@ public class OrderStatusTests
             StringComparison.Ordinal);
     }
 
+    // Етап 13 премести `Dostavena` измежду крайните: доставената поръчка може
+    // да бъде върната. Крайни останаха отказаната и върнатата — двете, при
+    // които стоката е отвъд всякакво движение.
     [Theory]
-    [InlineData(OrderStatus.Dostavena)]
     [InlineData(OrderStatus.Otkazana)]
+    [InlineData(OrderStatus.Vrasteno)]
     public void Ot_krayno_sastoyanie_nyama_izhod(string krayno)
     {
         Assert.True(OrderStatusTransitions.Kraino(krayno));
@@ -73,6 +76,7 @@ public class OrderStatusTests
     [InlineData(OrderStatus.Nova)]
     [InlineData(OrderStatus.Prieta)]
     [InlineData(OrderStatus.Izpratena)]
+    [InlineData(OrderStatus.Dostavena)]
     public void Tekushtite_sastoyaniya_ne_sa_kraini(string sastoyanie) =>
         Assert.False(OrderStatusTransitions.Kraino(sastoyanie));
 

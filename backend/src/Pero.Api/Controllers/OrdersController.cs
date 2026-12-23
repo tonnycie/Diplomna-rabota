@@ -74,6 +74,46 @@ public class OrdersController : ApiControllerBase
     }
 
     /// <summary>
+    /// Фактурата като печатаема страница (Етап 13).
+    ///
+    /// Същият достъп като на поръчката: токен за гост, профил за влезлия
+    /// (Р141). Чужда поръчка връща 404 по същата причина.
+    ///
+    /// Връща **HTML, не JSON**: това е документ, който се отваря в раздел и се
+    /// печата. Затова и адресът е под `/api/orders`, а не на витрината —
+    /// страницата се сглобява цялата на сървъра и няма какво да прави в React.
+    ///
+    /// Отказана и върната поръчка нямат фактура (Р149): документ за сделка,
+    /// която не се е състояла, е по-лош от липсващ документ.
+    /// </summary>
+    [HttpGet("{nomer}/faktura")]
+    public async Task<IActionResult> Faktura(
+        string nomer,
+        [FromQuery] string? token,
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _porachki.InvoiceAsync(
+            nomer,
+            token,
+            _currentUser.UserId,
+            cancellationToken);
+
+        if (!rezultat.Succeeded)
+        {
+            return rezultat.Code == "order.invoice_not_due"
+                ? Fail(StatusCodes.Status409Conflict, rezultat.Code, rezultat.Error)
+                : Fail(StatusCodes.Status404NotFound, rezultat.Code, rezultat.Error);
+        }
+
+        // `noindex` е и в самата страница, но заглавката важи и за посредник,
+        // който не чете HTML: номерът на поръчката е половината от двойката,
+        // с която се чете поръчка (Р123).
+        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+
+        return Content(rezultat.Value!, "text/html; charset=utf-8");
+    }
+
+    /// <summary>
     /// Какво прави купонът с текущата количка — **нищо не се записва**.
     ///
     /// Употребата се пише чак при създаването на поръчката, в същата
@@ -144,11 +184,16 @@ public class OrdersController : ApiControllerBase
 public class MyOrdersController : ApiControllerBase
 {
     private readonly IOrderService _porachki;
+    private readonly IOrderAdminService _obrabotka;
     private readonly ICurrentUser _currentUser;
 
-    public MyOrdersController(IOrderService porachki, ICurrentUser currentUser)
+    public MyOrdersController(
+        IOrderService porachki,
+        IOrderAdminService obrabotka,
+        ICurrentUser currentUser)
     {
         _porachki = porachki;
+        _obrabotka = obrabotka;
         _currentUser = currentUser;
     }
 
@@ -164,4 +209,43 @@ public class MyOrdersController : ApiControllerBase
 
         return Ok(rezultat.Value);
     }
+
+    /// <summary>
+    /// Отмяна от клиента (Етап 13, Р147).
+    ///
+    /// Страницата „Готово“ обещава: „можем, докато поръчката не е предадена на
+    /// куриера“. Обещание без бутон зад себе си е по-лошо от липсващо обещание.
+    ///
+    /// Прозорецът се мери по СЪСТОЯНИЕТО, не по часовник: поръчка, приета за
+    /// обработка след десет минути, вече е в нечии ръце. Правилото живее в
+    /// `OrderWorkflow`, не тук.
+    ///
+    /// Само за влязъл клиент: гостът няма как да бъде разпознат отвъд токена,
+    /// а токен в адресна лента е твърде слабо за необратимо действие — той се
+    /// е озовавал и в чужда история на браузъра.
+    /// </summary>
+    [HttpPost("{nomer}/cancel")]
+    public async Task<IActionResult> Cancel(string nomer, CancellationToken cancellationToken)
+    {
+        if (_currentUser.UserId is not { } potrebitel)
+        {
+            return Fail(StatusCodes.Status401Unauthorized, "auth.required", "Влез в профила си.");
+        }
+
+        var rezultat = await _obrabotka.CancelByCustomerAsync(nomer, potrebitel, cancellationToken);
+
+        return rezultat.Succeeded
+            ? NoContent()
+            : Otkaz(rezultat.Code, rezultat.Error);
+    }
+
+    private IActionResult Otkaz(string? kod, string? greshka) => kod switch
+    {
+        "order.not_found" => Fail(StatusCodes.Status404NotFound, kod, greshka),
+
+        "order.invalid_transition" or "order.cancel_too_late" =>
+            Fail(StatusCodes.Status409Conflict, kod, greshka),
+
+        _ => Fail(StatusCodes.Status400BadRequest, kod, greshka),
+    };
 }

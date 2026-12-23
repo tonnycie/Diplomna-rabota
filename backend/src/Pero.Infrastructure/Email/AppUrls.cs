@@ -39,6 +39,9 @@ public class AppUrls : IAppUrls
         + "?token="
         + Uri.EscapeDataString(token);
 
+    /// <summary>`/sklad` в панела — без заявка, защото екранът няма какво да приеме.</summary>
+    public string Stock() => _nastroyki.AdminBase.TrimEnd('/') + "/sklad";
+
     private string Osnova(AppZone zona) => zona switch
     {
         AppZone.Vitrina => _nastroyki.StorefrontBase,

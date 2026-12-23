@@ -53,3 +53,54 @@
   font-weight: 600;
   color: var(--ink);
 }
+
+/* --- Действията по реда (Етап 13) ------------------------------------- */
+
+.pf-porachka__deystviya {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/*
+  Връзката към фактурата и бутонът „Откажи“ изглеждат ЕДНАКВО.
+
+  Едното отваря документ, другото отменя поръчка — но и двете са действия по
+  този ред, и редът ги чете като двойка. Разликата личи в думата и в цвета на
+  опасното, не в различна форма.
+*/
+.pf-porachka__deystvie {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--white);
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pf-porachka__deystvie:hover {
+  border-color: var(--ink);
+}
+
+.pf-porachka__deystvie:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 2px;
+}
+
+.pf-porachka__deystvie[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pf-porachka__deystvie--opasno {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 40%, var(--line));
+}
+
+.pf-porachka__deystvie--opasno:hover {
+  border-color: var(--error);
+}
