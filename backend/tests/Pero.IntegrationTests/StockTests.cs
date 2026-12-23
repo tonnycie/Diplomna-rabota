@@ -7,6 +7,7 @@ using Pero.Application.Stock;
 using Pero.Domain.Shipping;
 using Pero.Domain.Stock;
 using Pero.IntegrationTests.Infrastructure;
+using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Persistence;
 
 namespace Pero.IntegrationTests;
@@ -287,6 +288,165 @@ public class StockTests
         Assert.Equal(nomer, red.OrderNumber);
         Assert.Null(red.Reason);
     }
+
+    // --- Дневното напомняне --------------------------------------------------
+
+    /// <summary>
+    /// Критерий 17: дневната задача праща ЕДНО писмо със списък, и то до
+    /// хората, които могат да поръчат стока.
+    ///
+    /// Втори пробег в същия ден мълчи: напомняне, получено два пъти, учи
+    /// човека да не го чете.
+    /// </summary>
+    [Fact]
+    public async Task Dnevnata_zadacha_prashta_edno_pismo_na_den()
+    {
+        await VariantAsync(1, prag: 5);
+
+        try
+        {
+            await ZabraviPosledniyaDenAsync();
+
+            var predi = await BroyPismaAsync(PeroApiFactory.AdminImeyl);
+
+            await PusniZadachataAsync();
+
+            var sled = await BroyPismaAsync(PeroApiFactory.AdminImeyl);
+
+            Assert.Equal(predi + 1, sled);
+
+            var pismo = await PosledoPismoAsync(PeroApiFactory.AdminImeyl);
+
+            Assert.NotNull(pismo);
+            Assert.Equal("stock.low", pismo.Kind);
+
+            // Управителят също получава: той поръчва стока.
+            Assert.True(await BroyPismaAsync(PeroApiFactory.UpravitelImeyl) > 0);
+
+            // Редакторът НЕ получава — няма какво да направи с числото.
+            Assert.Equal(0, await BroyPismaAsync(PeroApiFactory.RedaktorImeyl));
+
+            // Втори пробег в същия ден мълчи.
+            await PusniZadachataAsync();
+
+            Assert.Equal(sled, await BroyPismaAsync(PeroApiFactory.AdminImeyl));
+        }
+        finally
+        {
+            await VariantAsync(20, prag: null);
+            await ZabraviPosledniyaDenAsync();
+        }
+    }
+
+    /// <summary>Празен списък МЪЛЧИ: писмо „нищо не привършва“ прави следващото невидимо.</summary>
+    [Fact]
+    public async Task Prazen_spisak_ne_prashta_pismo()
+    {
+        // Праговете на ЦЕЛИЯ каталог се махат за малко: празен списък не може
+        // да се направи с един вариант, защото сеедът има и други следени.
+        // Старите стойности се връщат в `finally` — тест, който оставя след
+        // себе си, чупи следващия.
+        var pragove = await MahniPragoveteAsync();
+
+        try
+        {
+            await ZabraviPosledniyaDenAsync();
+
+            var predi = await BroyPismaAsync(PeroApiFactory.AdminImeyl);
+
+            await PusniZadachataAsync();
+
+            Assert.Equal(predi, await BroyPismaAsync(PeroApiFactory.AdminImeyl));
+        }
+        finally
+        {
+            await VarniPragoveteAsync(pragove);
+            await ZabraviPosledniyaDenAsync();
+        }
+    }
+
+    private Task<Dictionary<Guid, int?>> MahniPragoveteAsync() =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            var varianti = await baza.ProductVariants
+                .Where(red => red.LowStockThreshold != null)
+                .ToListAsync();
+
+            var pragove = varianti.ToDictionary(red => red.Id, red => red.LowStockThreshold);
+
+            foreach (var variant in varianti)
+            {
+                variant.LowStockThreshold = null;
+            }
+
+            await baza.SaveChangesAsync();
+
+            return pragove;
+        });
+
+    private Task VarniPragoveteAsync(Dictionary<Guid, int?> pragove) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            foreach (var (id, prag) in pragove)
+            {
+                var variant = await baza.ProductVariants.FirstOrDefaultAsync(red => red.Id == id);
+
+                if (variant is not null)
+                {
+                    variant.LowStockThreshold = prag;
+                }
+            }
+
+            await baza.SaveChangesAsync();
+        });
+
+    // --- Помощници за напомнянето ---------------------------------------------
+
+    private Task PusniZadachataAsync() =>
+        _fabrika.SObhvatAsync(dostavchik =>
+            dostavchik.GetRequiredService<LowStockNoticeJob>().RunAsync());
+
+    /// <summary>
+    /// Маха деня на последното писмо, за да може тестът да започне от чисто.
+    ///
+    /// Пази се ДЕН, не списък редове (виж коментара на задачата) — затова и
+    /// изчистването е един ред.
+    /// </summary>
+    private Task ZabraviPosledniyaDenAsync() =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            await baza.SiteSettings
+                .Where(red => red.Key == LowStockNoticeJob.KlyuchPosledno)
+                .ExecuteDeleteAsync();
+        });
+
+    private Task<int> BroyPismaAsync(string imeyl) =>
+        _fabrika.SObhvatAsync(dostavchik =>
+            dostavchik.GetRequiredService<PeroDbContext>()
+                .EmailOutbox
+                .AsNoTracking()
+                .CountAsync(red => red.To == imeyl && red.Kind == "stock.low"));
+
+    private Task<PismoRed?> PosledoPismoAsync(string imeyl) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var pismo = await dostavchik.GetRequiredService<PeroDbContext>()
+                .EmailOutbox
+                .AsNoTracking()
+                .Where(red => red.To == imeyl)
+                .OrderByDescending(red => red.CreatedAt)
+                .FirstOrDefaultAsync();
+
+            return pismo is null ? null : new PismoRed(pismo.Kind, pismo.Subject);
+        });
+
+    private record PismoRed(string Kind, string Subject);
 
     // --- Помощници -----------------------------------------------------------
 
