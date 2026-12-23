@@ -173,6 +173,30 @@ export function vzemiMoitePorachki(): Promise<OrderSummary[]> {
 }
 
 /**
+ * Отмяна от клиента (Етап 13, Р147).
+ *
+ * Прозорецът се мери по СЪСТОЯНИЕТО, не по часовник, и правилото живее на
+ * сървъра. Витрината само крие бутона, когато няма смисъл — а когато сървърът
+ * откаже, показва неговото съобщение.
+ */
+export function otkazhiPorachka(nomer: string): Promise<void> {
+  return apiPost<void>(`/api/account/orders/${encodeURIComponent(nomer)}/cancel`, {});
+}
+
+/**
+ * Адресът на фактурата.
+ *
+ * Връща адрес, а не съдържание: документът се отваря в нов раздел и се печата
+ * оттам. Токенът е нужен само на гост — влезлият клиент се разпознава по
+ * профила си (Р141).
+ */
+export function adresNaFakturata(nomer: string, token?: string | null): string {
+  const opashka = token ? `?token=${encodeURIComponent(token)}` : '';
+
+  return `/api/orders/${encodeURIComponent(nomer)}/faktura${opashka}`;
+}
+
+/**
  * Ключ за идемпотентност: `crypto.randomUUID` там, където го има, иначе
  * време плюс случайно число.
  *

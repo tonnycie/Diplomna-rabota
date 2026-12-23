@@ -417,6 +417,68 @@ public class OrderService : IOrderService
         return Result<OrderView>.Success(Izgled(porachka));
     }
 
+    public async Task<Result<string>> InvoiceAsync(
+        string nomer,
+        string? token,
+        Guid? userId,
+        CancellationToken cancellationToken = default)
+    {
+        // Достъпът минава през СЪЩИЯ метод, а не през свое копие на
+        // проверката: две проверки на едно право се разминават, а разминаване
+        // тук значи чужда фактура.
+        var izhod = await GetAsync(nomer, token, userId, cancellationToken);
+
+        if (!izhod.Succeeded || izhod.Value is not { } porachka)
+        {
+            return Result<string>.Failure(
+                izhod.Code ?? "order.not_found",
+                izhod.Error ?? "Няма такава поръчка.");
+        }
+
+        if (!InvoiceNumber.Polaga(porachka.Status))
+        {
+            return Result<string>.Failure(
+                "order.invoice_not_due",
+                porachka.Status == OrderStatus.Nova
+                    ? "Фактурата се издава, след като приемем поръчката."
+                    : "На отказана или върната поръчка не се издава фактура.");
+        }
+
+        return Result<string>.Success(
+            InvoiceDocument.Sglobi(porachka, await DostavchikAsync(cancellationToken)));
+    }
+
+    /// <summary>
+    /// Издателят на фактурата — от настройките `Site.*`, не от константи.
+    ///
+    /// Името и адресът на магазина се менят от екран (Етап 0) и фактура с
+    /// вписан в кода адрес би останала вярна точно до първото преместване.
+    /// </summary>
+    private async Task<DostavchikDanni> DostavchikAsync(CancellationToken cancellationToken)
+    {
+        var klyuchove = new[] { "Site.Name", "Site.Address", "Site.Email", "Site.Phone" };
+
+        var redove = await _context.SiteSettings
+            .AsNoTracking()
+            .Where(red => klyuchove.Contains(red.Key))
+            .ToDictionaryAsync(red => red.Key, red => red.Value, cancellationToken);
+
+        // Празна стойност се чете като липсваща: настройка, изчистена от
+        // екрана, не бива да изпише „null“ във фактура.
+        string Vzemi(string klyuch, string poPodrazbirane = "")
+        {
+            var stoynost = redove.GetValueOrDefault(klyuch);
+
+            return string.IsNullOrWhiteSpace(stoynost) ? poPodrazbirane : stoynost;
+        }
+
+        return new DostavchikDanni(
+            Vzemi("Site.Name", "Перо"),
+            Vzemi("Site.Address"),
+            Vzemi("Site.Email"),
+            Vzemi("Site.Phone"));
+    }
+
     public async Task<Result<IReadOnlyList<OrderSummary>>> MineAsync(
         Guid userId,
         CancellationToken cancellationToken = default)

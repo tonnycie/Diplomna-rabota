@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pero.Application.Auth;
 using Pero.Application.Orders;
+using Pero.Domain.Identity;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
@@ -618,7 +620,169 @@ public class OrdersAdminTests
         Assert.Equal(HttpStatusCode.Unauthorized, otkaz.StatusCode);
     }
 
+    // --- Фактурата ---------------------------------------------------------------
+
+    /// <summary>
+    /// Критерий 15: фактурата е печатаема страница, не JSON.
+    ///
+    /// Проверява се и че тя НЕ се издава на нова поръчка (Р149): документ за
+    /// сделка, която може да не се състои, е по-лош от липсващ документ.
+    /// </summary>
+    [Fact]
+    public async Task Fakturata_se_izdava_sled_priemane()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var gost = await _fabrika.KlientAsync();
+        var napravena = await PorachayAsync();
+
+        using var rano = await gost.GetAsync(
+            $"/api/orders/{napravena.Number}/faktura?token={napravena.Token}");
+
+        Assert.Equal(HttpStatusCode.Conflict, rano.StatusCode);
+        Assert.Contains(
+            "invoice_not_due",
+            await rano.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Prieta);
+
+        using var otgovor = await gost.GetAsync(
+            $"/api/orders/{napravena.Number}/faktura?token={napravena.Token}");
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+        Assert.Equal("text/html", otgovor.Content.Headers.ContentType?.MediaType);
+
+        var stranica = await otgovor.Content.ReadAsStringAsync();
+
+        // Номерът на фактурата е номерът на поръчката без представката (Р149).
+        Assert.Contains("2026", stranica, StringComparison.Ordinal);
+        Assert.Contains(napravena.Number, stranica, StringComparison.Ordinal);
+        Assert.Contains("Проба Обработкова", stranica, StringComparison.Ordinal);
+
+        // Печатът е целта: страницата носи бутона и правилата за принтер.
+        Assert.Contains("window.print()", stranica, StringComparison.Ordinal);
+        Assert.Contains("@media print", stranica, StringComparison.Ordinal);
+
+        // Документът казва какво НЕ е.
+        Assert.Contains("не е данъчна фактура", stranica, StringComparison.Ordinal);
+
+        // Номерът на поръчката не бива да влиза в търсачка (Р123).
+        Assert.Contains("noindex", stranica, StringComparison.Ordinal);
+        Assert.Equal(
+            "noindex, nofollow",
+            otgovor.Headers.GetValues("X-Robots-Tag").Single());
+    }
+
+    [Fact]
+    public async Task Bez_token_fakturata_dava_404()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var gost = await _fabrika.KlientAsync();
+        var napravena = await PorachayAsync();
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Prieta);
+
+        using var otgovor = await gost.GetAsync($"/api/orders/{napravena.Number}/faktura");
+
+        // 404, не 403: „нямаш право“ потвърждава, че номерът е познат.
+        Assert.Equal(HttpStatusCode.NotFound, otgovor.StatusCode);
+    }
+
+    [Fact]
+    public async Task Otkazana_porachka_nyama_faktura()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var gost = await _fabrika.KlientAsync();
+        var napravena = await PorachayAsync();
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Otkazana, "Проба");
+
+        using var otgovor = await gost.GetAsync(
+            $"/api/orders/{napravena.Number}/faktura?token={napravena.Token}");
+
+        Assert.Equal(HttpStatusCode.Conflict, otgovor.StatusCode);
+    }
+
+    // --- Свързване на поръчките с профил ---------------------------------------
+
+    /// <summary>
+    /// Критерий 16: поръчка на гост се връзва за профила при ПОТВЪРЖДАВАНЕ на
+    /// имейла (Р155), не при регистрация.
+    ///
+    /// Разликата не е формална: регистрация с чужд имейл е безплатна, а
+    /// поръчките носят имена, адреси и телефони.
+    /// </summary>
+    [Fact]
+    public async Task Porachkite_na_gost_se_svarzvat_pri_potvarzhdavane_na_imeyla()
+    {
+        var variant = await VariantAsync(20);
+        var gost = await _fabrika.KlientSBiskvitkiAsync();
+        var imeyl = $"svarzvane-{Guid.CreateVersion7():N}@pero.bg";
+
+        var napravena = await PorachayKatoVlyazalAsync(gost, variant, imeyl);
+
+        // Регистрацията сама по себе си НЕ връзва нищо.
+        var (klient, _) = await KlientSProfilAsync(imeyl);
+
+        var predi = await ChetiAsync<MoyaPorachka[]>(klient, "/api/account/orders");
+
+        Assert.DoesNotContain(predi, red => red.Number == napravena.Number);
+
+        await PotvardiImeylAsync(imeyl);
+
+        var sled = await ChetiAsync<MoyaPorachka[]>(klient, "/api/account/orders");
+
+        Assert.Contains(sled, red => red.Number == napravena.Number);
+    }
+
+    /// <summary>
+    /// Чужда поръчка не се присвоява: поръчка, която вече сочи към някого, си
+    /// остава негова, дори имейлът да съвпада.
+    /// </summary>
+    [Fact]
+    public async Task Chuzhda_porachka_ne_se_prisvoyava_pri_potvarzhdavane()
+    {
+        var variant = await VariantAsync(20);
+        var (parviyat, imeyl) = await KlientSProfilAsync();
+
+        var negovata = await PorachayKatoVlyazalAsync(parviyat, variant, imeyl);
+
+        // Втори профил със СЪЩИЯ имейл не може да има; затова проверката е
+        // обратната: потвърждаване на друг имейл не пипа тази поръчка.
+        var (vtoriyat, drugImeyl) = await KlientSProfilAsync();
+
+        await PotvardiImeylAsync(drugImeyl);
+
+        var negovite = await ChetiAsync<MoyaPorachka[]>(vtoriyat, "/api/account/orders");
+
+        Assert.DoesNotContain(negovite, red => red.Number == negovata.Number);
+    }
+
     // --- Помощници -----------------------------------------------------------------
+
+    /// <summary>
+    /// Потвърждава имейла направо в базата.
+    ///
+    /// През HTTP би трябвало токенът от писмото, а писмата в тестовете не се
+    /// пращат. Предметът на проверката е последицата — кои поръчки се връзват
+    /// — затова тук се вика услугата, не крайната точка.
+    /// </summary>
+    private Task PotvardiImeylAsync(string imeyl) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var upravitel = dostavchik
+                .GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<AppUser>>();
+
+            var user = await upravitel.FindByEmailAsync(imeyl);
+            var token = await upravitel.GenerateEmailConfirmationTokenAsync(user!);
+
+            var auth = dostavchik.GetRequiredService<IAuthService>();
+
+            var izhod = await auth.ConfirmEmailAsync(
+                new ConfirmEmailRequest { Email = imeyl, Token = token });
+
+            Assert.True(izhod.Succeeded);
+        });
 
     private async Task<HttpClient> KatoAsync(string imeyl)
     {
@@ -716,7 +880,7 @@ public class OrdersAdminTests
 
         var tyalo = (await otgovor.Content.ReadFromJsonAsync<PorachkaTyalo>())!;
 
-        return new NapravenaPorachka(tyalo.Id, tyalo.Number, imeyl, variant);
+        return new NapravenaPorachka(tyalo.Id, tyalo.Number, tyalo.Token, imeyl, variant);
     }
 
     private async Task<Guid> VariantAsync(int nalichnost)
@@ -781,10 +945,10 @@ public class OrdersAdminTests
     /// Нов клиент с профил и вече влязъл — свой за всеки тест, за да не си
     /// пречат поръчките.
     /// </summary>
-    private async Task<(HttpClient Klient, string Imeyl)> KlientSProfilAsync()
+    private async Task<(HttpClient Klient, string Imeyl)> KlientSProfilAsync(string? saImeyl = null)
     {
         var klient = await _fabrika.KlientSBiskvitkiAsync();
-        var imeyl = $"otmyana-{Guid.CreateVersion7():N}@pero.bg";
+        var imeyl = saImeyl ?? $"otmyana-{Guid.CreateVersion7():N}@pero.bg";
 
         using var registraciya = await klient.PostAsJsonAsync(
             "/api/auth/register",
@@ -858,7 +1022,7 @@ public class OrdersAdminTests
 
         var tyalo = (await otgovor.Content.ReadFromJsonAsync<PorachkaTyalo>())!;
 
-        return new NapravenaPorachka(tyalo.Id, tyalo.Number, imeyl, variant);
+        return new NapravenaPorachka(tyalo.Id, tyalo.Number, tyalo.Token, imeyl, variant);
     }
 
     /// <summary>Видовете на всички писма до този адрес — броят им е проверката.</summary>
@@ -888,9 +1052,11 @@ public class OrdersAdminTests
 
     private record VhodTyalo(string AccessToken);
 
-    private record NapravenaPorachka(Guid Id, string Number, string Email, Guid Variant);
+    private record NapravenaPorachka(Guid Id, string Number, string Token, string Email, Guid Variant);
 
-    private record PorachkaTyalo(Guid Id, string Number);
+    private record MoyaPorachka(string Number, string Status);
+
+    private record PorachkaTyalo(Guid Id, string Number, string Token);
 
     private record OpciiTyalo(decimal Subtotal, IReadOnlyList<MetodTyalo> Shipping);
 

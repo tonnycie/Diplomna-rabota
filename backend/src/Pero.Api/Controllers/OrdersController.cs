@@ -74,6 +74,46 @@ public class OrdersController : ApiControllerBase
     }
 
     /// <summary>
+    /// Фактурата като печатаема страница (Етап 13).
+    ///
+    /// Същият достъп като на поръчката: токен за гост, профил за влезлия
+    /// (Р141). Чужда поръчка връща 404 по същата причина.
+    ///
+    /// Връща **HTML, не JSON**: това е документ, който се отваря в раздел и се
+    /// печата. Затова и адресът е под `/api/orders`, а не на витрината —
+    /// страницата се сглобява цялата на сървъра и няма какво да прави в React.
+    ///
+    /// Отказана и върната поръчка нямат фактура (Р149): документ за сделка,
+    /// която не се е състояла, е по-лош от липсващ документ.
+    /// </summary>
+    [HttpGet("{nomer}/faktura")]
+    public async Task<IActionResult> Faktura(
+        string nomer,
+        [FromQuery] string? token,
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _porachki.InvoiceAsync(
+            nomer,
+            token,
+            _currentUser.UserId,
+            cancellationToken);
+
+        if (!rezultat.Succeeded)
+        {
+            return rezultat.Code == "order.invoice_not_due"
+                ? Fail(StatusCodes.Status409Conflict, rezultat.Code, rezultat.Error)
+                : Fail(StatusCodes.Status404NotFound, rezultat.Code, rezultat.Error);
+        }
+
+        // `noindex` е и в самата страница, но заглавката важи и за посредник,
+        // който не чете HTML: номерът на поръчката е половината от двойката,
+        // с която се чете поръчка (Р123).
+        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+
+        return Content(rezultat.Value!, "text/html; charset=utf-8");
+    }
+
+    /// <summary>
     /// Какво прави купонът с текущата количка — **нищо не се записва**.
     ///
     /// Употребата се пише чак при създаването на поръчката, в същата

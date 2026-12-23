@@ -110,6 +110,13 @@ public static class AuditActions
     /// <summary>Вътрешна бележка по поръчка.</summary>
     public const string OrderNoteAdded = "order.note_added";
 
+    /// <summary>
+    /// Поръчки на гост, вързани за профил при потвърждаване на имейла
+    /// (Р127, Р155). Записва се, за да може да се обясни как поръчки, които
+    /// клиентът не помни да е правил с профил, се появяват в „Моите поръчки“.
+    /// </summary>
+    public const string OrdersLinked = "customer.orders_linked";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -147,6 +154,7 @@ public static class AuditActions
         OrderPaymentChanged,
         OrderTracking,
         OrderNoteAdded,
+        OrdersLinked,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>
