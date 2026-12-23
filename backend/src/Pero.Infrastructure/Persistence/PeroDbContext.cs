@@ -131,6 +131,10 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
+    public DbSet<OrderStatusChange> OrderStatusHistory => Set<OrderStatusChange>();
+
+    public DbSet<OrderNote> OrderNotes => Set<OrderNote>();
+
     public DbSet<OrderNumberSequence> OrderNumberSequences => Set<OrderNumberSequence>();
 
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();

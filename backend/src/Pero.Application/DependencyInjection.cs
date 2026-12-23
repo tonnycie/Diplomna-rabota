@@ -56,6 +56,7 @@ public static class DependencyInjection
 
         // Складът (Етап 13). Движенията от поръчка НЕ минават оттук — те се
         // пишат вътре в транзакцията на поръчката.
+        services.AddScoped<IOrderAdminService, OrderAdminService>();
         services.AddScoped<IStockService, StockService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази

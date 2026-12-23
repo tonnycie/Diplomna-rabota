@@ -129,6 +129,10 @@ public interface IPeroDbContext
     /// <summary>Редовете на поръчките.</summary>
     DbSet<OrderItem> OrderItems { get; }
 
+    DbSet<OrderStatusChange> OrderStatusHistory { get; }
+
+    DbSet<OrderNote> OrderNotes { get; }
+
     /// <summary>Броячът на поредните номера, по година (Етап 12, Р124).</summary>
     DbSet<OrderNumberSequence> OrderNumberSequences { get; }
 

@@ -298,6 +298,21 @@ public class OrderService : IOrderService
             return Result<OrderCreated>.Failure("order.out_of_stock", nedostig);
         }
 
+        // Раждането влиза в дневника на състоянията като първи ред (Етап 13).
+        // „От“ е празно: поръчката идва отникъде. Без този ред разказът на
+        // екрана започва от втората крачка и изглежда, сякаш първата липсва.
+        porachka.StatusHistory.Add(new OrderStatusChange
+        {
+            Id = Guid.CreateVersion7(),
+            OrderId = porachka.Id,
+            FromStatus = string.Empty,
+            ToStatus = porachka.Status,
+            UserId = porachka.UserId,
+            UserEmail = porachka.Email,
+            Note = null,
+            CreatedAt = sega,
+        });
+
         _context.Orders.Add(porachka);
 
         _context.IdempotencyKeys.Add(new IdempotencyKey

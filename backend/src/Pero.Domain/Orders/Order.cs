@@ -133,11 +133,104 @@ public class Order : BaseEntity, IAuditable
     /// <summary>МОЛ и адрес по регистрация — едно поле, както на екрана.</summary>
     public string? CompanyDetails { get; set; }
 
+    // --- Обработка (Етап 13) ---------------------------------------------------
+
+    /// <summary>
+    /// Номерът на товарителницата. Единственото проследяване, което магазинът
+    /// може да даде (Р107, Р154): връзката се СГЛОБЯВА от шаблон в
+    /// настройките, не се вика API на куриера.
+    /// </summary>
+    public string? TrackingNumber { get; set; }
+
+    /// <summary>
+    /// Четирите дати на обработката се пазят като отделни колони, а не се
+    /// четат от `OrderStatusHistory`.
+    ///
+    /// Историята е пълната истина и тя остава; но „кои поръчки са изпратени
+    /// миналата седмица“ през нея е заявка с подзаявка на всеки ред, а това са
+    /// въпросите на таблото в Етап 14. Същото правило като `StockAfter` в
+    /// книгата на движенията: изчислимото се пази, когато се чете често.
+    /// </summary>
+    public DateTimeOffset? ShippedAt { get; set; }
+
+    public DateTimeOffset? DeliveredAt { get; set; }
+
+    public DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>Защо е отказана — думите на този, който я е отказал.</summary>
+    public string? CancelReason { get; set; }
+
+    public DateTimeOffset? ReturnedAt { get; set; }
+
     // --- Редовете -------------------------------------------------------------------
 
     public List<OrderItem> Items { get; set; } = [];
 
+    public List<OrderStatusChange> StatusHistory { get; set; } = [];
+
+    public List<OrderNote> Notes { get; set; } = [];
+
     public string AuditEntityType => AuditType;
+}
+
+/// <summary>
+/// Един ред от дневника на състоянията — append-only, като книгата на склада.
+///
+/// Дневникът на промените (`AuditLogs`, Етап 1) също пази смените, но той е
+/// техническият запис: един ред на запис, с JSON вътре. Тук редът е част от
+/// поръчката и се показва на екрана ѝ като разказ — „приета в 10:14 от Иван,
+/// изпратена в 16:02“. Два записа на едно събитие, но с различни читатели.
+/// </summary>
+public class OrderStatusChange
+{
+    public Guid Id { get; set; }
+
+    public Guid OrderId { get; set; }
+
+    public Order? Order { get; set; }
+
+    /// <summary>Състоянието ПРЕДИ смяната. Празно само при раждането.</summary>
+    public string FromStatus { get; set; } = string.Empty;
+
+    public string ToStatus { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Кой я е направил. Nullable: отмяната от клиента и бъдещите автоматични
+    /// смени нямат служител зад себе си.
+    /// </summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>Имейлът като ТЕКСТ — по правилото на `AuditLogs`: човекът може да си отиде.</summary>
+    public string? UserEmail { get; set; }
+
+    /// <summary>Бележката към самата смяна — причината за отказ например.</summary>
+    public string? Note { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// Вътрешна бележка по поръчката. Append-only и НЕВИДИМА за клиента.
+///
+/// Не се редактира и не се трие нарочно: бележка, която може да бъде сменена,
+/// не върши работата на бележка — „клиентът се обади, че ще я вземе в събота“
+/// трябва да остане казано в деня, в който е казано.
+/// </summary>
+public class OrderNote
+{
+    public Guid Id { get; set; }
+
+    public Guid OrderId { get; set; }
+
+    public Order? Order { get; set; }
+
+    public string Text { get; set; } = string.Empty;
+
+    public Guid? UserId { get; set; }
+
+    public string? UserEmail { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>

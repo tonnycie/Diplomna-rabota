@@ -168,6 +168,11 @@ public static class DbSeeder
             [ShopSettingKeys.BankaIban] = string.Empty,
             [ShopSettingKeys.BankaBic] = string.Empty,
             [ShopSettingKeys.BankaPoluchatel] = string.Empty,
+
+            // Етап 13. Празен шаблон значи „само номер, без връзка“ (Р154) —
+            // по същата причина като банковите данни: адрес на куриер, с
+            // когото магазинът няма договор, изглежда верен и не работи.
+            [ShopSettingKeys.ShablonZaProsledyavane] = string.Empty,
         };
 
         var existing = await context.SiteSettings
