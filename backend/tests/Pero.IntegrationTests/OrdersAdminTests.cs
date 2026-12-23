@@ -448,6 +448,176 @@ public class OrdersAdminTests
         Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
     }
 
+    // --- Писмата при смяна на състоянието -------------------------------------------
+
+    /// <summary>
+    /// Критерий 12: приемането и изпращането пращат писмо, доставката МЪЛЧИ.
+    ///
+    /// Мълчанието е решението (Р152): писмо „получихте пратката си“ е шум,
+    /// защото клиентът го знае по-добре от магазина.
+    /// </summary>
+    [Fact]
+    public async Task Priemaneto_i_izprashtaneto_prashtat_pismo_dostavkata_malchi()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var napravena = await PorachayAsync();
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Prieta);
+
+        var sledPriemane = await PismaAsync(napravena.Email);
+
+        Assert.Contains("order.accepted", sledPriemane);
+
+        using var tovaritelnica = await admin.PostAsJsonAsync(
+            $"/api/orders/admin/{napravena.Id}/tracking",
+            new SetTrackingRequest("GH777", null));
+
+        Assert.Equal(HttpStatusCode.OK, tovaritelnica.StatusCode);
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Izpratena);
+
+        var sledIzprashtane = await PismaAsync(napravena.Email);
+
+        Assert.Contains("order.shipped", sledIzprashtane);
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Dostavena);
+
+        var sledDostavka = await PismaAsync(napravena.Email);
+
+        Assert.Equal(sledIzprashtane.Count, sledDostavka.Count);
+    }
+
+    [Fact]
+    public async Task Otkazat_prashta_pismo_s_prichinata()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var napravena = await PorachayAsync();
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Otkazana, "Нямаме я на склад.");
+
+        var pismo = await PosledoPismoAsync(napravena.Email);
+
+        Assert.NotNull(pismo);
+        Assert.Equal("order.cancelled", pismo.Kind);
+        Assert.Contains("Нямаме я на склад.", pismo.HtmlBody, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Отказан преход не оставя писмо: клиент, който прочете „пратката тръгна“
+    /// за поръчка, която още чака, не вярва на следващото писмо.
+    /// </summary>
+    [Fact]
+    public async Task Otkazan_prehod_ne_ostavya_pismo()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var napravena = await PorachayAsync();
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Prieta);
+
+        var predi = await PismaAsync(napravena.Email);
+
+        using var otgovor = await admin.PostAsJsonAsync(
+            $"/api/orders/admin/{napravena.Id}/status",
+            new ChangeOrderStatusRequest(OrderStatus.Izpratena, null));
+
+        Assert.Equal(HttpStatusCode.Conflict, otgovor.StatusCode);
+
+        var sled = await PismaAsync(napravena.Email);
+
+        Assert.Equal(predi.Count, sled.Count);
+    }
+
+    // --- Отмяна от клиента ------------------------------------------------------
+
+    /// <summary>
+    /// Критерий 14: клиентът отменя сам, докато поръчката е нова — и
+    /// наличността се връща.
+    ///
+    /// Страницата „Готово“ обещава точно това; обещание без бутон зад себе си
+    /// е по-лошо от липсващо обещание.
+    /// </summary>
+    [Fact]
+    public async Task Klientat_otmenya_sam_i_nalichnostta_se_varsha()
+    {
+        var variant = await VariantAsync(20);
+        var (klient, imeyl) = await KlientSProfilAsync();
+
+        var napravena = await PorachayKatoVlyazalAsync(klient, variant, imeyl, broy: 2);
+
+        var predi = await NalichnostAsync(variant);
+
+        using var otkaz = await klient.PostAsync(
+            $"/api/account/orders/{napravena.Number}/cancel",
+            null);
+
+        Assert.Equal(HttpStatusCode.NoContent, otkaz.StatusCode);
+        Assert.Equal(predi + 2, await NalichnostAsync(variant));
+
+        var pismo = await PosledoPismoAsync(imeyl);
+
+        Assert.NotNull(pismo);
+        Assert.Equal("order.cancelled", pismo.Kind);
+    }
+
+    /// <summary>
+    /// След приемането прозорецът се затваря: поръчка, която се обработва, е в
+    /// нечии ръце. Съобщението казва какво да направи клиентът вместо това.
+    /// </summary>
+    [Fact]
+    public async Task Sled_priemane_klientat_veche_ne_mozhe_sam()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var variant = await VariantAsync(20);
+        var (klient, imeyl) = await KlientSProfilAsync();
+
+        var napravena = await PorachayKatoVlyazalAsync(klient, variant, imeyl);
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Prieta);
+
+        using var otkaz = await klient.PostAsync(
+            $"/api/account/orders/{napravena.Number}/cancel",
+            null);
+
+        Assert.Equal(HttpStatusCode.Conflict, otkaz.StatusCode);
+        Assert.Contains(
+            "cancel_too_late",
+            await otkaz.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Чужда поръчка не се отменя — и отговорът е 404, не 403: кой какво е
+    /// поръчал не е нещо, което непознат бива да научи от кода на отказа.
+    /// </summary>
+    [Fact]
+    public async Task Chuzhda_porachka_ne_se_otmenya()
+    {
+        var variant = await VariantAsync(20);
+        var (sobstvenik, imeyl) = await KlientSProfilAsync();
+
+        var napravena = await PorachayKatoVlyazalAsync(sobstvenik, variant, imeyl);
+
+        var (chuzhd, _) = await KlientSProfilAsync();
+
+        using var otkaz = await chuzhd.PostAsync(
+            $"/api/account/orders/{napravena.Number}/cancel",
+            null);
+
+        Assert.Equal(HttpStatusCode.NotFound, otkaz.StatusCode);
+    }
+
+    [Fact]
+    public async Task Bez_vhod_otmyanata_ne_stava()
+    {
+        var klient = await _fabrika.KlientAsync();
+
+        using var otkaz = await klient.PostAsync(
+            "/api/account/orders/PERO-2026-000001/cancel",
+            null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, otkaz.StatusCode);
+    }
+
     // --- Помощници -----------------------------------------------------------------
 
     private async Task<HttpClient> KatoAsync(string imeyl)
@@ -606,6 +776,117 @@ public class OrdersAdminTests
 
             await baza.SaveChangesAsync();
         });
+
+    /// <summary>
+    /// Нов клиент с профил и вече влязъл — свой за всеки тест, за да не си
+    /// пречат поръчките.
+    /// </summary>
+    private async Task<(HttpClient Klient, string Imeyl)> KlientSProfilAsync()
+    {
+        var klient = await _fabrika.KlientSBiskvitkiAsync();
+        var imeyl = $"otmyana-{Guid.CreateVersion7():N}@pero.bg";
+
+        using var registraciya = await klient.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                email = imeyl,
+                password = "Mastilo7-Pero!",
+                firstName = "Иван",
+                lastName = "Иванов",
+            });
+
+        registraciya.EnsureSuccessStatusCode();
+
+        var tyalo = (await registraciya.Content.ReadFromJsonAsync<VhodTyalo>())!;
+
+        klient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", tyalo.AccessToken);
+
+        return (klient, imeyl);
+    }
+
+    private async Task<NapravenaPorachka> PorachayKatoVlyazalAsync(
+        HttpClient klient,
+        Guid variant,
+        string imeyl,
+        int broy = 1)
+    {
+        using var dobavyane = await klient.PostAsJsonAsync(
+            "/api/cart/items",
+            new { productVariantId = variant, quantity = broy });
+
+        dobavyane.EnsureSuccessStatusCode();
+
+        using var opcii = await klient.GetAsync("/api/checkout/options");
+
+        opcii.EnsureSuccessStatusCode();
+
+        var izbor = (await opcii.Content.ReadFromJsonAsync<OpciiTyalo>())!;
+
+        var ochakvano = izbor.Subtotal
+            + izbor.Shipping.Single(metod => metod.Code == ShippingCodes.DoAdres).Price;
+
+        using var otgovor = await klient.PostAsJsonAsync("/api/orders", new
+        {
+            idempotencyKey = Guid.NewGuid().ToString("N"),
+            email = imeyl,
+            phone = "0888 123 456",
+            customerName = "Иван Иванов",
+            shippingCode = ShippingCodes.DoAdres,
+            courierOfficeId = (Guid?)null,
+            city = "София",
+            street = "ул. Пробна 1",
+            postalCode = "1000",
+            note = (string?)null,
+            paymentCode = PaymentCodes.NalozhenPlatezh,
+            couponCode = (string?)null,
+            wantsInvoice = false,
+            companyName = (string?)null,
+            vatNumber = (string?)null,
+            companyDetails = (string?)null,
+            acceptedTerms = true,
+            expectedTotal = ochakvano,
+        });
+
+        if (!otgovor.IsSuccessStatusCode)
+        {
+            var problem = await otgovor.ProblemAsync();
+
+            Assert.Fail($"Поръчката падна: {problem?.Code} — {problem?.Title}");
+        }
+
+        var tyalo = (await otgovor.Content.ReadFromJsonAsync<PorachkaTyalo>())!;
+
+        return new NapravenaPorachka(tyalo.Id, tyalo.Number, imeyl, variant);
+    }
+
+    /// <summary>Видовете на всички писма до този адрес — броят им е проверката.</summary>
+    private Task<List<string>> PismaAsync(string imeyl) =>
+        _fabrika.SObhvatAsync(dostavchik =>
+            dostavchik.GetRequiredService<PeroDbContext>()
+                .EmailOutbox
+                .AsNoTracking()
+                .Where(red => red.To == imeyl)
+                .Select(red => red.Kind)
+                .ToListAsync());
+
+    private Task<PismoRed?> PosledoPismoAsync(string imeyl) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var pismo = await dostavchik.GetRequiredService<PeroDbContext>()
+                .EmailOutbox
+                .AsNoTracking()
+                .Where(red => red.To == imeyl)
+                .OrderByDescending(red => red.CreatedAt)
+                .FirstOrDefaultAsync();
+
+            return pismo is null ? null : new PismoRed(pismo.Kind, pismo.Subject, pismo.HtmlBody);
+        });
+
+    private record PismoRed(string Kind, string Subject, string HtmlBody);
+
+    private record VhodTyalo(string AccessToken);
 
     private record NapravenaPorachka(Guid Id, string Number, string Email, Guid Variant);
 

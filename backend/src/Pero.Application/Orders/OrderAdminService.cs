@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Pero.Application.Catalog;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Application.Email;
 using Pero.Domain.Audit;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
@@ -27,17 +28,23 @@ public class OrderAdminService : IOrderAdminService
 {
     private readonly IPeroDbContext _context;
     private readonly ICurrentUser _tekusht;
+    private readonly IEmailQueue _pisma;
+    private readonly IAppUrls _urls;
     private readonly IAuditLog _dnevnik;
     private readonly IDateTime _clock;
 
     public OrderAdminService(
         IPeroDbContext context,
         ICurrentUser tekusht,
+        IEmailQueue pisma,
+        IAppUrls urls,
         IAuditLog dnevnik,
         IDateTime clock)
     {
         _context = context;
         _tekusht = tekusht;
+        _pisma = pisma;
+        _urls = urls;
         _dnevnik = dnevnik;
         _clock = clock;
     }
@@ -402,6 +409,11 @@ public class OrderAdminService : IOrderAdminService
             await VarniNalichnostAsync(porachka, kam, sega, cancellationToken);
         }
 
+        if (izhod.PrashtaPismo)
+        {
+            await PuskaPismoAsync(porachka, kam, cancellationToken);
+        }
+
         _dnevnik.Add(
             AuditActions.OrderStatusChanged,
             Order.AuditType,
@@ -413,6 +425,41 @@ public class OrderAdminService : IOrderAdminService
         await _context.SaveChangesAsync(cancellationToken);
 
         return Result<OrderAdminDetail>.Success(await IzgledAsync(porachka, cancellationToken));
+    }
+
+    /// <summary>
+    /// Писмото влиза в опашката ПРЕДИ `SaveChangesAsync` — със същата
+    /// транзакция като смяната, която описва (правилото от Етап 12).
+    ///
+    /// Писмо, пуснато след записа, се праща и когато записът е паднал: клиентът
+    /// чете „пратката тръгна“, а в панела поръчката още чака. Обратното —
+    /// запис без писмо — е само мълчание, и то се поправя с второ натискане.
+    /// </summary>
+    private async Task PuskaPismoAsync(
+        Order porachka,
+        string kam,
+        CancellationToken cancellationToken)
+    {
+        var shablon = await _context.SiteSettings
+            .AsNoTracking()
+            .Where(red => red.Key == ShopSettingKeys.ShablonZaProsledyavane)
+            .Select(red => red.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var pismo = OrderStatusEmail.Za(kam, new SastoyanieFakti(
+            porachka.Number,
+            porachka.CustomerName,
+            _urls.Order(porachka.Number, porachka.AccessToken),
+            porachka.TrackingNumber,
+            ShopSettingKeys.Prosledyavane(shablon, porachka.TrackingNumber),
+            porachka.CancelReason));
+
+        if (pismo is null)
+        {
+            return;
+        }
+
+        _pisma.Enqueue(porachka.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
     }
 
     /// <summary>
