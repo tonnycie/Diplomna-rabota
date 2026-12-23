@@ -82,6 +82,15 @@ const MagazinNastroykiPage = lazy(() =>
 const KuponiPage = lazy(() =>
   import('./pages/KuponiPage').then((modul) => ({ default: modul.KuponiPage })),
 );
+const PorachkiPage = lazy(() =>
+  import('./pages/PorachkiPage').then((modul) => ({ default: modul.PorachkiPage })),
+);
+const PorachkaDetail = lazy(() =>
+  import('./pages/PorachkaDetail').then((modul) => ({ default: modul.PorachkaDetail })),
+);
+const SkladPage = lazy(() =>
+  import('./pages/SkladPage').then((modul) => ({ default: modul.SkladPage })),
+);
 const DostavkaNastroykiPage = lazy(() =>
   import('./pages/DostavkaNastroykiPage').then((modul) => ({
     default: modul.DostavkaNastroykiPage,
@@ -301,7 +310,23 @@ const router = createBrowserRouter([
         path: 'porachki',
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
-            <Placeholder title="Поръчки" />
+            <PorachkiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'porachki/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <PorachkaDetail />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'sklad',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <SkladPage />
           </ProtectedRoute>
         ),
       },
