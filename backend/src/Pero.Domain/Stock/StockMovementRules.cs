@@ -36,6 +36,24 @@ public static class StockMovementKind
     public static bool Poznat(string vid) => Vsichki.Contains(vid, StringComparer.Ordinal);
 }
 
+/// <summary>
+/// Кодовете на отказите от правилата. Съществуват като имена, защото и
+/// слоят на приложението, и контролерът ги четат: `stock.negative_result`
+/// става 409, а приложението гледа `stock.zero_quantity`, за да различи
+/// „няма промяна“ от „сбъркана заявка“. Низ, писан на три места, се разминава
+/// при първата преименувана грешка.
+/// </summary>
+public static class StockMovementCodes
+{
+    public const string UnknownKind = "stock.unknown_kind";
+
+    public const string ZeroQuantity = "stock.zero_quantity";
+
+    public const string ReasonRequired = "stock.reason_required";
+
+    public const string NegativeResult = "stock.negative_result";
+}
+
 /// <param name="Vid">Видът на движението; решава знака и дали иска причина.</param>
 /// <param name="Kolichestvo">
 /// Винаги ПОЛОЖИТЕЛНО число — колко бройки участват. Знакът се слага от вида,
@@ -99,17 +117,17 @@ public static class StockMovementRules
     {
         if (!StockMovementKind.Poznat(fakti.Vid))
         {
-            return Otkaz("stock.unknown_kind", "Непознат вид движение.");
+            return Otkaz(StockMovementCodes.UnknownKind, "Непознат вид движение.");
         }
 
         if (fakti.Kolichestvo <= 0)
         {
-            return Otkaz("stock.zero_quantity", "Количеството трябва да е поне една бройка.");
+            return Otkaz(StockMovementCodes.ZeroQuantity, "Количеството трябва да е поне една бройка.");
         }
 
         if (IskaPrichina(fakti.Vid) && string.IsNullOrWhiteSpace(fakti.Prichina))
         {
-            return Otkaz("stock.reason_required", "Напиши защо променяш наличността.");
+            return Otkaz(StockMovementCodes.ReasonRequired, "Напиши защо променяш наличността.");
         }
 
         var promyana = Znak(fakti.Vid) * fakti.Kolichestvo;
@@ -121,7 +139,7 @@ public static class StockMovementRules
         if (sled < 0)
         {
             return Otkaz(
-                "stock.negative_result",
+                StockMovementCodes.NegativeResult,
                 $"В наличност има {fakti.NalichnostPredi} бр., а движението иска {fakti.Kolichestvo}.");
         }
 
@@ -142,19 +160,19 @@ public static class StockMovementRules
     {
         if (zhelana < 0)
         {
-            return Otkaz("stock.negative_result", "Наличността не може да е отрицателна.");
+            return Otkaz(StockMovementCodes.NegativeResult, "Наличността не може да е отрицателна.");
         }
 
         if (string.IsNullOrWhiteSpace(prichina))
         {
-            return Otkaz("stock.reason_required", "Напиши защо променяш наличността.");
+            return Otkaz(StockMovementCodes.ReasonRequired, "Напиши защо променяш наличността.");
         }
 
         var promyana = zhelana - nalichnostPredi;
 
         if (promyana == 0)
         {
-            return Otkaz("stock.zero_quantity", "Новата наличност е същата като сегашната.");
+            return Otkaz(StockMovementCodes.ZeroQuantity, "Новата наличност е същата като сегашната.");
         }
 
         return new DvizhenieIzhod(true, promyana, zhelana, string.Empty, string.Empty);

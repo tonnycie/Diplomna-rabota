@@ -9,6 +9,7 @@ using Pero.Application.Account;
 using Pero.Application.Carts;
 using Pero.Application.Checkout;
 using Pero.Application.Orders;
+using Pero.Application.Stock;
 using Pero.Application.Users;
 
 namespace Pero.Application;
@@ -52,6 +53,10 @@ public static class DependencyInjection
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ICouponService, CouponService>();
         services.AddScoped<ICouponAdminService, CouponAdminService>();
+
+        // Складът (Етап 13). Движенията от поръчка НЕ минават оттук — те се
+        // пишат вътре в транзакцията на поръчката.
+        services.AddScoped<IStockService, StockService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

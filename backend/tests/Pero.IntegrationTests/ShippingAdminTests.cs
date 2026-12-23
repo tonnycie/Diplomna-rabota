@@ -1,8 +1,13 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Checkout;
+using Pero.Domain.Orders;
+using Pero.Domain.Shipping;
 using Pero.IntegrationTests.Infrastructure;
+using Pero.Infrastructure.Persistence;
 
 namespace Pero.IntegrationTests;
 
@@ -387,6 +392,96 @@ public class ShippingAdminTests
         Assert.Contains(kod, await otgovor.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    // --- Метод, по който вече има поръчки (дълг 32, затворен в Етап 13) ------
+
+    /// <summary>
+    /// Поръчката е документ: тя трябва да може да каже как е доставена. Затова
+    /// метод, по който е минала поръчка, не се трие, а се ИЗКЛЮЧВА — и точно
+    /// това казва съобщението.
+    /// </summary>
+    [Fact]
+    public async Task Metod_s_porachki_ne_se_trie()
+    {
+        var klient = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var kod = $"polzvan-{Guid.NewGuid():N}"[..18];
+
+        var sazdaden = await SazdayMetodAsync(klient, kod);
+
+        // Поръчката се прави ТУК, а не се разчита на оставена от друг тест:
+        // иначе редът на пускане решава дали проверката изобщо проверява нещо.
+        var porachka = await PorachkaZaMetodAsync(dostavka: sazdaden.Id, plashtane: null);
+
+        try
+        {
+            using var otgovor = await klient.DeleteAsync($"/api/shipping/methods/{sazdaden.Id}");
+
+            Assert.Equal(HttpStatusCode.Conflict, otgovor.StatusCode);
+            Assert.Contains(
+                "shipping.method_in_use",
+                await otgovor.Content.ReadAsStringAsync(),
+                StringComparison.Ordinal);
+
+            // Методът е още там: отказът не трие наполовина.
+            var sled = await ChetiAsync<ShippingMethodView[]>(klient, "/api/shipping/methods");
+
+            Assert.Contains(sled, metod => metod.Id == sazdaden.Id);
+        }
+        finally
+        {
+            await IztriyPorachkaAsync(porachka);
+
+            using var iztrit = await klient.DeleteAsync($"/api/shipping/methods/{sazdaden.Id}");
+
+            Assert.Equal(HttpStatusCode.NoContent, iztrit.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Nachin_na_plashtane_s_porachki_ne_se_trie()
+    {
+        var klient = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var kod = $"platezh-{Guid.NewGuid():N}"[..18];
+
+        var sazdaden = await SazdayPlashtaneAsync(klient, kod);
+        var porachka = await PorachkaZaMetodAsync(dostavka: null, plashtane: sazdaden.Id);
+
+        try
+        {
+            using var otgovor = await klient.DeleteAsync($"/api/payment/methods/{sazdaden.Id}");
+
+            Assert.Equal(HttpStatusCode.Conflict, otgovor.StatusCode);
+            Assert.Contains(
+                "payment.method_in_use",
+                await otgovor.Content.ReadAsStringAsync(),
+                StringComparison.Ordinal);
+        }
+        finally
+        {
+            await IztriyPorachkaAsync(porachka);
+
+            using var iztrit = await klient.DeleteAsync($"/api/payment/methods/{sazdaden.Id}");
+
+            Assert.Equal(HttpStatusCode.NoContent, iztrit.StatusCode);
+        }
+    }
+
+    /// <summary>
+    /// Обратната страна: метод БЕЗ поръчки се трие както преди. Иначе
+    /// проверката щеше да е заключен склад, не правило.
+    /// </summary>
+    [Fact]
+    public async Task Metod_bez_porachki_se_trie()
+    {
+        var klient = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var kod = $"svoboden-{Guid.NewGuid():N}"[..18];
+
+        var sazdaden = await SazdayMetodAsync(klient, kod);
+
+        using var iztrit = await klient.DeleteAsync($"/api/shipping/methods/{sazdaden.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, iztrit.StatusCode);
+    }
+
     // --- Помощници ------------------------------------------------------------
 
     private async Task<HttpClient> KatoAsync(string imeyl)
@@ -417,6 +512,60 @@ public class ShippingAdminTests
 
         return (await otgovor.Content.ReadFromJsonAsync<ShippingMethodView>())!;
     }
+
+    private static async Task<PaymentMethodView> SazdayPlashtaneAsync(HttpClient klient, string kod)
+    {
+        using var otgovor = await klient.PostAsJsonAsync(
+            "/api/payment/methods",
+            new PaymentMethodInput(
+                Code: kod,
+                Name: "Пробен начин",
+                Description: "само за теста",
+                Surcharge: 0m,
+                IsActive: true,
+                SortOrder: 99));
+
+        Assert.Equal(HttpStatusCode.Created, otgovor.StatusCode);
+
+        return (await otgovor.Content.ReadFromJsonAsync<PaymentMethodView>())!;
+    }
+
+    /// <summary>
+    /// Поръчка, вързана за подадения метод, писана направо в базата.
+    ///
+    /// През HTTP не става: checkout-ът не предлага метод, създаден преди
+    /// секунда с цена за тест, а и целта тук не е потокът на поръчката, а
+    /// единственото ѝ свойство, което проверката гледа — връзката към метода.
+    /// </summary>
+    private Task<Guid> PorachkaZaMetodAsync(Guid? dostavka, Guid? plashtane) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            var porachka = new Order
+            {
+                Id = Guid.CreateVersion7(),
+                Number = $"PERO-0000-{Random.Shared.Next(100000, 999999)}",
+                Email = $"metod-{Guid.NewGuid():N}@pero.test",
+                AccessToken = Guid.NewGuid().ToString("N"),
+                ShippingMethodId = dostavka,
+                PaymentMethodId = plashtane,
+            };
+
+            baza.Orders.Add(porachka);
+
+            await baza.SaveChangesAsync();
+
+            return porachka.Id;
+        });
+
+    private Task IztriyPorachkaAsync(Guid id) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            await baza.Orders.Where(red => red.Id == id).ExecuteDeleteAsync();
+        });
 
     private static ShippingMethodInput Vhod(string kod) =>
         new(

@@ -10,6 +10,7 @@ using Pero.Domain.Common;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
+using Pero.Domain.Stock;
 
 using DomainFreeShipping = Pero.Domain.Carts.FreeShipping;
 
@@ -290,7 +291,7 @@ public class OrderService : IOrderService
             });
         }
 
-        var nedostig = await SvaliNalichnostAsync(dostapni, cancellationToken);
+        var nedostig = await SvaliNalichnostAsync(dostapni, porachka.Id, sega, cancellationToken);
 
         if (nedostig is not null)
         {
@@ -530,9 +531,17 @@ public class OrderService : IOrderService
     /// може да е купил последната бройка. Резервация няма (Р97) и няма да има.
     ///
     /// Връща null при успех, или името на реда, който не е стигнал.
+    ///
+    /// Етап 13: всяко сваляне влиза и в книгата на движенията. Редът се ДОБАВЯ
+    /// в контекста (не се записва веднага) — тръгва със `SaveChangesAsync`
+    /// заедно с поръчката, за да няма движение за поръчка, която е пропаднала
+    /// по-нататък. Самата наличност вече е свалена: това е старата сделка
+    /// (Р125), книгата само я описва.
     /// </summary>
     private async Task<string?> SvaliNalichnostAsync(
         IReadOnlyList<CartItemView> redove,
+        Guid porachka,
+        DateTimeOffset sega,
         CancellationToken cancellationToken)
     {
         // Редовете се групират по вариант: една писалка с две различни
@@ -558,6 +567,26 @@ public class OrderService : IOrderService
             {
                 return $"„{grupa.Ime}“ вече не е наличен в това количество.";
             }
+
+            var sled = await _context.ProductVariants
+                .AsNoTracking()
+                .Where(red => red.Id == grupa.Variant)
+                .Select(red => red.Stock)
+                .FirstAsync(cancellationToken);
+
+            _context.StockMovements.Add(new StockMovement
+            {
+                Id = Guid.CreateVersion7(),
+                ProductVariantId = grupa.Variant,
+                Kind = StockMovementKind.Order,
+                Quantity = -grupa.Kolichestvo,
+                StockAfter = sled,
+                Reason = null,
+                OrderId = porachka,
+                UserId = null,
+                UserEmail = null,
+                CreatedAt = sega,
+            });
         }
 
         return null;

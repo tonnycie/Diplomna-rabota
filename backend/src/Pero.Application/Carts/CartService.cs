@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Pero.Application.Catalog;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
 using Pero.Domain.Carts;
@@ -605,38 +606,14 @@ public class CartService : ICartService
     /// един ред. Количката не показва селектор, значи не ѝ трябват осите
     /// поотделно; трябва ѝ един човешки ред под името на продукта.
     /// </summary>
-    private async Task<Dictionary<Guid, string>> EtiketiAsync(
+    private Task<Dictionary<Guid, string>> EtiketiAsync(
         IReadOnlyCollection<Guid> varianti,
-        CancellationToken cancellationToken)
-    {
-        if (varianti.Count == 0)
-        {
-            return [];
-        }
-
-        var osi = await _context.ProductVariantValues
-            .AsNoTracking()
-            .Where(os => varianti.Contains(os.ProductVariantId))
-            .Select(os => new
-            {
-                os.ProductVariantId,
-                AtributRed = os.Attribute!.SortOrder,
-                AtributIme = os.Attribute!.Name,
-                StoynostIme = os.AttributeValue!.Name,
-            })
-            .ToListAsync(cancellationToken);
-
-        return osi
-            .GroupBy(os => os.ProductVariantId)
-            .ToDictionary(
-                grupa => grupa.Key,
-                grupa => string.Join(
-                    " · ",
-                    grupa
-                        .OrderBy(os => os.AtributRed)
-                        .ThenBy(os => os.AtributIme, StringComparer.Ordinal)
-                        .Select(os => os.StoynostIme)));
-    }
+        CancellationToken cancellationToken) =>
+        // Етап 13 извади правилото в `VariantLabels`: складът го поиска втори
+        // път, а два преписа на една подредба се разминават при първия нов
+        // атрибут — и тогава количката казва „Черна · EF“, а складът
+        // „EF · Черна“ за един и същ вариант.
+        VariantLabels.ZaVariantiteAsync(_context, varianti, cancellationToken);
 
     private async Task<(Dictionary<Guid, SnimkaRed> PoProdukt, Dictionary<Guid, SnimkaRed> PoSnimka)>
         SnimkiAsync(

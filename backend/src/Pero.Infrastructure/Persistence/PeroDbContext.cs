@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -19,6 +19,7 @@ using Pero.Domain.Orders;
 using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
+using Pero.Domain.Stock;
 
 namespace Pero.Infrastructure.Persistence;
 
@@ -137,6 +138,9 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<Coupon> Coupons => Set<Coupon>();
 
     public DbSet<CouponRedemption> CouponRedemptions => Set<CouponRedemption>();
+
+    /// <summary>Книгата на склада (Етап 13, Р144) — append-only.</summary>
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -83,6 +83,33 @@ public static class AuditActions
     /// </summary>
     public const string OrderPlaced = "order.placed";
 
+    // --- Складът (Етап 13) ---------------------------------------------------
+
+    /// <summary>
+    /// Ръчна корекция на наличност.
+    ///
+    /// Записва се И в дневника, И в книгата на склада — нарочно. Книгата
+    /// отговаря на „защо наличността е толкова“, дневникът на „кой какво е
+    /// правил в магазина“. Двата въпроса се задават от различни хора и в
+    /// различни екрани.
+    /// </summary>
+    public const string StockAdjusted = "order.stock_adjusted";
+
+    /// <summary>Отписване: счупено, изгубено, негодно.</summary>
+    public const string StockWrittenOff = "order.stock_written_off";
+
+    /// <summary>Смяна на състоянието на поръчка.</summary>
+    public const string OrderStatusChanged = "order.status_changed";
+
+    /// <summary>Смяна на състоянието на плащането, ръчно (Р158).</summary>
+    public const string OrderPaymentChanged = "order.payment_changed";
+
+    /// <summary>Въведен или сменен номер на товарителница.</summary>
+    public const string OrderTracking = "order.tracking";
+
+    /// <summary>Вътрешна бележка по поръчка.</summary>
+    public const string OrderNoteAdded = "order.note_added";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -114,6 +141,12 @@ public static class AuditActions
         EmailConfirmationFailed,
         CartMergeFailed,
         OrderPlaced,
+        StockAdjusted,
+        StockWrittenOff,
+        OrderStatusChanged,
+        OrderPaymentChanged,
+        OrderTracking,
+        OrderNoteAdded,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

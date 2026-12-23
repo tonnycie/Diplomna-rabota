@@ -117,9 +117,13 @@ public class ShippingAdminService : IShippingAdminService
     /// <summary>
     /// Изтриване.
     ///
-    /// Докато поръчките ги няма (Етап 13), методът се трие свободно. Тогава
-    /// тук влиза отказ `shipping.method_in_use`: поръчка, чийто метод е
-    /// изтрит, не може да каже как е доставена — а тя е документ.
+    /// Метод, по който е минала поръчка, НЕ се трие (дълг 32 от Етап 11,
+    /// затворен в Етап 13). Поръчката пази името и кода си преписани в
+    /// собствените си полета, значи щеше да оцелее и без метода — но
+    /// `ShippingMethodId` щеше да сочи в празното, а отчетът „по метод на
+    /// доставка“ щеше да брои една доставка по-малко всеки път, когато
+    /// търговецът разчисти списъка. Изключването (`IsActive = false`) маха
+    /// метода от checkout-а и пази историята.
     /// </summary>
     public async Task<Result<bool>> DeleteShippingAsync(
         Guid id,
@@ -131,6 +135,14 @@ public class ShippingAdminService : IShippingAdminService
         if (metod is null)
         {
             return Result<bool>.Failure("shipping.not_found", "Няма такъв метод на доставка.");
+        }
+
+        if (await _context.Orders.AnyAsync(red => red.ShippingMethodId == id, cancellationToken))
+        {
+            return Result<bool>.Failure(
+                "shipping.method_in_use",
+                "По този метод вече има поръчки, затова не може да бъде изтрит. "
+                    + "Изключете го, за да спре да се показва при поръчка.");
         }
 
         _context.ShippingMethods.Remove(metod);
@@ -212,6 +224,16 @@ public class ShippingAdminService : IShippingAdminService
         if (metod is null)
         {
             return Result<bool>.Failure("payment.not_found", "Няма такъв начин на плащане.");
+        }
+
+        // Същото правило като при доставката: платена поръчка трябва да може
+        // да каже с какво е платена.
+        if (await _context.Orders.AnyAsync(red => red.PaymentMethodId == id, cancellationToken))
+        {
+            return Result<bool>.Failure(
+                "payment.method_in_use",
+                "По този начин на плащане вече има поръчки, затова не може да бъде изтрит. "
+                    + "Изключете го, за да спре да се показва при поръчка.");
         }
 
         _context.PaymentMethods.Remove(metod);
