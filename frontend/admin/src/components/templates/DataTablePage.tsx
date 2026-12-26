@@ -27,11 +27,6 @@ interface DataTablePageProps<T> {
   primaryAction?: ReactNode;
   /** Редът под заглавието: състоянията с броя си и търсачката (Р175). */
   statusBar?: ReactNode;
-  /**
-   * Масовото действие, на ред над филтрите (Р174). Стои и без избрани редове
-   * и само показва броя им, затова лентата „Избрани: N“ тогава не се рисува.
-   */
-  bulkBar?: ReactNode;
   /** Допълнителни филтри вляво от търсенето. */
   filters?: ReactNode;
 
@@ -66,7 +61,10 @@ interface DataTablePageProps<T> {
   selectable?: boolean;
   selected?: string[];
   onSelectedChange?: (ids: string[]) => void;
-  /** Действията, които се появяват само когато има избрани редове. */
+  /**
+   * Действията, които се появяват само когато има избрани редове. Без тях
+   * лентата „Избрани: N“ не се рисува: екранът сам показва избора си (Р174).
+   */
   bulkActions?: ReactNode;
 
   page: number;
@@ -85,7 +83,6 @@ export function DataTablePage<T>({
   description,
   primaryAction,
   statusBar,
-  bulkBar,
   filters,
   search = '',
   onSearchChange,
@@ -159,8 +156,6 @@ export function DataTablePage<T>({
       {statusBar}
 
       <div className="tabl__lenta">
-        {bulkBar && <div className="tabl__lenta-red">{bulkBar}</div>}
-
         {onSearchChange && (
           <input
             type="search"
@@ -176,7 +171,7 @@ export function DataTablePage<T>({
 
       {/* Лентата с масови действия заема място само когато има избрани —
           иначе всеки екран започва с бутони, които не вършат нищо. */}
-      {selectable && !bulkBar && selected.length > 0 && (
+      {selectable && bulkActions && selected.length > 0 && (
         <div className="tabl__masovi" role="status">
           <span>Избрани: {selected.length}</span>
           <div className="tabl__masovi-deystviya">{bulkActions}</div>

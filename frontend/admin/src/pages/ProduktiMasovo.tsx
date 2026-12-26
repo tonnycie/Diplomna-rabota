@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { broyProdukti } from '../api/produkti';
 import type { ProductTrashResult } from '../api/produkti';
 import { useMestene } from '../hooks/useMestene';
+import { ProduktiMenyu } from './ProduktiMenyu';
 
 // Диалогът е `taks-forma__dialog`, бутоните в него са `forma__but`: общите за
 // панела, а екранът с таблица сам не внася листовете им.
@@ -19,7 +20,6 @@ interface ProduktiMasovoProps {
   onActionChange: (action: BulkAction) => void;
   /** Само избраните, които в момента са на екрана. */
   selected: string[];
-  onClear: () => void;
   onMoved: (rezultat: ProductTrashResult) => void;
   onError: (greshka: unknown) => void;
 }
@@ -29,7 +29,6 @@ export function ProduktiMasovo({
   action,
   onActionChange,
   selected,
-  onClear,
   onMoved,
   onError,
 }: ProduktiMasovoProps) {
@@ -64,17 +63,17 @@ export function ProduktiMasovo({
 
   return (
     <>
-      <select
+      <ProduktiMenyu
         ref={menyuRef}
-        className="tabl__tarsene prod-menyu prod-menyu--masovo"
-        aria-label="Масови действия"
+        label="Масови действия"
         value={action}
-        onChange={(event) => onActionChange(event.target.value as BulkAction)}
-      >
-        <option value="">Масови действия</option>
-        <option value="redaktirane">{MASOVO_REDAKTIRANE}</option>
-        <option value="koshche">Преместване в кошчето</option>
-      </select>
+        onChange={(value) => onActionChange(value as BulkAction)}
+        options={[
+          { value: 'redaktirane', label: MASOVO_REDAKTIRANE },
+          { value: 'koshche', label: 'Преместване в кошчето' },
+        ]}
+        wide
+      />
 
       <button
         type="button"
@@ -85,19 +84,6 @@ export function ProduktiMasovo({
         Прилагане
       </button>
 
-      <span className="prod-izbrani" role="status">
-        {selected.length > 0 && `Избрани: ${selected.length}`}
-      </span>
-
-      {selected.length > 0 && (
-        <>
-          <span aria-hidden="true">·</span>
-          <button type="button" className="prod-tih-but" onClick={onClear}>
-            Откажи избора
-          </button>
-        </>
-      )}
-
       {pita && (
         <Vapros
           broy={selected.length}
@@ -105,6 +91,34 @@ export function ProduktiMasovo({
           onPremesti={() => mestene.mutate(selected)}
           onZatvori={() => setPita(false)}
         />
+      )}
+    </>
+  );
+}
+
+interface IzbraniProps {
+  broy: number;
+  onClear: () => void;
+}
+
+/**
+ * Колко са избраните. Стои на реда със страниците, не до „Прилагане“: там би
+ * изтикало менютата с филтри в мига на първата отметка.
+ */
+export function Izbrani({ broy, onClear }: IzbraniProps) {
+  return (
+    <>
+      <span className="prod-izbrani" role="status">
+        {broy > 0 && `Избрани: ${broy}`}
+      </span>
+
+      {broy > 0 && (
+        <>
+          <span aria-hidden="true">·</span>
+          <button type="button" className="prod-tih-but" onClick={onClear}>
+            Откажи избора
+          </button>
+        </>
       )}
     </>
   );

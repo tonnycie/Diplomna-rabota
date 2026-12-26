@@ -31,7 +31,7 @@ import { useVrashtane } from '../hooks/useVrashtane';
 import { podrazbiranIzgled } from '../izgledNaTablica';
 import { izbraniBezDeystvie, PRAZNI_FILTRI, ProduktiFiltri } from './ProduktiFiltri';
 import type { PendingFilterValues } from './ProduktiFiltri';
-import { MASOVO_REDAKTIRANE, ProduktiMasovo } from './ProduktiMasovo';
+import { Izbrani, MASOVO_REDAKTIRANE, ProduktiMasovo } from './ProduktiMasovo';
 import type { BulkAction } from './ProduktiMasovo';
 import './Produkti.css';
 
@@ -321,12 +321,15 @@ export function ProduktiPage() {
       tarsiProdukti({
         search: tarsene,
         categoryId: filtri.categoryId,
-        includeSubcategories: filtri.includeSubcategories,
+
+        // Винаги: филтър по „Писалки“, който не показва онова в „Писалки /
+        // Lamy“, лъже всеки път, когато дървото има повече от едно ниво.
+        includeSubcategories: true,
         brandId: filtri.brandId,
         tagId: '',
         kind: '',
         status: sastoyanie,
-        lowStock: filtri.lowStock ? 'true' : '',
+        lowStock: '',
         sort,
         desc,
         page,
@@ -452,7 +455,7 @@ export function ProduktiPage() {
     ...izbraniBezDeystvie(bezDeystvie),
   ];
 
-  const imaFiltri = filtri.categoryId !== '' || filtri.brandId !== '' || filtri.lowStock;
+  const imaFiltri = filtri.categoryId !== '' || filtri.brandId !== '';
 
   let prazno = {
     title: 'Няма продукти',
@@ -538,46 +541,48 @@ export function ProduktiPage() {
           />
         </div>
       }
-      bulkBar={
-        mozheMasovo && (
-          <ProduktiMasovo
-            action={masovo}
-            onActionChange={setMasovo}
-            selected={izbrani}
-            onClear={() => setOtmetnati([])}
-            onMoved={({ moved, skipped }) => {
-              setOtmetnati([]);
-              setMasovo('');
-              setProblem(null);
-              setSaobshtenie(
-                skipped === 0
-                  ? `Преместени в кошчето: ${moved}.`
-                  : `Преместени в кошчето: ${moved}. Пропуснати: ${skipped}, вече ги няма или са в кошчето.`,
-              );
-            }}
-            onError={(greshka) => {
-              setSaobshtenie(null);
-              setProblem(opishiGreshka(greshka));
-            }}
-          />
-        )
-      }
       filters={
-        <ProduktiFiltri
-          filters={filtri}
-          onFiltersChange={(novi) => {
-            setFiltri(novi);
-            kamStranica(1);
-          }}
-          // Кошчето не е в менюто, затова там то стои на „без филтър“.
-          status={sastoyanie === V_KOSHCHETO ? '' : sastoyanie}
-          onStatusChange={(status) => kamAdres(napishiAdresa({ search: tarsene, status }))}
-          pending={bezDeystvie}
-          onPendingChange={setBezDeystvie}
-        />
+        <div className="prod-menyuta">
+          {mozheMasovo && (
+            <ProduktiMasovo
+              action={masovo}
+              onActionChange={setMasovo}
+              selected={izbrani}
+              onMoved={({ moved, skipped }) => {
+                setOtmetnati([]);
+                setMasovo('');
+                setProblem(null);
+                setSaobshtenie(
+                  skipped === 0
+                    ? `Преместени в кошчето: ${moved}.`
+                    : `Преместени в кошчето: ${moved}. Пропуснати: ${skipped}, вече ги няма или са в кошчето.`,
+                );
+              }}
+              onError={(greshka) => {
+                setSaobshtenie(null);
+                setProblem(opishiGreshka(greshka));
+              }}
+            />
+          )}
+
+          <ProduktiFiltri
+            filters={filtri}
+            onFiltersChange={(novi) => {
+              setFiltri(novi);
+              kamStranica(1);
+            }}
+            // Кошчето не е в менюто, затова там то стои на „без филтър“.
+            status={sastoyanie === V_KOSHCHETO ? '' : sastoyanie}
+            onStatusChange={(status) => kamAdres(napishiAdresa({ search: tarsene, status }))}
+            pending={bezDeystvie}
+            onPendingChange={setBezDeystvie}
+          />
+        </div>
       }
       resultsNote={
-        <>
+        <div className="prod-belezhki">
+          {mozheMasovo && <Izbrani broy={izbrani.length} onClear={() => setOtmetnati([])} />}
+
           <p className="prod-bez-deystvie" role="status">
             {oshteBezDeystvie.length > 0 && `Още без действие: ${oshteBezDeystvie.join(', ')}.`}
           </p>
@@ -606,7 +611,7 @@ export function ProduktiPage() {
               {problem}
             </p>
           )}
-        </>
+        </div>
       }
       // Докато няма отговор, няма и брой: „0 продукта“ би било невярно.
       totalLabel={(broy) => (data ? broyProdukti(broy) : '')}

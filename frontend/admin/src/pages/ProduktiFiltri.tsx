@@ -3,20 +3,17 @@ import { useQuery } from '@tanstack/react-query';
 import { splesni, vzemiDarvoto } from '../api/kategorii';
 import { MARKITE_NE_SE_ZAREDIHA, tarsiMarki } from '../api/marki';
 import { SASTOYANIYA_PRODUKTI } from '../api/produkti';
+import { ProduktiMenyu } from './ProduktiMenyu';
 
 /** Филтрите, които стигат до сървъра. Състоянието не е тук: то е в адреса. */
 export interface ProductFilterValues {
   categoryId: string;
-  includeSubcategories: boolean;
   brandId: string;
-  lowStock: boolean;
 }
 
 export const PRAZNI_FILTRI: ProductFilterValues = {
   categoryId: '',
-  includeSubcategories: true,
   brandId: '',
-  lowStock: false,
 };
 
 /**
@@ -46,34 +43,6 @@ export function izbraniBezDeystvie(izbrano: PendingFilterValues): string[] {
   return [VID, ...SLED_SASTOYANIETO].map(({ ime }) => ime).filter((ime) => izbrano[ime]);
 }
 
-interface MenyuProps {
-  /** Надписът е и името за екранния четец, и опцията „без филтър“. */
-  ime: string;
-  /** Друг текст на първата опция, когато списъкът го няма. */
-  prazno?: string;
-  value: string;
-  onChange: (value: string) => void;
-  opcii: { value: string; etiket: string }[];
-}
-
-function Menyu({ ime, prazno = ime, value, onChange, opcii }: MenyuProps) {
-  return (
-    <select
-      className="tabl__tarsene prod-menyu"
-      aria-label={ime}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">{prazno}</option>
-      {opcii.map((opciya) => (
-        <option key={opciya.value} value={opciya.value}>
-          {opciya.etiket}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 interface ProduktiFiltriProps {
   filters: ProductFilterValues;
   onFiltersChange: (filters: ProductFilterValues) => void;
@@ -84,7 +53,7 @@ interface ProduktiFiltriProps {
   onPendingChange: (pending: PendingFilterValues) => void;
 }
 
-/** Менютата и отметките над таблицата с продукти. */
+/** Менютата с филтри над таблицата с продукти. */
 export function ProduktiFiltri({
   filters,
   onFiltersChange,
@@ -117,73 +86,49 @@ export function ProduktiFiltri({
 
   function menyuBezDeystvie({ ime, opcii }: typeof VID) {
     return (
-      <Menyu
+      <ProduktiMenyu
         key={ime}
-        ime={ime}
+        label={ime}
         value={pending[ime] ?? ''}
         onChange={(value) => onPendingChange({ ...pending, [ime]: value })}
-        opcii={opcii.map((opciya) => ({ value: opciya, etiket: opciya }))}
+        options={opcii.map((opciya) => ({ value: opciya, label: opciya }))}
       />
     );
   }
 
   return (
     <>
-      <Menyu
-        ime="Категории"
+      <ProduktiMenyu
+        label="Категории"
         value={filters.categoryId}
         onChange={(categoryId) => onFiltersChange({ ...filters, categoryId })}
-        opcii={(darvo ? splesni(darvo) : []).map((red) => ({
+        options={(darvo ? splesni(darvo) : []).map((red) => ({
           value: red.vazel.id,
 
           // Тирето показва нивото: „Lamy“ под „Писалки с перо“ е различно от
           // „Lamy“ като корен, а отстъп с интервали в падащ списък не личи.
-          etiket: `${'— '.repeat(red.roditeli.length)}${red.vazel.name}`,
+          label: `${'— '.repeat(red.roditeli.length)}${red.vazel.name}`,
         }))}
       />
 
-      <Menyu
-        ime="Марки"
-        prazno={markiteGiNyama ? MARKITE_NE_SE_ZAREDIHA : undefined}
+      <ProduktiMenyu
+        label="Марки"
+        emptyLabel={markiteGiNyama ? MARKITE_NE_SE_ZAREDIHA : undefined}
         value={filters.brandId}
         onChange={(brandId) => onFiltersChange({ ...filters, brandId })}
-        opcii={(marki?.items ?? []).map((marka) => ({ value: marka.id, etiket: marka.name }))}
+        options={(marki?.items ?? []).map((marka) => ({ value: marka.id, label: marka.name }))}
       />
 
       {menyuBezDeystvie(VID)}
 
-      <Menyu
-        ime="Състояние"
+      <ProduktiMenyu
+        label="Състояние"
         value={status}
         onChange={onStatusChange}
-        opcii={SASTOYANIYA_PRODUKTI.map((edno) => ({ value: edno.kod, etiket: edno.etiket }))}
+        options={SASTOYANIYA_PRODUKTI.map((edno) => ({ value: edno.kod, label: edno.etiket }))}
       />
 
       {SLED_SASTOYANIETO.map(menyuBezDeystvie)}
-
-      <label className="prod-otmetka">
-        <input
-          type="checkbox"
-          checked={filters.includeSubcategories}
-          disabled={filters.categoryId === ''}
-          onChange={(event) =>
-            onFiltersChange({ ...filters, includeSubcategories: event.target.checked })
-          }
-        />
-        {/* Включено по подразбиране: филтър по „Писалки“, който не показва
-            онова в „Писалки / Lamy“, лъже всеки път, когато дървото има
-            повече от едно ниво. */}
-        с подкатегориите
-      </label>
-
-      <label className="prod-otmetka">
-        <input
-          type="checkbox"
-          checked={filters.lowStock}
-          onChange={(event) => onFiltersChange({ ...filters, lowStock: event.target.checked })}
-        />
-        под прага
-      </label>
     </>
   );
 }

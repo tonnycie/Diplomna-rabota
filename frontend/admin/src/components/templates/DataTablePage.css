@@ -43,16 +43,6 @@
   background: var(--white);
 }
 
-/* Цял ред в лентата: филтрите започват под него. */
-.tabl__lenta-red {
-  display: flex;
-  flex: 0 0 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
 /* Между лентата и таблицата: бележките вляво, страниците вдясно (Р174). */
 .tabl__nad {
   display: flex;
