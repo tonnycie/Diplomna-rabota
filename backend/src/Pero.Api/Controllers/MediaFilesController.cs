@@ -33,8 +33,9 @@ public class MediaFilesController : ApiControllerBase
     /// <summary>
     /// Версия по име. Без ограничение с регулярен израз на маршрута нарочно:
     /// то би повторило списъка с варианти на второ място и щеше да се
-    /// разминава с `MediaVariants` при всяка промяна. Непознатото име и без
-    /// това не се намира между версиите на записа и излиза като 404.
+    /// разминава с `MediaVariants` при всяка промяна. Непознатото име излиза
+    /// като 404 от услугата, а познато, което за тази снимка не е правено, дава
+    /// последната направена версия (Р184).
     /// </summary>
     [HttpGet("{id:guid}/{variant}")]
     public Task<IActionResult> Rendition(
@@ -65,6 +66,18 @@ public class MediaFilesController : ApiControllerBase
         // Файловете са чужди по произход. Без това заглавие SVG или HTML,
         // промъкнат с подпис на снимка, би се изпълнил в домейна на сайта.
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        if (fayl.Kind == MediaKind.Document)
+        {
+            // Документът се отваря в раздела, а името му се вижда при запазване
+            // (Р183). `SetHttpFileName` праща и `filename*`: без него името с
+            // кирилица пристига като въпросителни.
+            var razpolozhenie = new ContentDispositionHeaderValue("inline");
+
+            razpolozhenie.SetHttpFileName(fayl.FileName);
+
+            Response.Headers.ContentDisposition = razpolozhenie.ToString();
+        }
 
         return File(
             fayl.Content,

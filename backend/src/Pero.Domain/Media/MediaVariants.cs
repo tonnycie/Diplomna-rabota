@@ -40,6 +40,54 @@ public static class MediaVariants
     public static readonly string[] All = [Thumb, Card, Gallery, Zoom];
 
     /// <summary>
+    /// Пази ли версията движението на анимиран файл (решение Р184). Малките са
+    /// само първият кадър: списък, в който плочките мърдат, пречи на четенето.
+    /// </summary>
+    public static bool IsAnimated(string variant) => variant is Gallery or Zoom;
+
+    /// <summary>
+    /// Кои версии се правят за снимка с тази ширина. Подредени са по големина и
+    /// се спира на първата, която покрива целия оригинал: по-големите от нея
+    /// биха дали същия файл под друго име, защото обработката не увеличава.
+    ///
+    /// Анимираният файл стига винаги поне до <see cref="Gallery"/>. Иначе малък
+    /// GIF няма нито една анимирана версия.
+    /// </summary>
+    public static IReadOnlyList<string> For(int width, bool animated)
+    {
+        var nuzhni = new List<string>();
+
+        foreach (var variant in All)
+        {
+            nuzhni.Add(variant);
+
+            var pokriva = ShirochinaPoVariant[variant] >= width;
+
+            if (pokriva && (!animated || IsAnimated(variant)))
+            {
+                break;
+            }
+        }
+
+        return nuzhni;
+    }
+
+    /// <summary>
+    /// Коя версия да се върне на мястото на такава, която не е правена, защото
+    /// снимката е малка (Р184): последната направена. Null значи, че няма
+    /// никаква и остава оригиналът.
+    ///
+    /// По реда на <see cref="All"/>, а не по ширина. При GIF от 300 пиксела
+    /// `card` и `gallery` са еднакво широки, а движи се само втората.
+    /// </summary>
+    public static string? Fallback(IEnumerable<string> made)
+    {
+        var napraveni = made.ToHashSet(StringComparer.Ordinal);
+
+        return All.LastOrDefault(napraveni.Contains);
+    }
+
+    /// <summary>
     /// Размерът, до който се свива снимка с дадени размери. Никога не
     /// увеличава: снимка 300 пиксела широка, разтеглена до 1600, изглежда
     /// по-зле от липсваща и заема повече място от оригинала.

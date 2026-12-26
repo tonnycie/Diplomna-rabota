@@ -6,6 +6,7 @@ using Pero.Application.Common.Models;
 using Pero.Application.Seo;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
+using Pero.Domain.Media;
 using Pero.Domain.Seo;
 
 namespace Pero.Application.Catalog;
@@ -357,7 +358,9 @@ public class BrandService : IBrandService
             return null;
         }
 
-        var ima = await _context.MediaAssets.AnyAsync(red => red.Id == id, cancellationToken);
+        // И видът, не само съществуването: в библиотеката има и PDF (Р183).
+        var ima = await _context.MediaAssets.AnyAsync(
+            red => red.Id == id && red.Kind == MediaKind.Image, cancellationToken);
 
         return ima ? null : ("media.not_found", "Избраното лого го няма в библиотеката.");
     }

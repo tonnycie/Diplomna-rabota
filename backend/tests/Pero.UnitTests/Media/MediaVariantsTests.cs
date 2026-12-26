@@ -82,4 +82,47 @@ public class MediaVariantsTests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => MediaVariants.Smali(shirochina, visochina, tavan));
     }
+
+    [Theory]
+    [InlineData(2000, new[] { "thumb", "card", "gallery", "zoom" })]
+    [InlineData(801, new[] { "thumb", "card", "gallery", "zoom" })]
+    [InlineData(800, new[] { "thumb", "card", "gallery" })]
+    [InlineData(400, new[] { "thumb", "card" })]
+    [InlineData(160, new[] { "thumb" })]
+    public void Versii_se_pravyat_dokato_nyakoya_pokrie_shirinata(int shirochina, string[] ochakvani)
+    {
+        Assert.Equal(ochakvani, MediaVariants.For(shirochina, animated: false));
+    }
+
+    [Theory]
+    [InlineData(2000, new[] { "thumb", "card", "gallery", "zoom" })]
+    [InlineData(300, new[] { "thumb", "card", "gallery" })]
+    // И тук `card` се прави: без нея резервната версия за `/card` би била
+    // анимираната `gallery`, а плочките в списък не бива да мърдат (Р184).
+    [InlineData(100, new[] { "thumb", "card", "gallery" })]
+    public void Animiraniyat_fayl_vinagi_ima_gallery(int shirochina, string[] ochakvani)
+    {
+        Assert.Equal(ochakvani, MediaVariants.For(shirochina, animated: true));
+    }
+
+    [Fact]
+    public void Dvizhat_se_samo_golemite_versii()
+    {
+        Assert.Equal(
+            new[] { "gallery", "zoom" },
+            MediaVariants.All.Where(MediaVariants.IsAnimated).ToArray());
+    }
+
+    [Theory]
+    // Последната по РЕДА на `All`, както и да са подадени.
+    [InlineData(new[] { "gallery", "thumb", "card" }, "gallery")]
+    [InlineData(new[] { "card", "thumb" }, "card")]
+    [InlineData(new[] { "thumb" }, "thumb")]
+    [InlineData(new string[0], null)]
+    // Непознато име в базата не участва.
+    [InlineData(new[] { "ogromna", "thumb" }, "thumb")]
+    public void Rezervnata_versiya_e_poslednata_napravena(string[] napraveni, string? ochakvana)
+    {
+        Assert.Equal(ochakvana, MediaVariants.Fallback(napraveni));
+    }
 }

@@ -5,12 +5,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
 import {
   adresZaPlochka,
+  eDokument,
   kachiFayl,
   kakvoNeENaredSFayla,
+  PRIETI_FORMATI,
   PRIETI_TIPOVE,
   razmerPaleno,
+  TAVAN_BAYTOVE,
   tarsiMediya,
 } from '../api/media';
+import type { MediaListItem } from '../api/media';
 import { useOtlozheno } from '../hooks/useOtlozheno';
 import './MediyaPage.css';
 
@@ -154,17 +158,32 @@ export function MediyaPage() {
         <div>
           <h1 className="mediya__zaglavie">Медийна библиотека</h1>
           <p className="mediya__opisanie">
-            Снимките на магазина. Последно качените са отгоре.
+            Снимките и документите на магазина. Последно качените са отгоре.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="mediya__butone mediya__butone--glaven"
-          onClick={() => poleZaFayl.current?.click()}
-        >
-          Качи снимки
-        </button>
+        <div className="mediya__kachi">
+          <button
+            type="button"
+            className="mediya__butone mediya__butone--glaven"
+            aria-describedby="mediya-formati mediya-publichni"
+            onClick={() => poleZaFayl.current?.click()}
+          >
+            Качи файлове
+          </button>
+
+          <div className="mediya__belezhki">
+            <p id="mediya-formati">
+              {PRIETI_FORMATI}, до {razmerPaleno(TAVAN_BAYTOVE)}
+            </p>
+
+            {/* `/media/{id}` се отваря без вход, а PDF с товарителница или
+                фактура изглежда като подходящ за това място (Р182). */}
+            <p id="mediya-publichni" className="mediya__publichni">
+              Файловете тук са публични. Не качвай документи с данни на клиенти.
+            </p>
+          </div>
+        </div>
       </div>
 
       <input
@@ -274,7 +293,7 @@ export function MediyaPage() {
             <p>
               {error
                 ? 'Опресни страницата. Ако пак не стане, провери дали API-то работи.'
-                : 'Пусни снимки тук или натисни „Качи снимки“.'}
+                : 'Пусни файлове тук или натисни „Качи файлове“.'}
             </p>
           </div>
         ) : (
@@ -283,14 +302,7 @@ export function MediyaPage() {
               <li key={red.id}>
                 <Link className="mediya__plochka" to={`/mediya/${red.id}`}>
                   <span className="mediya__kadar">
-                    <img
-                      src={adresZaPlochka(red)}
-                      alt={red.altText ?? ''}
-                      width={red.width}
-                      height={red.height}
-                      loading="lazy"
-                      decoding="async"
-                    />
+                    <KadarNaPlochka red={red} />
                   </span>
 
                   <span className="mediya__plochka-ime" title={red.originalFileName}>
@@ -298,13 +310,12 @@ export function MediyaPage() {
                   </span>
 
                   <span className="mediya__plochka-red">
-                    <span>
-                      {red.width}×{red.height}
-                    </span>
+                    {/* Документът няма пиксели, а „0×0“ изглежда като счупен файл. */}
+                    <span>{eDokument(red) ? 'документ' : `${red.width}×${red.height}`}</span>
                     <span>{razmerPaleno(red.sizeBytes)}</span>
                   </span>
 
-                  {!red.altText && (
+                  {!red.altText && !eDokument(red) && (
                     // Липсващият алт текст се вижда още от решетката: той е
                     // част от Ф1.3 и се забравя точно защото нищо не го
                     // напомня, докато някой не отвори всяка снимка поред.
@@ -318,7 +329,7 @@ export function MediyaPage() {
 
         {vlachi && (
           <div className="mediya__pokrivalo" aria-hidden="true">
-            Пусни снимките тук
+            Пусни файловете тук
           </div>
         )}
       </div>
@@ -351,6 +362,27 @@ export function MediyaPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Какво стои в квадрата на плочката. За документ е надпис, а не `<img>`: PDF
+ * като снимка дава счупена картинка.
+ */
+function KadarNaPlochka({ red }: { red: MediaListItem }) {
+  if (eDokument(red)) {
+    return <span className="mediya__dokument">PDF</span>;
+  }
+
+  return (
+    <img
+      src={adresZaPlochka(red)}
+      alt={red.altText ?? ''}
+      width={red.width}
+      height={red.height}
+      loading="lazy"
+      decoding="async"
+    />
   );
 }
 

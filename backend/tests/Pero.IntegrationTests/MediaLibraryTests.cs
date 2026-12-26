@@ -392,6 +392,343 @@ public class MediaLibraryTests
         Assert.Equal(HttpStatusCode.NotFound, sled.StatusCode);
     }
 
+    // --- Липсващата версия (Д32) -------------------------------------------------
+
+    [Theory]
+    [InlineData(600, 400, "zoom", "gallery", 600)]
+    [InlineData(300, 200, "zoom", "card", 300)]
+    [InlineData(300, 200, "gallery", "card", 300)]
+    public async Task Nepravena_versiya_dava_poslednata_napravena(
+        int shirochina, int visochina, string iskana, string varnata, int poluchena)
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        var kachena = await KachiAsync(
+            klient, sesiya.AccessToken, Snimka(shirochina, visochina));
+
+        // Страницата на продукта иска точно `/zoom`, без да знае колко голяма
+        // е била снимката.
+        using var otgovor = await klient.GetAsync($"/media/{kachena.Media.Id}/{iskana}");
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+        Assert.Equal("image/webp", otgovor.Content.Headers.ContentType?.MediaType);
+
+        using var prochetena = new MagickImage(await otgovor.Content.ReadAsByteArrayAsync());
+
+        Assert.Equal((uint)poluchena, prochetena.Width);
+
+        // `ETag` е на НАИСТИНА върнатата версия, иначе двата адреса биха
+        // твърдели, че са различни файлове.
+        using var istinskata = await klient.GetAsync($"/media/{kachena.Media.Id}/{varnata}");
+
+        Assert.Equal(istinskata.Headers.ETag, otgovor.Headers.ETag);
+        Assert.Contains($"-{varnata}", otgovor.Headers.ETag?.Tag);
+
+        using var nepoznata = await klient.GetAsync($"/media/{kachena.Media.Id}/ogromna");
+
+        Assert.Equal(HttpStatusCode.NotFound, nepoznata.StatusCode);
+    }
+
+    // --- Анимацията по HTTP (Д29) -----------------------------------------------
+
+    [Fact]
+    public async Task Animiran_gif_ostava_animiran_v_golemite_versii()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        var kachena = await KachiAsync(
+            klient,
+            sesiya.AccessToken,
+            TestoviSnimki.Animatsiya(300, 200, MagickFormat.Gif, ton: 61),
+            "dvizhenie.gif",
+            "image/gif");
+
+        // `card` вече покрива ширината, но `gallery` се прави пак: иначе малък
+        // GIF няма нито една анимирана версия (Р184).
+        Assert.Equal(
+            new[] { "thumb", "card", "gallery" },
+            kachena.Media.Renditions
+                .Select(versiya => versiya.Variant)
+                .OrderBy(ime => Array.IndexOf(MediaVariants.All, ime))
+                .ToArray());
+
+        Assert.Equal((300, 200), (kachena.Media.Width, kachena.Media.Height));
+
+        Assert.Equal(3, await KadriAsync(klient, $"/media/{kachena.Media.Id}"));
+        Assert.Equal(1, await KadriAsync(klient, $"/media/{kachena.Media.Id}/thumb"));
+        Assert.Equal(1, await KadriAsync(klient, $"/media/{kachena.Media.Id}/card"));
+        Assert.Equal(3, await KadriAsync(klient, $"/media/{kachena.Media.Id}/gallery"));
+
+        // `zoom` не е правена. Връща се последната по РЕД, а не най-широката:
+        // `card` и `gallery` са еднакво широки, а движи се само втората.
+        Assert.Equal(3, await KadriAsync(klient, $"/media/{kachena.Media.Id}/zoom"));
+    }
+
+    [Fact]
+    public async Task Animatsiya_nad_tavana_se_otkazva()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        // Таванът е за всички кадри заедно: 4500 × 4000 × 3 = 54 милиона, а
+        // един кадър сам би минал.
+        var golyama = TestoviSnimki.SPlatno(
+            TestoviSnimki.Animatsiya(300, 200, MagickFormat.Gif, ton: 62), 4500, 4000);
+
+        // Малък файл с огромно платно: изравнен, всеки кадър би го заел цялото.
+        var platno = TestoviSnimki.SPlatno(
+            TestoviSnimki.Animatsiya(300, 200, MagickFormat.Gif, ton: 63), 9000, 9000);
+
+        foreach (var (fayl, razmer) in new[] { (golyama, "4500×4000"), (platno, "9000×9000") })
+        {
+            using var otgovor = await KachiOtgovorAsync(
+                klient, sesiya.AccessToken, fayl, "golyama.gif", "image/gif");
+
+            Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+
+            var problem = await otgovor.ProblemAsync();
+
+            Assert.Equal("media.too_many_pixels", problem?.Code);
+            Assert.Contains(razmer, problem?.Title);
+            Assert.Contains("3 кадъра", problem?.Title);
+        }
+    }
+
+    [Fact]
+    public async Task Animatsiya_s_prekaleno_shiroko_platno_se_otkazva()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        var fayl = TestoviSnimki.SPlatno(
+            TestoviSnimki.Animatsiya(300, 200, MagickFormat.Gif, ton: 64), 12_000, 200);
+
+        using var otgovor = await KachiOtgovorAsync(
+            klient, sesiya.AccessToken, fayl, "shiroka.gif", "image/gif");
+
+        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+
+        var problem = await otgovor.ProblemAsync();
+
+        Assert.Equal("media.too_large_dimensions", problem?.Code);
+        Assert.Contains("3 кадъра", problem?.Title);
+    }
+
+    // --- HEIC (Р183) ----------------------------------------------------------------
+
+    [Fact]
+    public async Task Heic_se_pazi_kato_jpeg()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        // Образецът се качва само тук. Втори тест със същите байтове би
+        // получил стария запис (Р16).
+        using var otgovor = await KachiOtgovorAsync(
+            klient,
+            sesiya.AccessToken,
+            Convert.FromBase64String(MediaProcessingTests.SnimkaHeicBase64),
+            "IMG_4821.HEIC",
+            // Празен тип: на Windows браузърът често не познава HEIC.
+            "application/octet-stream");
+
+        Assert.Equal(HttpStatusCode.Created, otgovor.StatusCode);
+
+        var kachena = await otgovor.Content.ReadFromJsonAsync<KachenoTyalo>();
+
+        Assert.Equal("image/jpeg", kachena!.Media.ContentType);
+        Assert.Equal("IMG_4821.HEIC", kachena.Media.OriginalFileName);
+        Assert.Equal("Image", kachena.Media.Kind);
+        Assert.Equal((48, 64), (kachena.Media.Width, kachena.Media.Height));
+
+        using var original = await klient.GetAsync($"/media/{kachena.Media.Id}");
+
+        Assert.Equal("image/jpeg", original.Content.Headers.ContentType?.MediaType);
+
+        using var snimka = new MagickImage(await original.Content.ReadAsByteArrayAsync());
+
+        Assert.Equal(MagickFormat.Jpeg, snimka.Format);
+    }
+
+    // --- PDF (Р183) -------------------------------------------------------------------
+
+    [Fact]
+    public async Task Pdf_se_pazi_kakavto_e()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        var baytove = Pdf();
+
+        using var parvo = await KachiOtgovorAsync(
+            klient, sesiya.AccessToken, baytove, "Гаранция Перо.pdf", "application/pdf");
+
+        Assert.Equal(HttpStatusCode.Created, parvo.StatusCode);
+
+        var kachen = await parvo.Content.ReadFromJsonAsync<KachenoTyalo>();
+
+        Assert.Equal("Document", kachen!.Media.Kind);
+        Assert.Equal("application/pdf", kachen.Media.ContentType);
+        Assert.Equal("Гаранция Перо.pdf", kachen.Media.OriginalFileName);
+        Assert.Equal((0, 0), (kachen.Media.Width, kachen.Media.Height));
+        Assert.Equal(baytove.Length, kachen.Media.SizeBytes);
+        Assert.Empty(kachen.Media.Renditions);
+
+        using var otvoren = await klient.GetAsync($"/media/{kachen.Media.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, otvoren.StatusCode);
+        Assert.Equal(baytove, await otvoren.Content.ReadAsByteArrayAsync());
+        Assert.Equal("application/pdf", otvoren.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", otvoren.Headers.GetValues("X-Content-Type-Options").Single());
+
+        // `inline`: отваря се в раздела, а не се сваля. Името се вижда при
+        // запазване и минава с кирилица през `filename*`.
+        var razpolozhenie = otvoren.Content.Headers.ContentDisposition;
+
+        Assert.Equal("inline", razpolozhenie?.DispositionType);
+        Assert.Equal("Гаранция Перо.pdf", razpolozhenie?.FileNameStar);
+
+        // Документът няма версии, а резервна също не бива да има.
+        foreach (var variant in MediaVariants.All.Append("ogromna"))
+        {
+            using var versiya = await klient.GetAsync($"/media/{kachen.Media.Id}/{variant}");
+
+            Assert.Equal(HttpStatusCode.NotFound, versiya.StatusCode);
+        }
+
+        // Второто качване връща същия запис (Р16).
+        using var vtoro = await KachiOtgovorAsync(
+            klient, sesiya.AccessToken, baytove, "drugo-ime.pdf", "application/pdf");
+
+        Assert.Equal(HttpStatusCode.OK, vtoro.StatusCode);
+
+        var povtoren = await vtoro.Content.ReadFromJsonAsync<KachenoTyalo>();
+
+        Assert.True(povtoren!.AlreadyExisted);
+        Assert.Equal(kachen.Media.Id, povtoren.Media.Id);
+
+        // Изтриването маха и файла от диска.
+        var pat = await _fabrika.SObhvatAsync(dostavchik =>
+            dostavchik.GetRequiredService<PeroDbContext>().MediaAssets
+                .Where(zapis => zapis.Id == kachen.Media.Id)
+                .Select(zapis => zapis.StoredPath)
+                .SingleAsync());
+
+        Assert.EndsWith(".pdf", pat);
+        Assert.True(await ImaFaylAsync(pat));
+
+        using var zayavka = TestoviPomoshtnitsi.Zayavka(
+            HttpMethod.Delete, $"/api/media/{kachen.Media.Id}", accessToken: sesiya.AccessToken);
+
+        using var iztrit = await klient.SendAsync(zayavka);
+
+        Assert.Equal(HttpStatusCode.NoContent, iztrit.StatusCode);
+        Assert.False(await ImaFaylAsync(pat));
+    }
+
+    [Fact]
+    public async Task Filtarat_po_vid_razdelya_snimkite_ot_dokumentite()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        // Общ белег в името, за да не пречат файловете на другите тестове.
+        var beleg = Guid.NewGuid().ToString("N");
+
+        var snimka = await KachiAsync(
+            klient, sesiya.AccessToken, Snimka(300, 200), $"{beleg}.jpg");
+        var pdf = await KachiAsync(
+            klient, sesiya.AccessToken, Pdf(), $"{beleg}.pdf", "application/pdf");
+
+        Assert.Equal([snimka.Media.Id], await TarsiAsync("Image"));
+        Assert.Equal([pdf.Media.Id], await TarsiAsync("Document"));
+
+        async Task<Guid[]> TarsiAsync(string vid)
+        {
+            using var zayavka = TestoviPomoshtnitsi.Zayavka(
+                HttpMethod.Get,
+                $"/api/media?kind={vid}&search={beleg}",
+                accessToken: sesiya.AccessToken);
+
+            using var otgovor = await klient.SendAsync(zayavka);
+
+            var stranica = await otgovor.Content.ReadFromJsonAsync<MediaStranicaTyalo>();
+
+            return [.. stranica!.Items.Select(red => red.Id)];
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(NeprietiFaylove))]
+    public async Task Drugite_formati_se_otkazvat(string ime, string tip, byte[] baytove)
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.UpravitelImeyl);
+
+        using var otgovor = await KachiOtgovorAsync(
+            klient, sesiya.AccessToken, baytove, ime, tip);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, otgovor.StatusCode);
+
+        var problem = await otgovor.ProblemAsync();
+
+        Assert.Equal("media.unsupported_type", problem?.Code);
+        Assert.Equal(
+            "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC и PDF.",
+            problem?.Title);
+    }
+
+    public static TheoryData<string, string, byte[]> NeprietiFaylove
+    {
+        get
+        {
+            byte[] zip = [0x50, 0x4B, 0x03, 0x04, 0x14, 0, 0x06, 0, 0x08, 0, 0, 0, 0x21, 0];
+
+            using var snimka = new MagickImage(MagickColors.Red, 64, 64);
+
+            // BMP и TIFF са истински, не само подписи: библиотеката ги чете без
+            // проблем и отказът трябва да дойде преди нея.
+            return new()
+            {
+                { "logo.svg", "image/svg+xml", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray() },
+                { "video.mp4", "video/mp4", [0, 0, 0, 0x18, .. "ftypmp42"u8, 0, 0, 0, 0, .. "mp42isom"u8] },
+                { "video.webm", "video/webm", [0x1A, 0x45, 0xDF, 0xA3, 0x01, 0, 0, 0, 0, 0, 0, 0x1F] },
+                { "model.glb", "model/gltf-binary", [.. "glTF"u8, 2, 0, 0, 0, 0, 1, 0, 0] },
+                { "snimka.bmp", "image/bmp", snimka.ToByteArray(MagickFormat.Bmp) },
+                { "snimka.tiff", "image/tiff", snimka.ToByteArray(MagickFormat.Tiff) },
+                { "dogovor.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", zip },
+                { "ceni.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", zip },
+            };
+        }
+    }
+
+    /// <summary>
+    /// Най-малкото, което минава за PDF, с различно съдържание при всяко
+    /// извикване: еднакъв файл би върнал записа на друг тест (Р16).
+    /// </summary>
+    private static byte[] Pdf() =>
+        System.Text.Encoding.UTF8.GetBytes(
+            $"%PDF-1.4\n% {Guid.NewGuid()} проба\n1 0 obj<</Type/Catalog>>endobj\n"
+            + "trailer<</Root 1 0 R>>\n%%EOF\n");
+
+    private Task<bool> ImaFaylAsync(string pat) =>
+        _fabrika.SObhvatAsync(dostavchik => Task.FromResult(
+            dostavchik.GetRequiredService<IMediaStorage>().Exists(pat)));
+
+    private static async Task<int> KadriAsync(HttpClient klient, string adres)
+    {
+        using var otgovor = await klient.GetAsync(adres);
+
+        otgovor.EnsureSuccessStatusCode();
+
+        using var kadri = new MagickImageCollection(
+            await otgovor.Content.ReadAsByteArrayAsync());
+
+        return kadri.Count;
+    }
+
     /// <summary>
     /// JPEG с еднороден цвят, различен при всяко извикване. Различен е
     /// нарочно: базата се чисти веднъж на пускане, а дедупликацията по хеш
@@ -414,9 +751,11 @@ public class MediaLibraryTests
     private static async Task<KachenoTyalo> KachiAsync(
         HttpClient klient,
         string token,
-        byte[] baytove)
+        byte[] baytove,
+        string ime = "snimka.jpg",
+        string tip = "image/jpeg")
     {
-        using var otgovor = await KachiOtgovorAsync(klient, token, baytove);
+        using var otgovor = await KachiOtgovorAsync(klient, token, baytove, ime, tip);
 
         otgovor.EnsureSuccessStatusCode();
 

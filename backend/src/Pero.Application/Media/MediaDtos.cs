@@ -1,3 +1,5 @@
+using Pero.Domain.Media;
+
 namespace Pero.Application.Media;
 
 /// <summary>Ред в библиотеката — толкова, колкото трябва на решетката с плочки.</summary>
@@ -61,8 +63,12 @@ public record MediaUploadResult(MediaDetail Media, bool AlreadyExisted);
 /// контролера: той не знае, че хешът е на целия запис и че две версии на един
 /// запис имат едно и също SHA — с общ ETag браузърът би показал миниатюрата
 /// там, където се иска голямата снимка.
+///
+/// `Kind` казва на контролера дали да прати и името: документът се отваря и се
+/// запазва, а името на снимка никой не вижда.
 /// </summary>
 public record MediaFile(
+    MediaKind Kind,
     Stream Content,
     string ContentType,
     string FileName,

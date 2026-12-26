@@ -6,9 +6,46 @@
 
 .mediya__glava {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+}
+
+/* Бутонът и бележките под него. На широк екран са вдясно, а когато не се
+   поберат до заглавието, минават под него и се подравняват вляво. */
+.mediya__kachi {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  text-align: right;
+}
+
+.mediya__belezhki {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+.mediya__belezhki p {
+  margin: 0;
+}
+
+.mediya__publichni {
+  color: var(--gold-dark);
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .mediya__kachi {
+    flex-basis: 100%;
+    align-items: flex-start;
+    text-align: left;
+  }
 }
 
 .mediya__zaglavie {
@@ -217,6 +254,18 @@
   /* contain, не cover: в библиотеката човек търси коя снимка е, а
      изрязването отрязва точно това, по което я познава. */
   object-fit: contain;
+}
+
+/* Документ вместо снимка: същият квадрат, за да не се разместят плочките. */
+.mediya__dokument {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--ink2);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .mediya__plochka-ime {
