@@ -1,3 +1,5 @@
+import { evro } from '@shared/pari';
+
 import { api } from './client';
 import type { PagedResult } from './client';
 
@@ -275,18 +277,18 @@ export function skriyProdukt(id: string): Promise<ProductDetail> {
 }
 
 /**
- * Цената „от–до“ за таблицата. Продукт с един вариант показва едно число;
- * с няколко — обхвата, защото „от 749 лв.“ без горна граница казва по-малко
- * от „749 – 899 лв.“, когато разликата е в перото.
+ * Цената „от–до“ за таблицата, в евро (Р48). Продукт с един вариант показва
+ * едно число; с няколко — обхвата, защото „от 749,00 €“ без горна граница
+ * казва по-малко от „749,00 € – 899,00 €“, когато разликата е в перото.
  */
-export function cenoviObhvat(red: ProductListItem, pari: Intl.NumberFormat): string {
+export function cenoviObhvat(red: ProductListItem): string {
   if (red.minPrice === null) {
     return '—';
   }
 
   if (red.maxPrice === null || red.maxPrice === red.minPrice) {
-    return pari.format(red.minPrice);
+    return evro(red.minPrice);
   }
 
-  return `${pari.format(red.minPrice)} – ${pari.format(red.maxPrice)}`;
+  return `${evro(red.minPrice)} – ${evro(red.maxPrice)}`;
 }

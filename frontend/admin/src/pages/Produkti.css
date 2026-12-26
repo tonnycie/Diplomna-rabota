@@ -400,6 +400,11 @@
   font-size: 13px;
 }
 
+/* Знакът за евро не се отделя от числото си в тясна колона. */
+.prod-suma {
+  white-space: nowrap;
+}
+
 .prod-variant-polya {
   margin-top: 12px;
 }

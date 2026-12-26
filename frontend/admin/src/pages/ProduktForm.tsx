@@ -593,7 +593,7 @@ export function ProduktForm() {
               )}
             </Pole>
 
-            <Pole id="cena" label="Цена, лв." error={poPoleta.price}>
+            <Pole id="cena" label="Цена, €" error={poPoleta.price}>
               {(rekviziti) => (
                 <input
                   {...rekviziti}
@@ -657,7 +657,7 @@ export function ProduktForm() {
               )}
             </Pole>
 
-            <Pole id="gravirane-cena" label="Цена, лв." error={poPoleta.engravingPrice}>
+            <Pole id="gravirane-cena" label="Цена, €" error={poPoleta.engravingPrice}>
               {(rekviziti) => (
                 <input
                   {...rekviziti}

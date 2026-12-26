@@ -33,12 +33,6 @@ const PRODUKTI_NA_STRANICA = 100;
 /** Етикети в реда, преди „+N“. Останалите са в подсказката (Р172). */
 const ETIKETI_V_REDA = 3;
 
-const PARI = new Intl.NumberFormat('bg-BG', {
-  style: 'currency',
-  currency: 'BGN',
-  maximumFractionDigits: 2,
-});
-
 /** Дълъг текст с многоточие; целият е в подсказката. */
 function Otryazan({ tekst }: { tekst: string }) {
   return (
@@ -121,7 +115,7 @@ const KOLONI: (TableColumn<ProductListItem> & { visible: boolean })[] = [
     visible: true,
     sortable: true,
     align: 'right',
-    render: (red) => cenoviObhvat(red, PARI),
+    render: (red) => cenoviObhvat(red),
   },
   {
     key: 'categoryName',
