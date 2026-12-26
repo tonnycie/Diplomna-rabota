@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
@@ -27,8 +28,8 @@ import { TarsachkaNaProdukti } from '../components/TarsachkaNaProdukti';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
 import { useIzgled } from '../hooks/useIzgled';
-import { useVrashtane } from '../hooks/useVrashtane';
 import { podrazbiranIzgled } from '../izgledNaTablica';
+import { ProduktDeystviya } from './ProduktDeystviya';
 import { izbraniBezDeystvie, PRAZNI_FILTRI, ProduktiFiltri } from './ProduktiFiltri';
 import type { PendingFilterValues } from './ProduktiFiltri';
 import { Izbrani, MASOVO_REDAKTIRANE, ProduktiMasovo } from './ProduktiMasovo';
@@ -45,10 +46,11 @@ const ETIKETI_V_REDA = 3;
 const POZNATI_SASTOYANIYA = [...SASTOYANIYA_PRODUKTI.map((edno) => edno.kod), V_KOSHCHETO];
 
 const SKRITI = 'Hidden';
+const IZCHERPANI = 'Discontinued';
 
 /**
- * Редът под заглавието (Р175, Р176): по един таб за всяко състояние, за да се
- * вижда къде е отишъл върнатият от кошчето. „Скрити“ не стои винаги — виж
+ * Редът под заглавието (Р175, Р176, Р178): по един таб за всяко състояние, за
+ * да се вижда къде е отишъл върнатият от кошчето. „Скрити“ не стои винаги — виж
  * `tabove` в екрана.
  */
 const SASTOYANIYA_V_REDA: { status: string; ime: string; broyach: keyof ProductCounts }[] = [
@@ -56,6 +58,7 @@ const SASTOYANIYA_V_REDA: { status: string; ime: string; broyach: keyof ProductC
   { status: 'Published', ime: 'Публикувани', broyach: 'published' },
   { status: 'Draft', ime: 'Чернови', broyach: 'drafts' },
   { status: SKRITI, ime: 'Скрити', broyach: 'hidden' },
+  { status: IZCHERPANI, ime: 'Изчерпани', broyach: 'discontinued' },
   { status: V_KOSHCHETO, ime: 'Кошче', broyach: 'trashed' },
 ];
 
@@ -228,10 +231,19 @@ const KOLONI: (TableColumn<ProductListItem> & { visible: boolean })[] = [
 
 const PODRAZBIRAN_IZGLED = podrazbiranIzgled(KOLONI, PRODUKTI_NA_STRANICA);
 
-/** Името. Марката под него стои само докато няма своя колона. */
+/** Връзката с името: там отива фокусът, когато редът с действието изчезне. */
+function idNaImeto(produkt: string): string {
+  return `produkt-${produkt}`;
+}
+
+/**
+ * Името, а под него редът с действията (Р179). Марката под името стои само
+ * докато няма своя колона.
+ */
 function kolonaProdukt(
   markataEVKolona: boolean,
   sastoyanieNaVrazkata: ProductLinkState,
+  deystviya: (red: ProductListItem) => ReactNode,
 ): TableColumn<ProductListItem> {
   return {
     key: PODREDBA_PRODUKTI.name,
@@ -243,8 +255,9 @@ function kolonaProdukt(
         .join(' · ');
 
       return (
-        <span className="prod-ime">
+        <div className="prod-ime">
           <Link
+            id={idNaImeto(red.id)}
             to={`/produkti/${red.id}`}
             state={sastoyanieNaVrazkata}
             className="tabl__vrazka"
@@ -252,7 +265,8 @@ function kolonaProdukt(
             {red.name}
           </Link>
           {podImeto && <span className="prod-ime__red">{podImeto}</span>}
-        </span>
+          {deystviya(red)}
+        </div>
       );
     },
   };
@@ -280,6 +294,8 @@ export function ProduktiPage() {
   const [otmetnati, setOtmetnati] = useState<string[]>([]);
   const [saobshtenie, setSaobshtenie] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [posledenRed, setPosledenRed] = useState<{ id: string; myasto: number } | null>(null);
+  const tekushtTabRef = useRef<HTMLAnchorElement>(null);
   const [predishen, setPredishen] = useState({ klyuch: adres.key, tarsene, sastoyanie });
 
   // При рендирането, не в `useEffect`: той се изпълнява след първата заявка,
@@ -293,6 +309,7 @@ export function ProduktiPage() {
     setPredishen({ klyuch: adres.key, tarsene, sastoyanie });
     setSaobshtenie(null);
     setProblem(null);
+    setPosledenRed(null);
 
     if (chisti) {
       setFiltri(PRAZNI_FILTRI);
@@ -360,17 +377,6 @@ export function ProduktiPage() {
       status !== SKRITI || sastoyanie === SKRITI || (broyachi && broyachi.hidden > 0),
   );
 
-  const varni = useVrashtane({
-    onSuccess: (produkt) => {
-      setProblem(null);
-      setSaobshtenie(`„${produkt.name}“ е върнат като чернова.`);
-    },
-    onError: (greshka) => {
-      setSaobshtenie(null);
-      setProblem(opishiGreshka(greshka, 'Продуктът го няма.'));
-    },
-  });
-
   // Изпразнената последна страница вече не съществува — преместени или върнати
   // са всичките ѝ редове. Без това списък с още сто продукта би казал, че е
   // празен. Празният списък е с нула страници, а първата съществува винаги.
@@ -383,6 +389,7 @@ export function ProduktiPage() {
     setPage(nomer);
     setSaobshtenie(null);
     setProblem(null);
+    setPosledenRed(null);
   }
 
   /** Подредбата се сменя на сървъра; същият бутон втори път обръща посоката. */
@@ -419,42 +426,60 @@ export function ProduktiPage() {
     kamStranica(1);
   }
 
+  const redove = data?.items ?? [];
+
+  /** Краят на действие от реда: или съобщение, или отказ. */
+  function priklyuchi(id: string, dobre: string | null, otkaz: string | null) {
+    setSaobshtenie(dobre);
+    setProblem(otkaz);
+    setPosledenRed({ id, myasto: redove.findIndex((red) => red.id === id) });
+  }
+
+  // Редът с действието изчезва след него и отнася фокуса със себе си, а човек с
+  // клавиатура би започнал от началото на страницата. Отива на същия ред, докато
+  // го има, после на онзи, който е дошъл на мястото му, а в празен списък — на
+  // избрания таб. Фокус, който вече е другаде, не се мести.
+  useEffect(() => {
+    if (!posledenRed) {
+      return;
+    }
+
+    const ostava = data?.items.some((red) => red.id === posledenRed.id) ?? false;
+
+    if (document.activeElement === document.body) {
+      const naMyastoto = data?.items[Math.min(posledenRed.myasto, data.items.length - 1)];
+      const kam = ostava ? posledenRed.id : naMyastoto?.id;
+
+      (kam ? document.getElementById(idNaImeto(kam)) : tekushtTabRef.current)?.focus();
+    }
+
+    if (!ostava) {
+      setPosledenRed(null);
+    }
+  }, [posledenRed, data]);
+
   const columns: TableColumn<ProductListItem>[] = KOLONI.filter(
     (kolona) => izgled.columns[kolona.key],
   );
+
+  const sastoyanieNaVrazkata: ProductLinkState = { list: `${adres.pathname}${adres.search}` };
 
   // „Продукт“ стои след снимката, а без нея е първа.
   columns.splice(
     izgled.columns[KOLONA_SNIMKA] ? 1 : 0,
     0,
-    kolonaProdukt(izgled.columns[KOLONA_MARKA] ?? false, {
-      list: `${adres.pathname}${adres.search}`,
-    }),
+    kolonaProdukt(izgled.columns[KOLONA_MARKA] ?? false, sastoyanieNaVrazkata, (red) => (
+      <ProduktDeystviya
+        product={red}
+        canWrite={mozheDaPishe}
+        linkState={sastoyanieNaVrazkata}
+        onDone={(dobre) => priklyuchi(red.id, dobre, null)}
+        onError={(greshka) =>
+          priklyuchi(red.id, null, opishiGreshka(greshka, 'Продуктът го няма.'))
+        }
+      />
+    )),
   );
-
-  const redove = data?.items ?? [];
-
-  // По реда, не по избраното състояние: докато новите редове пътуват, на екрана
-  // стоят старите. Не е в `KOLONI` — там са колоните с отметка.
-  if (mozheDaPishe && redove.some((red) => red.status === V_KOSHCHETO)) {
-    columns.push({
-      key: 'vrashtane',
-      header: '',
-      align: 'right',
-      render: (red) =>
-        red.status === V_KOSHCHETO && (
-          <button
-            type="button"
-            className="tabl__butone"
-            aria-label={`Върни ${red.name}`}
-            disabled={varni.isPending && varni.variables === red.id}
-            onClick={() => varni.mutate(red.id)}
-          >
-            Върни
-          </button>
-        ),
-    });
-  }
 
   // В кошчето няма масово действие, затова няма и какво да се отмята.
   const mozheMasovo = mozheDaPishe && sastoyanie !== V_KOSHCHETO;
@@ -490,6 +515,11 @@ export function ProduktiPage() {
     prazno = {
       title: `Няма продукти по „${tarsene}“.`,
       hint: 'Провери думата или изчисти търсенето и филтрите.',
+    };
+  } else if (sastoyanie === IZCHERPANI && !imaFiltri) {
+    prazno = {
+      title: 'Няма изчерпани продукти',
+      hint: 'Тук отиват продуктите, които не могат да се изтрият, защото са поръчвани или имат движение в склада.',
     };
   } else if (sastoyanie === V_KOSHCHETO && !imaFiltri) {
     prazno = {
@@ -537,6 +567,7 @@ export function ProduktiPage() {
               // отваря двайсет реда и числото лъже.
               <Link
                 key={ime}
+                ref={status === sastoyanie ? tekushtTabRef : undefined}
                 to={napishiAdresa({ search: '', status })}
                 state={BEZ_FILTRI}
                 className="prod-red__vrazka"

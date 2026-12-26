@@ -167,6 +167,17 @@ const router = createBrowserRouter([
         ),
       },
       {
+        // Формата за нов продукт, попълнена от друг (Р180). Ид-то е в пътя, не
+        // в `?…`: пазачът за незаписани промени сравнява само пътя и „Добави
+        // нов продукт“ от менюто би изтрило написаното без въпрос.
+        path: 'produkti/nov/kopie/:originalId',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <ProduktForm key="kopie" />
+          </ProtectedRoute>
+        ),
+      },
+      {
         // Трите роли: четенето е под „служител“, защото блог статия сочи към
         // продукт. Самата форма заключва полетата за редактора.
         path: 'produkti/:id',

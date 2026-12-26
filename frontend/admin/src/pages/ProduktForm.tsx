@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { spisakOt } from '../adresNaProduktite';
@@ -18,9 +18,11 @@ import {
 } from '../api/produkti';
 import type { ProductDetail, ProductUpdate } from '../api/produkti';
 import { tarsiTagove } from '../api/tagove';
+import { vzemiVariantite } from '../api/varianti';
+import type { VariantItem } from '../api/varianti';
 import { Pole } from '../components/Pole';
 import { PODSKAZKA_ZA_HTML, RedaktorNaTekst } from '../components/RedaktorNaTekst';
-import { kamProdukt } from '../vitrina';
+import { imaStranicaVMagazina, kamProdukt } from '../vitrina';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
 import { ROLES, useAuth } from '../auth/AuthProvider';
@@ -116,6 +118,31 @@ function otZapisa(zapis: ProductDetail): Stoynosti {
   };
 }
 
+/** Оригиналът, прочетен заедно с вариантите си. */
+interface Kopie {
+  original: ProductDetail;
+  varianti: VariantItem[];
+}
+
+const NAY_DALGO_IME = 200;
+const KRAY_NA_KOPIETO = '-Копие';
+
+/**
+ * Данните на оригинала с три разлики (Р180): името казва, че е копие, а адресът
+ * и артикулният номер са празни, защото са уникални в целия магазин. Дългото име
+ * се реже отпред, за да остане краят му.
+ */
+function zaKopie({ original, varianti }: Kopie): Stoynosti {
+  const edinstven = varianti.length === 1 ? varianti[0] : undefined;
+
+  return {
+    ...otZapisa(original),
+    name: original.name.slice(0, NAY_DALGO_IME - KRAY_NA_KOPIETO.length) + KRAY_NA_KOPIETO,
+    slug: '',
+    ...(edinstven && { price: String(edinstven.price), stock: String(edinstven.stock) }),
+  };
+}
+
 function prazno(stoynost: string): string | null {
   const izchisteno = stoynost.trim();
 
@@ -203,17 +230,65 @@ const POLETA_PO_TAB: Record<string, string[]> = {
 const NAY_MNOGO = 200;
 
 /**
- * Друг продукт е друга форма. Маршрутът `produkti/:id` е без ключ и React пази
- * състоянието при смяна на ид: без този тук написаното за единия продукт би се
- * сляло със записа на другия.
+ * Друг продукт е друга форма. Маршрутите с ид са без ключ за него и React пази
+ * състоянието при смяната му: без ключовете тук написаното за единия продукт би
+ * се сляло със записа на другия. Същото важи и от копие към копие.
  */
 export function ProduktForm() {
-  const { id } = useParams();
+  const { id, originalId } = useParams();
 
-  return <Forma key={id ?? 'nov'} id={id} />;
+  return originalId ? (
+    <FormaZaKopie key={originalId} originalId={originalId} />
+  ) : (
+    <Forma key={id ?? 'nov'} id={id} />
+  );
 }
 
-function Forma({ id }: { id: string | undefined }) {
+/**
+ * Чака оригинала и чак тогава рисува формата (Р180). Попълнена по-късно, с
+ * ефект, тя би презаписала написаното при всяко презареждане.
+ */
+function FormaZaKopie({ originalId }: { originalId: string }) {
+  const adres = useLocation();
+
+  const kopie = useQuery({
+    queryKey: ['produkt-za-kopie', originalId],
+    queryFn: async (): Promise<Kopie> => {
+      const [original, varianti] = await Promise.all([
+        vzemiProdukt(originalId),
+        vzemiVariantite(originalId),
+      ]);
+
+      return { original, varianti };
+    },
+
+    // Прясно при всяко отваряне и нито веднъж след него: копието е на онова,
+    // което сървърът има сега, а не на запомненото отпреди половин минута.
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+
+  if (kopie.isPending) {
+    return <p className="taks-forma__sastoyanie">Зарежда…</p>;
+  }
+
+  if (kopie.isError || kopie.data.original.status === V_KOSHCHETO) {
+    const nyamaGo = 'Оригиналът го няма или е в кошчето, затова няма от какво да се направи копие.';
+
+    return (
+      <p className="taks-forma__sastoyanie taks-forma__sastoyanie--greshka">
+        {kopie.isError ? opishiGreshka(kopie.error, nyamaGo) : nyamaGo}{' '}
+        <Link to={spisakOt(adres.state)} className="prod-lenta__vrazka">
+          Към продуктите
+        </Link>
+      </p>
+    );
+  }
+
+  return <Forma id={undefined} kopie={kopie.data} />;
+}
+
+function Forma({ id, kopie }: { id: string | undefined; kopie?: Kopie }) {
   const navigirai = useNavigate();
   const adres = useLocation();
   const kesh = useQueryClient();
@@ -223,8 +298,12 @@ function Forma({ id }: { id: string | undefined }) {
   const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
 
   // Заедно, не в две състояния: сливането чете и двете и трябва да ги види от
-  // един и същ миг. `osnova` е последният приет запис.
-  const [{ osnova, stoynosti }, setForma] = useState({ osnova: PRAZEN, stoynosti: PRAZEN });
+  // един и същ миг. `osnova` е последният приет запис. При копие тя е празната
+  // форма: в базата още няма нищо и излизането трябва да пита от първия миг.
+  const [{ osnova, stoynosti }, setForma] = useState(() => ({
+    osnova: PRAZEN,
+    stoynosti: kopie ? zaKopie(kopie) : PRAZEN,
+  }));
   const [sazdaden, setSazdaden] = useState<string | null>(null);
   const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -296,11 +375,19 @@ function Forma({ id }: { id: string | undefined }) {
   // и съвместимостта искат ид. Тръгва от ефект, не от `onSuccess`: предпазителят
   // за незаписани промени помни последното рендиране и иначе спира и записаното
   // (Д21).
+  //
+  // Копието замества записа си в историята: „Назад“ иначе отваря попълнената
+  // форма втори път и второ „Запази“ прави второ копие.
+  const zamestva = kopie !== undefined;
+
   useEffect(() => {
     if (sazdaden) {
-      navigirai(`/produkti/${sazdaden}`);
+      navigirai(
+        `/produkti/${sazdaden}`,
+        zamestva ? { replace: true, state: adres.state } : undefined,
+      );
     }
-  }, [sazdaden, navigirai]);
+  }, [sazdaden, navigirai, zamestva, adres.state]);
 
   const promeneno = imaPromeni(osnova, stoynosti);
 
@@ -369,6 +456,7 @@ function Forma({ id }: { id: string | undefined }) {
           sku: prazno(izprateni.sku),
           price: chislo(izprateni.price),
           stock: chislo(izprateni.stock),
+          ...(kopie && { copyFromId: kopie.original.id }),
         });
 
     priemi(rezultat, izprateni);
@@ -454,6 +542,9 @@ function Forma({ id }: { id: string | undefined }) {
     );
   }
 
+  // Полетата на първия вариант важат само когато той е единственият.
+  const kopiranite = kopie?.varianti.length ?? 0;
+
   const redoveNaDarvoto = darvo.data ? splesni(darvo.data) : [];
 
   const osnovni = (
@@ -465,7 +556,7 @@ function Forma({ id }: { id: string | undefined }) {
             className="forma__vhod"
             type="text"
             value={stoynosti.name}
-            maxLength={200}
+            maxLength={NAY_DALGO_IME}
             onChange={(event) => postavi({ name: event.target.value })}
           />
         )}
@@ -633,7 +724,18 @@ function Forma({ id }: { id: string | undefined }) {
         )}
       </fieldset>
 
-      {nov && (
+      {kopiranite > 1 && (
+        <fieldset className="prod-fieldset">
+          <legend className="forma__etiket">Варианти</legend>
+
+          <p className="forma__podskazka">
+            Копират се {kopiranite} варианта с цените и наличностите им.
+            Артикулните номера се попълват след записа, в „Варианти“.
+          </p>
+        </fieldset>
+      )}
+
+      {nov && kopiranite <= 1 && (
         <fieldset className="prod-fieldset">
           <legend className="forma__etiket">Първият вариант</legend>
 
@@ -867,8 +969,6 @@ function Forma({ id }: { id: string | undefined }) {
     </>
   );
 
-  const vKoshcheto = zapis.data?.status === V_KOSHCHETO;
-
   const seo = (
     <>
       <Pole
@@ -909,14 +1009,12 @@ function Forma({ id }: { id: string | undefined }) {
 
       <p className="forma__podskazka">
         Адресът на витрината ще е <code>/produkt/{stoynosti.slug || '…'}</code>
-        {!nov && !vKoshcheto && stoynosti.slug !== '' && (
+        {imaStranicaVMagazina(zapis.data?.status ?? '') && stoynosti.slug !== '' && (
           <>
             {' · '}
-            {/* Етап 7: човекът вижда страницата си. Чернова и скрит продукт
-                също се отварят — адресът им връща страница с `noindex`,
-                вместо 404, точно за да може да се прегледа преди
-                публикуване. Продуктът в кошчето е 404 или 410 (Р173),
-                затова за него връзката я няма. */}
+            {/* Етап 7: човекът вижда страницата си, и черновата, преди да я
+                публикува. За свален продукт връзката я няма: няма и страница
+                (Д26). */}
             <a href={kamProdukt(stoynosti.slug)} target="_blank" rel="noreferrer">
               Виж в магазина
             </a>
@@ -1004,9 +1102,11 @@ function Forma({ id }: { id: string | undefined }) {
         <FormPage
           title={nov ? 'Нов продукт' : (zapis.data?.name ?? 'Продукт')}
           description={
-            nov
-              ? 'Продуктът се създава като чернова. Галерията, вариантите и спецификациите идват след първия запис.'
-              : undefined
+            kopie
+              ? `Копие на „${kopie.original.name}“. Снимките, вариантите, спецификациите и съвместимостта се копират, когато натиснеш „Запази“.`
+              : nov
+                ? 'Продуктът се създава като чернова. Галерията, вариантите и спецификациите идват след първия запис.'
+                : undefined
           }
           tabs={tabove}
           activeTab={tab}

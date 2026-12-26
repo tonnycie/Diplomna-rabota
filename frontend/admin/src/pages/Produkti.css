@@ -37,6 +37,81 @@
   line-height: 1.4;
 }
 
+/*
+ * Редът с ID и действията под името (Р179). Скрит е с `opacity`, не с `display`:
+ * мястото му стои запазено и редът на таблицата не подскача, а с Tab пак се стига
+ * до действията. Нулевата ширина го вади от сметката за колоната: клетките са на
+ * един ред и шестте надписа иначе биха я разтеглили.
+ */
+.prod-deystviya {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 7px;
+  width: 0;
+  min-width: 100%;
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0;
+}
+
+/* Най-тясното с петцифрено ID: шестте действия са на два реда, двете в кошчето
+   на един. Премерено с шрифта на панела. */
+.prod-deystviya--vsichki {
+  min-width: max(100%, 288px);
+}
+
+.prod-deystviya--koshche {
+  min-width: max(100%, 246px);
+}
+
+tr:hover .prod-deystviya,
+tr:focus-within .prod-deystviya {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .prod-deystviya {
+    opacity: 1;
+  }
+}
+
+.prod-deystviya > a,
+.prod-deystviya > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-dark);
+  font: inherit;
+  cursor: pointer;
+}
+
+.prod-deystviya > a:hover,
+.prod-deystviya > button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prod-deystviya > .prod-deystviya__opasno {
+  color: var(--error);
+}
+
+.prod-deystviya > [aria-disabled='true'] {
+  color: var(--placeholder);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.prod-deystviya[aria-busy='true'] > * {
+  cursor: progress;
+}
+
+/* Чертата е рамка, не знак в текста, и стои след името — както при табовете. */
+.prod-deystviya > :not(:last-child) {
+  padding-right: 7px;
+  border-right: 1px solid var(--line);
+}
+
 /* Буквата на типа. Цялото име не се чете в колона, но стои в подсказката. */
 .prod-vid {
   display: inline-block;
@@ -92,6 +167,14 @@
 
 .prod-sastoyanie--hidden {
   border-color: var(--line);
+  color: var(--ink2);
+}
+
+/* Пълната рамка го дели от „Скрит“: и двата не се продават, но този остава
+   заради историята си. */
+.prod-sastoyanie--discontinued {
+  border-color: var(--ink2);
+  background: var(--white);
   color: var(--ink2);
 }
 

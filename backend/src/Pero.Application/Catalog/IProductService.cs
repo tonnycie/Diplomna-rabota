@@ -8,7 +8,7 @@ public interface IProductService
         ProductQuery query,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Колко са всички без кошчето, публикуваните и тези в кошчето (Р173).</summary>
+    /// <summary>Колко са всички без кошчето и колко са във всяко състояние (Р173).</summary>
     Task<ProductCounts> CountsAsync(CancellationToken cancellationToken = default);
 
     Task<Result<ProductDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default);
@@ -22,7 +22,14 @@ public interface IProductService
         ProductUpdateRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<Result<bool>> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Трие окончателно, само от кошчето (Р178). Продукт, който е поръчван или
+    /// има движение в склада, не се трие, а става „изчерпан“: резултатът казва
+    /// кое от двете е станало.
+    /// </summary>
+    Task<Result<ProductDeleteResult>> DeleteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Мести в кошчето (Р173). Всички или нито един: записът е един. Няма

@@ -238,6 +238,8 @@ function Pochisti {
         if ($redove.Count -eq 0) { break }
 
         foreach ($red in $redove) {
+            # Trie se samo ot koshcheto (R178), zatova parvo se mesti tam.
+            Zayavka ($api + '/api/products/trash') 'POST' (Json @{ ids = @($red.id) }) $token | Out-Null
             Zayavka ($api + '/api/products/' + $red.id) 'DELETE' $null $token | Out-Null
         }
     }

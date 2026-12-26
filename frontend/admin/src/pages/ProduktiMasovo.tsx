@@ -2,13 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { broyProdukti } from '../api/produkti';
 import type { ProductTrashResult } from '../api/produkti';
+import { Vapros } from '../components/Vapros';
 import { useMestene } from '../hooks/useMestene';
 import { ProduktiMenyu } from './ProduktiMenyu';
-
-// Диалогът е `taks-forma__dialog`, бутоните в него са `forma__but`: общите за
-// панела, а екранът с таблица сам не внася листовете им.
-import '../components/templates/FormPage.css';
-import './TaksonomiyaForma.css';
 
 /** Празно е надписът на менюто: нищо не е избрано. */
 export type BulkAction = '' | 'redaktirane' | 'koshche';
@@ -86,10 +82,12 @@ export function ProduktiMasovo({
 
       {pita && (
         <Vapros
-          broy={selected.length}
-          zaet={mestene.isPending}
-          onPremesti={() => mestene.mutate(selected)}
-          onZatvori={() => setPita(false)}
+          title={`Преместване на ${broyProdukti(selected.length)} в кошчето`}
+          text="Спират да се виждат в магазина. Можеш да ги върнеш от „Кошче“, като чернови."
+          confirmLabel="Премести"
+          busy={mestene.isPending}
+          onConfirm={() => mestene.mutate(selected)}
+          onClose={() => setPita(false)}
         />
       )}
     </>
@@ -121,55 +119,5 @@ export function Izbrani({ broy, onClear }: IzbraniProps) {
         </>
       )}
     </>
-  );
-}
-
-interface VaprosProps {
-  broy: number;
-  zaet: boolean;
-  onPremesti: () => void;
-  onZatvori: () => void;
-}
-
-function Vapros({ broy, zaet, onPremesti, onZatvori }: VaprosProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const zaglavie = `Преместване на ${broyProdukti(broy)} в кошчето`;
-
-  useEffect(() => {
-    dialogRef.current?.showModal();
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="taks-forma__dialog"
-      aria-label={zaglavie}
-      onClose={onZatvori}
-    >
-      <h2>{zaglavie}</h2>
-
-      <p className="forma__opisanie">
-        Спират да се виждат в магазина. Можеш да ги върнеш от „Кошче“, като чернови.
-      </p>
-
-      <div className="taks-forma__dialog-butoni">
-        <button
-          type="button"
-          className="forma__but forma__but--tih"
-          onClick={() => dialogRef.current?.close()}
-        >
-          Откажи
-        </button>
-
-        <button
-          type="button"
-          className="forma__but forma__but--glaven"
-          disabled={zaet}
-          onClick={onPremesti}
-        >
-          Премести
-        </button>
-      </div>
-    </dialog>
   );
 }

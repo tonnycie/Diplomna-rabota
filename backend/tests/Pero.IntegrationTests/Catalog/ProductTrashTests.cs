@@ -471,6 +471,18 @@ public class ProductTrashTests
         await PremestiAsync(klient, produkt.Id);
 
         Assert.Equal(predi with { Trashed = predi.Trashed + 1 }, await BroyachiAsync(klient));
+
+        // С движение в склада изтриването го мести при изчерпаните (Р178), а те
+        // пак са в „Всички“.
+        await KorigirayAsync(klient, produkt.Id);
+
+        using var iztrivane = await klient.DeleteAsync($"/api/products/{produkt.Id}");
+
+        iztrivane.EnsureSuccessStatusCode();
+
+        Assert.Equal(
+            predi with { All = predi.All + 1, Discontinued = predi.Discontinued + 1 },
+            await BroyachiAsync(klient));
     }
 
     // --- Дневникът ----------------------------------------------------------
@@ -570,7 +582,7 @@ public class ProductTrashTests
     private sealed record RezultatTyalo(int Moved, int Skipped);
 
     private sealed record BroyachiTyalo(
-        int All, int Published, int Drafts, int Hidden, int Trashed);
+        int All, int Published, int Drafts, int Hidden, int Discontinued, int Trashed);
 
     private sealed record KolichkaTyalo(KolichkaRedTyalo[] Items, decimal Subtotal, bool HasUnavailable);
 
@@ -692,7 +704,9 @@ public class ProductTrashTests
     {
         var broyachi = (await klient.GetFromJsonAsync<BroyachiTyalo>("/api/products/counts"))!;
 
-        Assert.Equal(broyachi.All, broyachi.Published + broyachi.Drafts + broyachi.Hidden);
+        Assert.Equal(
+            broyachi.All,
+            broyachi.Published + broyachi.Drafts + broyachi.Hidden + broyachi.Discontinued);
 
         return broyachi;
     }
@@ -747,6 +761,16 @@ public class ProductTrashTests
                 .Where(variant => variant.ProductId == produkt)
                 .Select(variant => variant.Id)
                 .SingleAsync());
+
+    /// <summary>Ръчна корекция: оставя движение в книгата на склада.</summary>
+    private async Task KorigirayAsync(HttpClient klient, Guid produkt)
+    {
+        using var otgovor = await klient.PostAsJsonAsync(
+            $"/api/stock/{await VariantNaAsync(produkt)}/adjust",
+            new { newStock = 9, reason = "Преброяване" });
+
+        otgovor.EnsureSuccessStatusCode();
+    }
 
     private Task SlozhiPragAsync(Guid produkt, int prag) =>
         _fabrika.SObhvatAsync(async dostavchik =>

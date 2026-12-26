@@ -68,10 +68,14 @@ public class ProductsController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _produkti.UpdateAsync(id, request, cancellationToken));
 
+    /// <summary>
+    /// Окончателното изтриване, само от кошчето (Р178). Отговорът е 200 с тяло,
+    /// не 204: поръчваният продукт не се трие и панелът трябва да го каже.
+    /// </summary>
     [HttpDelete("api/products/{id:guid}")]
     [Authorize(Policy = Policies.Catalog)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
-        BezSadarzhanie(await _produkti.DeleteAsync(id, cancellationToken));
+        Otgovor(await _produkti.DeleteAsync(id, cancellationToken));
 
     /// <summary>
     /// Мести избраните в кошчето (Р173). `POST`, не `DELETE`: нищо не се трие,
@@ -142,9 +146,5 @@ public class ProductsController : ApiControllerBase
 
     private IActionResult Otgovor<T>(Result<T> rezultat) => rezultat.Succeeded
         ? Ok(rezultat.Value)
-        : Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
-
-    private IActionResult BezSadarzhanie(Result<bool> rezultat) => rezultat.Succeeded
-        ? NoContent()
         : Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
 }

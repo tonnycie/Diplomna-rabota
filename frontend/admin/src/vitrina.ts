@@ -19,6 +19,16 @@ export function kamProdukt(slug: string): string {
   return `${OSNOVA}/produkt/${slug}`;
 }
 
+/**
+ * Има ли продуктът страница в магазина. Черновата се отваря, с `noindex`, за да
+ * се прегледа преди публикуване. Скритият, изчерпаният и този в кошчето дават
+ * 410 или 404 (Р41, Р173, Р178) и връзката към тях води до „Продуктът не се
+ * зареди“ (Д26).
+ */
+export function imaStranicaVMagazina(sastoyanie: string): boolean {
+  return sastoyanie === 'Draft' || sastoyanie === 'Published';
+}
+
 export function kamKategoriya(slug: string): string {
   return `${OSNOVA}/kategoriya/${slug}`;
 }

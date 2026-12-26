@@ -37,6 +37,9 @@ export interface ProductListItem {
 
   /** Всички закачени тагове, и изключените. */
   tagNames: string[];
+
+  /** Поредният номер. На екрана е „ID“; ключът и адресите са с `id` (Р177). */
+  number: number;
 }
 
 /** Една липса за публикуване: полето и обяснението. */
@@ -111,10 +114,16 @@ export interface ProductCreate {
   sku: string | null;
   price: number | null;
   stock: number | null;
+
+  /** Само при дублиране: откъде се копира останалото (Р180). */
+  copyFromId?: string;
 }
 
 /** Без полетата на първия вариант: той се променя през екрана „Варианти“. */
-export type ProductUpdate = Omit<ProductCreate, 'sku' | 'price' | 'stock'> & {
+export type ProductUpdate = Omit<
+  ProductCreate,
+  'sku' | 'price' | 'stock' | 'copyFromId'
+> & {
   sortOrder?: number | null;
 };
 
@@ -135,6 +144,7 @@ export const SASTOYANIYA_PRODUKTI = [
   { kod: 'Draft', etiket: 'Чернова' },
   { kod: 'Published', etiket: 'Публикуван' },
   { kod: 'Hidden', etiket: 'Скрит' },
+  { kod: 'Discontinued', etiket: 'Изчерпан' },
 ] as const;
 
 export function imeNaVidProdukt(kod: string): string {
@@ -255,12 +265,13 @@ export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<Produ
   return api.get<PagedResult<ProductListItem>>(`/api/products?${zapitvane}`);
 }
 
-/** `all` е всичко без кошчето: `published + drafts + hidden`. */
+/** `all` е всичко без кошчето: `published + drafts + hidden + discontinued`. */
 export interface ProductCounts {
   all: number;
   published: number;
   drafts: number;
   hidden: number;
+  discontinued: number;
   trashed: number;
 }
 
@@ -285,8 +296,14 @@ export function redaktirayProdukt(id: string, telo: ProductUpdate): Promise<Prod
   return api.put<ProductDetail>(`/api/products/${id}`, telo);
 }
 
-export function iztriyProdukt(id: string): Promise<void> {
-  return api.delete<void>(`/api/products/${id}`);
+/** `deleted: false` не е отказ: продуктът е отишъл при изчерпаните (Р178). */
+export interface ProductDeleteResult {
+  deleted: boolean;
+}
+
+/** Окончателно и само от кошчето: иначе сървърът отговаря с 409. */
+export function iztriyProdukt(id: string): Promise<ProductDeleteResult> {
+  return api.delete<ProductDeleteResult>(`/api/products/${id}`);
 }
 
 /**

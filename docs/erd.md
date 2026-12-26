@@ -314,7 +314,8 @@ SEO, много-към-много с продукт — и се различав
 
 ## Етап 5 — продукти
 
-Осем таблици, две миграции: `M0007_Products` и `M0008_SkuPriChernova`.
+Осем таблици, миграции `M0007_Products` и `M0008_SkuPriChernova`. Номерът на
+продукта идва по-късно, с `M0017_ProductNumber`.
 
 Трите различни поведения при изтриване са нарочни. Към таксономията —
 `Restrict`: продукт, който сочи към изтрита категория, е продукт без място.
@@ -327,10 +328,11 @@ SEO, много-към-много с продукт — и се различав
 | Колона | Тип | Бележка |
 | --- | --- | --- |
 | `Id` | `uniqueidentifier` | |
+| `Number` | `int` | „ID“ в панела (Р177); **уникален индекс**, по подразбиране от последователността `ProductNumbers` |
 | `Name` | `nvarchar(200)` | |
 | `Slug` | `nvarchar(200)` | **уникален индекс**; смяната пише 301 |
 | `Kind` | `nvarchar(24)` | низ: `Instrument`, `InstrumentSimple`, `Consumable`, `GiftSet`, `Accessory` |
-| `Status` | `nvarchar(16)` | низ: `Draft`, `Published`, `Hidden`, `Trashed` (кошчето, Р173) |
+| `Status` | `nvarchar(16)` | низ: `Draft`, `Published`, `Hidden`, `Trashed` (кошчето, Р173), `Discontinued` (изчерпан, Р178) |
 | `CategoryId` | `uniqueidentifier` | `Restrict` |
 | `BrandId` | `uniqueidentifier` | `Restrict` |
 | `ProductSeriesId` | `uniqueidentifier?` | `Restrict` |
@@ -346,11 +348,19 @@ SEO, много-към-много с продукт — и се различав
 | `EngravingMaxChars` | `int?` | |
 | `EngravingPrice` | `decimal(18,2)?` | |
 | `EngravingExtraDays` | `int?` | |
-| `PublishedAt` | `datetimeoffset?` | първото публикуване; не се нулира. В кошчето решава 410 или 404 |
+| `PublishedAt` | `datetimeoffset?` | първото публикуване; не се нулира. В кошчето и при изчерпан решава 410 или 404 |
 | `SortOrder` | `int` | ръчната подредба в категорията |
 | `CreatedAt`, `UpdatedAt` | `datetimeoffset` | |
 
 `Kind` и `Status` като низове, по същата причина като `InputKind` и `TagKind`.
+
+`ProductNumbers` е без кеш (`NO CACHE`): с него рестарт на SQL Server прескача
+десетки номера. Продуктите отпреди `M0017` са номерирани по `CreatedAt`, после по
+`Id`. Ключът и връзките остават с `Id`.
+
+Изчерпан става продукт, който не може да се изтрие, защото е поръчван или има
+движение в склада. `StockMovements` сочи варианта с `Restrict`, значи изтриването
+му без друго би паднало в базата.
 
 Правните полета са `NOT NULL` с празен низ по подразбиране, а не `NULL`:
 черновата има право да е непълна, но полето съществува от първия ден и

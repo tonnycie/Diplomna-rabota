@@ -36,7 +36,10 @@ public record ProductListItem(
     int SkuCount,
 
     // Всички закачени тагове, и изключените.
-    IReadOnlyList<string> TagNames);
+    IReadOnlyList<string> TagNames,
+
+    // Поредният номер: панелът го показва като „ID“ (Р177).
+    int Number);
 
 /// <summary>Една липса за публикуване: полето и обяснението.</summary>
 public record ProductPublishGapDto(string Field, string Message);
@@ -132,7 +135,12 @@ public record ProductCreateRequest(
     // искат при публикуване.
     string? Sku,
     decimal? Price,
-    int? Stock) : IGravirane;
+    int? Stock,
+
+    // Дублиране (Р180): галерията, вариантите, спецификациите и съвместимостта
+    // се копират от този продукт. Когато той има повече от един вариант, трите
+    // полета горе не се четат.
+    Guid? CopyFromId = null) : IGravirane;
 
 /// <summary>`SortOrder` празен значи „остави както е“ — иначе PUT без полето мести продукта.</summary>
 public record ProductUpdateRequest(
@@ -159,11 +167,13 @@ public record ProductUpdateRequest(
     int? SortOrder) : IGravirane;
 
 /// <summary>
-/// Броячите над таблицата с продукти (Р173, Р176): по един за всяко състояние.
-/// `All` е всичко без кошчето — `Published + Drafts + Hidden` — тоест точно
-/// онова, което списъкът показва без филтър.
+/// Броячите над таблицата с продукти (Р173, Р176, Р178): по един за всяко
+/// състояние. `All` е всичко без кошчето —
+/// `Published + Drafts + Hidden + Discontinued` — тоест точно онова, което
+/// списъкът показва без филтър.
 /// </summary>
-public record ProductCounts(int All, int Published, int Drafts, int Hidden, int Trashed);
+public record ProductCounts(
+    int All, int Published, int Drafts, int Hidden, int Discontinued, int Trashed);
 
 public record ProductTrashRequest(IReadOnlyList<Guid> Ids);
 
@@ -173,6 +183,12 @@ public record ProductTrashRequest(IReadOnlyList<Guid> Ids);
 /// грешка на нито един от тях.
 /// </summary>
 public record ProductTrashResult(int Moved, int Skipped);
+
+/// <summary>
+/// Изтрит ли е продуктът. `false` не е отказ: той е поръчван или има движение в
+/// склада и затова е отишъл при изчерпаните (Р178).
+/// </summary>
+public record ProductDeleteResult(bool Deleted);
 
 /// <summary>
 /// Полетата, по които сървърът подрежда. Непознато поле получава 400, не тиха

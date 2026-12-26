@@ -30,6 +30,10 @@ public static class DependencyInjection
         services.AddScoped<IAttributeGroupService, AttributeGroupService>();
         services.AddScoped<IAttributeService, AttributeService>();
         services.AddScoped<IProductService, ProductService>();
+
+        // Без интерфейс, по същата причина като `CatalogCards` долу: вика го
+        // само създаването на продукт.
+        services.AddScoped<ProductCopier>();
         services.AddScoped<IProductVariantService, ProductVariantService>();
         services.AddScoped<IProductContentService, ProductContentService>();
 

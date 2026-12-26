@@ -385,7 +385,8 @@ public sealed record ProduktRedTyalo(
     string? MetaDescription,
     string? FirstSku,
     int SkuCount,
-    string[] TagNames);
+    string[] TagNames,
+    int Number);
 
 public sealed record ProduktStranicaTyalo(
     ProduktRedTyalo[] Items,

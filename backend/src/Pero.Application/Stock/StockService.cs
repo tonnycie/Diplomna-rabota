@@ -48,9 +48,11 @@ public class StockService : IStockService
             join produkt in _context.Products.AsNoTracking()
                 on variant.ProductId equals produkt.Id
 
-            // Продуктът в кошчето не се продава и не се брои (Р173). Книгата
-            // на движенията му обаче остава: тя обяснява минали числа.
+            // Продуктът в кошчето и изчерпаният не се продават и не се броят
+            // (Р173, Р178). Книгата на движенията им обаче остава: тя обяснява
+            // минали числа.
             where produkt.Status != ProductStatus.Trashed
+                && produkt.Status != ProductStatus.Discontinued
             select new
             {
                 variant.Id,
@@ -188,14 +190,15 @@ public class StockService : IStockService
     {
         // Изключените варианти не влизат: търговецът ги е спрял нарочно и
         // напомняне за тях е шум. Изчерпаните БЕЗ праг също не влизат —
-        // вариант без праг не се следи (Р150). Продуктите в кошчето пропадат
-        // по същата причина като изключените (Р173); оттук идва и дневното
-        // писмо.
+        // вариант без праг не се следи (Р150). Продуктите в кошчето и
+        // изчерпаните пропадат по същата причина като изключените (Р173, Р178);
+        // оттук идва и дневното писмо.
         var redove = await (
             from variant in _context.ProductVariants.AsNoTracking()
             join produkt in _context.Products.AsNoTracking()
                 on variant.ProductId equals produkt.Id
             where produkt.Status != ProductStatus.Trashed
+                && produkt.Status != ProductStatus.Discontinued
                 && variant.IsActive
                 && variant.LowStockThreshold != null
                 && variant.Stock <= variant.LowStockThreshold

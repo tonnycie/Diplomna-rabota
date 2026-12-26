@@ -62,9 +62,10 @@ public class ProductPageService : IProductPageService
                 "catalog.product_withdrawn", "Продуктът е свален от продажба.");
         }
 
-        // В кошчето и никога непубликуван (Р173): отвън никой не го е виждал,
-        // затова отговорът е същият като за непознат адрес.
-        if (produkt.Status == ProductStatus.Trashed)
+        // В кошчето или изчерпан и никога непубликуван (Р173, Р178): отвън никой
+        // не го е виждал, затова отговорът е същият като за непознат адрес. Без
+        // това той би се отворил долу като чернова.
+        if (produkt.Status is ProductStatus.Trashed or ProductStatus.Discontinued)
         {
             return Result<ProductPage>.Failure(
                 "catalog.product_not_found", "Няма такъв продукт.");
