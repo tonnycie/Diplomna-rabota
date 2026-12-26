@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { spisakOt } from '../adresNaProduktite';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { splesni, vzemiDarvoto } from '../api/kategorii';
 import { MARKITE_NE_SE_ZAREDIHA, tarsiMarki, vzemiSeriite } from '../api/marki';
@@ -11,6 +12,7 @@ import {
   redaktirayProdukt,
   sazdayProdukt,
   skriyProdukt,
+  V_KOSHCHETO,
   VIDOVE_PRODUKTI,
   vzemiProdukt,
 } from '../api/produkti';
@@ -22,6 +24,7 @@ import { kamProdukt } from '../vitrina';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
 import { ROLES, useAuth } from '../auth/AuthProvider';
+import { useVrashtane } from '../hooks/useVrashtane';
 import { ProduktGaleriya } from './ProduktGaleriya';
 import { ProduktSavmestimost } from './ProduktSavmestimost';
 import { ProduktSpecifikacii } from './ProduktSpecifikacii';
@@ -175,6 +178,7 @@ const NAY_MNOGO = 200;
 export function ProduktForm() {
   const { id } = useParams();
   const navigirai = useNavigate();
+  const adres = useLocation();
   const kesh = useQueryClient();
   const { hasRole } = useAuth();
 
@@ -370,6 +374,11 @@ export function ProduktForm() {
       await kesh.invalidateQueries({ queryKey: ['produkt', id] });
       await kesh.invalidateQueries({ queryKey: ['produkti'] });
     },
+    onError: (greshka) => setProblem(opishiGreshka(greshka, 'Продуктът го няма.')),
+  });
+
+  const varni = useVrashtane({
+    onSuccess: () => setProblem(null),
     onError: (greshka) => setProblem(opishiGreshka(greshka, 'Продуктът го няма.')),
   });
 
@@ -803,6 +812,8 @@ export function ProduktForm() {
     </>
   );
 
+  const vKoshcheto = zapis.data?.status === V_KOSHCHETO;
+
   const seo = (
     <>
       <Pole
@@ -843,13 +854,14 @@ export function ProduktForm() {
 
       <p className="forma__podskazka">
         Адресът на витрината ще е <code>/produkt/{stoynosti.slug || '…'}</code>
-        {!nov && stoynosti.slug !== '' && (
+        {!nov && !vKoshcheto && stoynosti.slug !== '' && (
           <>
             {' · '}
             {/* Етап 7: човекът вижда страницата си. Чернова и скрит продукт
                 също се отварят — адресът им връща страница с `noindex`,
                 вместо 404, точно за да може да се прегледа преди
-                публикуване. */}
+                публикуване. Продуктът в кошчето е 404 или 410 (Р173),
+                затова за него връзката я няма. */}
             <a href={kamProdukt(stoynosti.slug)} target="_blank" rel="noreferrer">
               Виж в магазина
             </a>
@@ -913,9 +925,10 @@ export function ProduktForm() {
         <LentaNaSastoyanieto
           produkt={zapis.data}
           mozheDaPishe={mozheDaPishe}
-          zaet={publikuvay.isPending || skriy.isPending}
+          zaet={publikuvay.isPending || skriy.isPending || varni.isPending}
           onPublikuvay={() => publikuvay.mutate()}
           onSkriy={() => skriy.mutate()}
+          onVarni={() => varni.mutate(zapis.data.id)}
           onKamTab={(ime) => setTab(ime)}
           lipsi={lipsi}
         />
@@ -934,7 +947,7 @@ export function ProduktForm() {
         dirty={promeneno}
         saving={zapazi.isPending}
         onSave={() => zapazi.mutate()}
-        onCancel={() => navigirai('/produkti')}
+        onCancel={() => navigirai(spisakOt(adres.state))}
       />
     </>
   );
@@ -947,6 +960,7 @@ interface LentaProps {
   lipsi: { field: string; message: string }[];
   onPublikuvay: () => void;
   onSkriy: () => void;
+  onVarni: () => void;
   onKamTab: (ime: string) => void;
 }
 
@@ -977,9 +991,11 @@ function LentaNaSastoyanieto({
   lipsi,
   onPublikuvay,
   onSkriy,
+  onVarni,
   onKamTab,
 }: LentaProps) {
   const publikuvan = produkt.status === 'Published';
+  const vKoshcheto = produkt.status === V_KOSHCHETO;
 
   return (
     <section className="prod-lenta">
@@ -999,7 +1015,11 @@ function LentaNaSastoyanieto({
 
         {mozheDaPishe && (
           <span className="prod-lenta__butoni">
-            {publikuvan ? (
+            {vKoshcheto ? (
+              <button type="button" className="forma__but" disabled={zaet} onClick={onVarni}>
+                Върни
+              </button>
+            ) : publikuvan ? (
               <button type="button" className="forma__but" disabled={zaet} onClick={onSkriy}>
                 Скрий
               </button>
@@ -1017,7 +1037,9 @@ function LentaNaSastoyanieto({
         )}
       </div>
 
-      {lipsi.length > 0 && (
+      {/* В кошчето липсите не са работа за вършене: първо се решава дали
+          продуктът се връща. */}
+      {lipsi.length > 0 && !vKoshcheto && (
         <div className="prod-lenta__lipsi">
           <p>
             До публикуване остават {lipsi.length}{' '}

@@ -19,15 +19,23 @@ interface DataTablePageProps<T> {
   settings?: ReactNode;
 
   title: string;
+  /** Бутоните до самото заглавие, на неговия ред (Р175). */
+  titleActions?: ReactNode;
   description?: string;
-  /** Бутонът горе вдясно — „Нов продукт“ и подобни. */
+  /** Бутонът горе вдясно — „Нова марка“ и подобни. */
   primaryAction?: ReactNode;
+  /** Редът под заглавието: състоянията с броя си и търсачката (Р175). */
+  statusBar?: ReactNode;
   /** Допълнителни филтри вляво от търсенето. */
   filters?: ReactNode;
 
-  search: string;
-  onSearchChange: (value: string) => void;
+  /** Без `onSearchChange` полето не се рисува: екранът търси другаде. */
+  search?: string;
+  onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
+
+  /** Над таблицата: за какво са резултатите (Р175). */
+  resultsNote?: ReactNode;
 
   columns: TableColumn<T>[];
   rows: T[];
@@ -60,12 +68,15 @@ interface DataTablePageProps<T> {
 export function DataTablePage<T>({
   settings,
   title,
+  titleActions,
   description,
   primaryAction,
+  statusBar,
   filters,
-  search,
+  search = '',
   onSearchChange,
   searchPlaceholder = 'Търси…',
+  resultsNote,
   columns,
   rows,
   rowId,
@@ -116,21 +127,32 @@ export function DataTablePage<T>({
 
       <header className="tabl__glava">
         <div>
-          <h1 className="tabl__zaglavie">{title}</h1>
+          {titleActions ? (
+            <div className="tabl__zaglaven-red">
+              <h1 className="tabl__zaglavie">{title}</h1>
+              {titleActions}
+            </div>
+          ) : (
+            <h1 className="tabl__zaglavie">{title}</h1>
+          )}
           {description && <p className="tabl__opisanie">{description}</p>}
         </div>
         {primaryAction}
       </header>
 
+      {statusBar}
+
       <div className="tabl__lenta">
-        <input
-          type="search"
-          className="tabl__tarsene"
-          value={search}
-          placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
-          onChange={(event) => onSearchChange(event.target.value)}
-        />
+        {onSearchChange && (
+          <input
+            type="search"
+            className="tabl__tarsene"
+            value={search}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+        )}
         {filters}
       </div>
 
@@ -145,6 +167,8 @@ export function DataTablePage<T>({
           </button>
         </div>
       )}
+
+      {resultsNote}
 
       {rows.length === 0 ? (
         <div className="tabl__prazno">

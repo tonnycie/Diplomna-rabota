@@ -148,8 +148,16 @@ export function bukvaNaVid(kod: string): string {
   return nameren < 0 ? '?' : ('ABCDE'[nameren] ?? '?');
 }
 
+/**
+ * Кошчето (Р173) не е в списъка горе: той пълни менюто „Състояние“, а до
+ * кошчето се стига само от реда със състоянията (Р175).
+ */
+export const V_KOSHCHETO = 'Trashed';
+
 export function imeNaSastoyanie(kod: string): string {
-  return SASTOYANIYA_PRODUKTI.find((edno) => edno.kod === kod)?.etiket ?? kod;
+  return kod === V_KOSHCHETO
+    ? 'В кошчето'
+    : (SASTOYANIYA_PRODUKTI.find((edno) => edno.kod === kod)?.etiket ?? kod);
 }
 
 export const PO_SHABLON = 'По шаблон';
@@ -247,6 +255,17 @@ export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<Produ
   return api.get<PagedResult<ProductListItem>>(`/api/products?${zapitvane}`);
 }
 
+/** `all` е всичко без кошчето: публикувани, чернови и скрити. */
+export interface ProductCounts {
+  all: number;
+  published: number;
+  trashed: number;
+}
+
+export function vzemiBroyachite(): Promise<ProductCounts> {
+  return api.get<ProductCounts>('/api/products/counts');
+}
+
 export function vzemiProdukt(id: string): Promise<ProductDetail> {
   return api.get<ProductDetail>(`/api/products/${id}`);
 }
@@ -274,6 +293,11 @@ export function publikuvayProdukt(id: string): Promise<ProductDetail> {
 
 export function skriyProdukt(id: string): Promise<ProductDetail> {
   return api.post<ProductDetail>(`/api/products/${id}/unpublish`);
+}
+
+/** Връща от кошчето, винаги като чернова: предишното състояние не се помни. */
+export function varniOtKoshcheto(id: string): Promise<ProductDetail> {
+  return api.post<ProductDetail>(`/api/products/${id}/restore`);
 }
 
 /**

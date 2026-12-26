@@ -95,6 +95,93 @@
   color: var(--ink2);
 }
 
+.prod-sastoyanie--trashed {
+  border-color: var(--error);
+  background: var(--white);
+  color: var(--error);
+}
+
+/* Редът под заглавието: състоянията с броя си и лупичката (Р175). */
+.prod-red {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prod-red__sastoyaniya {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  font-size: 14px;
+}
+
+.prod-red__vrazka {
+  padding: 4px 0;
+  color: var(--ink2);
+}
+
+/* Чертата е рамка, не знак в текста: екранният четец не я изговаря. Стои след
+   името, не преди него: на телефон последното минава на нов ред и чертата би
+   висяла пред него. */
+.prod-red__vrazka:not(:last-child) {
+  margin-right: 12px;
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
+}
+
+.prod-red__vrazka:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prod-red__vrazka[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* За какво са резултатите и как се махат (Р175). */
+.prod-rezultati {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.prod-rezultati__izchisti {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.prod-rezultati__izchisti:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prod-saobshtenie {
+  margin: 0;
+  color: var(--success);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Стои и празен, за да го следи екранният четец. Отстъпът на `.tabl` между
+   редовете обаче би оставил дупка, затова се връща. `display: none` би го
+   махнал и от четеца. */
+.prod-saobshtenie:empty {
+  margin-top: -16px;
+}
+
 .prod-otmetka {
   display: inline-flex;
   gap: 6px;
