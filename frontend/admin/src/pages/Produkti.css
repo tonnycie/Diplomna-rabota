@@ -152,20 +152,49 @@
   overflow-wrap: anywhere;
 }
 
-.prod-rezultati__izchisti {
+/* Бутон, който изглежда като текст: „Изчисти“, „Откажи избора“. */
+.prod-tih-but {
   padding: 4px 0;
   border: 0;
   background: none;
   color: var(--ink2);
-  font: inherit;
+  font-family: var(--font-text);
   font-size: 13px;
   cursor: pointer;
 }
 
-.prod-rezultati__izchisti:hover {
+.prod-tih-but:hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Менютата са с еднаква ширина и се подреждат в колони. Двата класа заедно,
+   защото `.tabl__tarsene` е поле за търсене и иска да заеме целия ред. */
+.tabl__tarsene.prod-menyu {
+  flex: 0 1 170px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.tabl__tarsene.prod-menyu--masovo {
+  flex-basis: 230px;
+}
+
+.prod-izbrani {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Стои и празен, за да го следи екранният четец, но без отстъпа на реда. */
+.prod-izbrani:empty {
+  margin-left: -10px;
+}
+
+.prod-bez-deystvie {
+  margin: 0;
+  color: var(--gold-dark);
+  font-size: 13px;
 }
 
 .prod-saobshtenie {
@@ -175,12 +204,6 @@
   font-weight: 600;
 }
 
-/* Стои и празен, за да го следи екранният четец. Отстъпът на `.tabl` между
-   редовете обаче би оставил дупка, затова се връща. `display: none` би го
-   махнал и от четеца. */
-.prod-saobshtenie:empty {
-  margin-top: -16px;
-}
 
 .prod-otmetka {
   display: inline-flex;

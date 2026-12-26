@@ -266,6 +266,11 @@ export function vzemiBroyachite(): Promise<ProductCounts> {
   return api.get<ProductCounts>('/api/products/counts');
 }
 
+/** „1 продукт“, иначе „N продукта“. */
+export function broyProdukti(broy: number): string {
+  return broy === 1 ? '1 продукт' : `${broy} продукта`;
+}
+
 export function vzemiProdukt(id: string): Promise<ProductDetail> {
   return api.get<ProductDetail>(`/api/products/${id}`);
 }
@@ -293,6 +298,17 @@ export function publikuvayProdukt(id: string): Promise<ProductDetail> {
 
 export function skriyProdukt(id: string): Promise<ProductDetail> {
   return api.post<ProductDetail>(`/api/products/${id}/unpublish`);
+}
+
+/** Непознатите и вече преместените са пропуснати, не грешка. */
+export interface ProductTrashResult {
+  moved: number;
+  skipped: number;
+}
+
+/** От 1 до 200 ид-та, колкото е и най-дългата страница. Всички или нито един. */
+export function premestiVKoshcheto(ids: string[]): Promise<ProductTrashResult> {
+  return api.post<ProductTrashResult>('/api/products/trash', { ids });
 }
 
 /** Връща от кошчето, винаги като чернова: предишното състояние не се помни. */

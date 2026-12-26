@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { Stranicirane } from '../Stranicirane';
 import './DataTablePage.css';
 
 export interface TableColumn<T> {
@@ -26,6 +27,11 @@ interface DataTablePageProps<T> {
   primaryAction?: ReactNode;
   /** Редът под заглавието: състоянията с броя си и търсачката (Р175). */
   statusBar?: ReactNode;
+  /**
+   * Масовото действие, на ред над филтрите (Р174). Стои и без избрани редове
+   * и само показва броя им, затова лентата „Избрани: N“ тогава не се рисува.
+   */
+  bulkBar?: ReactNode;
   /** Допълнителни филтри вляво от търсенето. */
   filters?: ReactNode;
 
@@ -36,10 +42,17 @@ interface DataTablePageProps<T> {
 
   /** Над таблицата: за какво са резултатите (Р175). */
   resultsNote?: ReactNode;
+  /**
+   * Колко е намерено, с думата: „300 продукта“. С него над таблицата излизат и
+   * страниците (Р174); редът под нея остава.
+   */
+  totalLabel?: (total: number) => string;
 
   columns: TableColumn<T>[];
   rows: T[];
   rowId: (row: T) => string;
+  /** Името на реда за отметката му; без него екранният четец чете ид. */
+  rowLabel?: (row: T) => string;
 
   sortKey: string | null;
   sortAsc: boolean;
@@ -72,14 +85,17 @@ export function DataTablePage<T>({
   description,
   primaryAction,
   statusBar,
+  bulkBar,
   filters,
   search = '',
   onSearchChange,
   searchPlaceholder = 'Търси…',
   resultsNote,
+  totalLabel,
   columns,
   rows,
   rowId,
+  rowLabel,
   sortKey,
   sortAsc,
   onSort,
@@ -143,6 +159,8 @@ export function DataTablePage<T>({
       {statusBar}
 
       <div className="tabl__lenta">
+        {bulkBar && <div className="tabl__lenta-red">{bulkBar}</div>}
+
         {onSearchChange && (
           <input
             type="search"
@@ -158,7 +176,7 @@ export function DataTablePage<T>({
 
       {/* Лентата с масови действия заема място само когато има избрани —
           иначе всеки екран започва с бутони, които не вършат нищо. */}
-      {selectable && selected.length > 0 && (
+      {selectable && !bulkBar && selected.length > 0 && (
         <div className="tabl__masovi" role="status">
           <span>Избрани: {selected.length}</span>
           <div className="tabl__masovi-deystviya">{bulkActions}</div>
@@ -168,7 +186,19 @@ export function DataTablePage<T>({
         </div>
       )}
 
-      {resultsNote}
+      {totalLabel ? (
+        <div className="tabl__nad">
+          <div className="tabl__nad-lyavo">{resultsNote}</div>
+          <Stranicirane
+            label={totalLabel(total)}
+            page={page}
+            pages={pages}
+            onPageChange={onPageChange}
+          />
+        </div>
+      ) : (
+        resultsNote
+      )}
 
       {rows.length === 0 ? (
         <div className="tabl__prazno">
@@ -232,7 +262,7 @@ export function DataTablePage<T>({
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleOne(id)}
-                          aria-label={`Избери ред ${id}`}
+                          aria-label={rowLabel ? `Избери ${rowLabel(row)}` : `Избери ред ${id}`}
                         />
                       </td>
                     )}

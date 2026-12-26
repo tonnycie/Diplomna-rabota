@@ -1,0 +1,57 @@
+/* Страниците над таблицата (Р174). */
+
+.stran {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--ink2);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.stran__broy {
+  margin-right: 6px;
+}
+
+.stran__strelka {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.stran__strelka:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.stran__strelka:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.stran__forma {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stran__pole {
+  width: 48px;
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  text-align: center;
+}

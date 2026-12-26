@@ -39,14 +39,28 @@ function eBroyRedove(stoynost: unknown): stoynost is number {
   );
 }
 
-/** Написаното в полето като число, или `null`, ако не е цяло в границите. */
-export function razchetiBroy(tekst: string): number | null {
+/** Само цифри: `Number` приема и „1e2“, и „0x10“, а празното прави нула. */
+function samoCifri(tekst: string): number | null {
   const izchisteno = tekst.trim();
 
-  // Само цифри: `Number` приема и „1e2“, и „0x10“, а празното прави нула.
-  const chislo = /^\d+$/.test(izchisteno) ? Number(izchisteno) : null;
+  return /^\d+$/.test(izchisteno) ? Number(izchisteno) : null;
+}
+
+/** Написаното в полето като число, или `null`, ако не е цяло в границите. */
+export function razchetiBroy(tekst: string): number | null {
+  const chislo = samoCifri(tekst);
 
   return eBroyRedove(chislo) ? chislo : null;
+}
+
+/**
+ * Написаната страница, или `null`, ако не е страница (Р174). Число след
+ * последната отваря последната: „9“ при седем страници значи „накрая“.
+ */
+export function razchetiStranica(tekst: string, stranici: number): number | null {
+  const chislo = samoCifri(tekst);
+
+  return chislo === null || chislo < 1 ? null : Math.min(chislo, stranici);
 }
 
 function katoObekt(stoynost: unknown): Record<string, unknown> {

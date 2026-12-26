@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 
 import { varniOtKoshcheto } from '../api/produkti';
 import type { ProductDetail } from '../api/produkti';
@@ -9,10 +10,22 @@ interface UseVrashtaneOptions {
 }
 
 /**
- * Връщането от кошчето (Р173). Едно за таблицата и за формата: върнатият
- * продукт се появява на четири места, а `staleTime` е 30 секунди и забравено
- * място би показвало старото.
+ * Обновява всичко, което показва тези продукти, след път до кошчето или
+ * обратно. Местата са четири, а `staleTime` е 30 секунди и забравено място би
+ * показвало старото.
  */
+export function obnoviProduktite(kesh: QueryClient, ids: string[]) {
+  return Promise.all(
+    [
+      ['produkti'],
+      ...ids.map((id) => ['produkt', id]),
+      ['sklad'],
+      ['produkti-za-savmestimost'],
+    ].map((queryKey) => kesh.invalidateQueries({ queryKey })),
+  );
+}
+
+/** Връщането от кошчето (Р173). Едно за таблицата и за формата. */
 export function useVrashtane({ onSuccess, onError }: UseVrashtaneOptions) {
   const kesh = useQueryClient();
 
@@ -23,11 +36,6 @@ export function useVrashtane({ onSuccess, onError }: UseVrashtaneOptions) {
 
     // И при отказ: „не е в кошчето“ значи, че колега вече го е върнал и редът
     // на екрана е стар.
-    onSettled: (_rezultat, _greshka, id) =>
-      Promise.all(
-        [['produkti'], ['produkt', id], ['sklad'], ['produkti-za-savmestimost']].map(
-          (queryKey) => kesh.invalidateQueries({ queryKey }),
-        ),
-      ),
+    onSettled: (_rezultat, _greshka, id) => obnoviProduktite(kesh, [id]),
   });
 }

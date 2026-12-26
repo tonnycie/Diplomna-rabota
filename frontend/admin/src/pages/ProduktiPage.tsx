@@ -6,9 +6,8 @@ import { napishiAdresa, prochetiAdresa } from '../adresNaProduktite';
 import type { ProductLinkState } from '../adresNaProduktite';
 import { kogaDen, kogaPalno } from '../api/audit';
 import { opishiGreshka } from '../api/greshki';
-import { splesni, vzemiDarvoto } from '../api/kategorii';
-import { MARKITE_NE_SE_ZAREDIHA, tarsiMarki } from '../api/marki';
 import {
+  broyProdukti,
   bukvaNaVid,
   cenoviObhvat,
   imeNaSastoyanie,
@@ -19,7 +18,6 @@ import {
   SASTOYANIYA_PRODUKTI,
   tarsiProdukti,
   V_KOSHCHETO,
-  VIDOVE_PRODUKTI,
   vzemiBroyachite,
 } from '../api/produkti';
 import type { ProductCounts, ProductListItem } from '../api/produkti';
@@ -31,6 +29,10 @@ import type { TableColumn } from '../components/templates/DataTablePage';
 import { useIzgled } from '../hooks/useIzgled';
 import { useVrashtane } from '../hooks/useVrashtane';
 import { podrazbiranIzgled } from '../izgledNaTablica';
+import { izbraniBezDeystvie, PRAZNI_FILTRI, ProduktiFiltri } from './ProduktiFiltri';
+import type { PendingFilterValues } from './ProduktiFiltri';
+import { MASOVO_REDAKTIRANE, ProduktiMasovo } from './ProduktiMasovo';
+import type { BulkAction } from './ProduktiMasovo';
 import './Produkti.css';
 
 /** Колко продукта има на страница, преди служителят да е избрал (Р172). */
@@ -260,16 +262,15 @@ export function ProduktiPage() {
   // Търсеното и състоянието са в адреса (Р175), останалото е в паметта.
   const { search: tarsene, status: sastoyanie } = prochetiAdresa(parametri, POZNATI_SASTOYANIYA);
 
-  const [kategoriya, setKategoriya] = useState('');
-  const [sPoddarvoto, setSPoddarvoto] = useState(true);
-  const [marka, setMarka] = useState('');
-  const [vid, setVid] = useState('');
-  const [podPraga, setPodPraga] = useState(false);
+  const [filtri, setFiltri] = useState(PRAZNI_FILTRI);
+  const [bezDeystvie, setBezDeystvie] = useState<PendingFilterValues>({});
   const [sort, setSort] = useState<string | null>(null);
   const [desc, setDesc] = useState(false);
   const [page, setPage] = useState(1);
   const [izgled, setIzgled] = useIzgled('produkti', user?.id, PODRAZBIRAN_IZGLED);
-  const [varnat, setVarnat] = useState<string | null>(null);
+  const [masovo, setMasovo] = useState<BulkAction>('');
+  const [otmetnati, setOtmetnati] = useState<string[]>([]);
+  const [saobshtenie, setSaobshtenie] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [predishen, setPredishen] = useState({ klyuch: adres.key, tarsene, sastoyanie });
 
@@ -282,15 +283,14 @@ export function ProduktiPage() {
     const chisti = vidNaNavigaciyata !== 'POP' && adres.state?.resetFilters === true;
 
     setPredishen({ klyuch: adres.key, tarsene, sastoyanie });
-    setVarnat(null);
+    setSaobshtenie(null);
     setProblem(null);
 
     if (chisti) {
-      setKategoriya('');
-      setSPoddarvoto(true);
-      setMarka('');
-      setVid('');
-      setPodPraga(false);
+      setFiltri(PRAZNI_FILTRI);
+      setBezDeystvie({});
+      setMasovo('');
+      setOtmetnati([]);
     }
 
     if (chisti || tarsene !== predishen.tarsene || sastoyanie !== predishen.sastoyanie) {
@@ -298,33 +298,35 @@ export function ProduktiPage() {
     }
   }
 
+  // Всичко, от което зависи списъкът. Видимите колони ги няма нарочно: полетата
+  // им идват винаги и отметката не праща заявка (Р172). Няма ги и менютата без
+  // действие (Р174).
+  const klyuch = ['produkti', tarsene, filtri, sastoyanie, sort, desc, page, izgled.pageSize];
+
+  // Изборът е за точно този списък (Р174). Смени ли се той по какъвто и да е
+  // път, и от „Назад“, избраното вече не е пред очите на човека и не бива да се
+  // премести. Един ключ вместо чистене във всеки обработчик: забравеният би
+  // местил невидими продукти.
+  const spisak = JSON.stringify(klyuch);
+  const [predishenSpisak, setPredishenSpisak] = useState(spisak);
+
+  if (spisak !== predishenSpisak) {
+    setPredishenSpisak(spisak);
+    setOtmetnati([]);
+  }
+
   const { data, isPending, isPlaceholderData, error } = useQuery({
-    queryKey: [
-      'produkti',
-      tarsene,
-      kategoriya,
-      sPoddarvoto,
-      marka,
-      vid,
-      sastoyanie,
-      podPraga,
-      sort,
-      desc,
-      page,
-      // Видимите колони ги няма тук нарочно: полетата им идват винаги и
-      // отметката не праща заявка (Р172).
-      izgled.pageSize,
-    ],
+    queryKey: klyuch,
     queryFn: () =>
       tarsiProdukti({
         search: tarsene,
-        categoryId: kategoriya,
-        includeSubcategories: sPoddarvoto,
-        brandId: marka,
+        categoryId: filtri.categoryId,
+        includeSubcategories: filtri.includeSubcategories,
+        brandId: filtri.brandId,
         tagId: '',
-        kind: vid,
+        kind: '',
         status: sastoyanie,
-        lowStock: podPraga ? 'true' : '',
+        lowStock: filtri.lowStock ? 'true' : '',
         sort,
         desc,
         page,
@@ -343,52 +345,38 @@ export function ProduktiPage() {
   const varni = useVrashtane({
     onSuccess: (produkt) => {
       setProblem(null);
-      setVarnat(produkt.name);
+      setSaobshtenie(`„${produkt.name}“ е върнат като чернова.`);
     },
     onError: (greshka) => {
-      setVarnat(null);
+      setSaobshtenie(null);
       setProblem(opishiGreshka(greshka, 'Продуктът го няма.'));
     },
   });
 
-  // Върнат ли е последният ред от последната страница, тя вече не съществува:
-  // без това кошче с още сто продукта би казало, че е празно.
-  if (data && !isPlaceholderData && data.total > 0 && page > data.pages) {
-    setPage(data.pages);
+  // Изпразнената последна страница вече не съществува — преместени или върнати
+  // са всичките ѝ редове. Без това списък с още сто продукта би казал, че е
+  // празен. Празният списък е с нула страници, а първата съществува винаги.
+  if (data && !isPlaceholderData && page > Math.max(1, data.pages)) {
+    setPage(Math.max(1, data.pages));
   }
 
-  // Дървото и марките се четат веднъж и стоят: двата падащи списъка се
-  // отварят при всяко филтриране, а дървото е десетки възела.
-  const { data: darvo } = useQuery({
-    queryKey: ['kategorii', 'darvo'],
-    queryFn: vzemiDarvoto,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const { data: marki, isLoadingError: markiteGiNyama } = useQuery({
-    queryKey: ['marki', 'spisak-za-filtar'],
-    queryFn: () =>
-      tarsiMarki({
-        search: '',
-        isActive: '',
-        sort: 'name',
-        desc: false,
-        page: 1,
-        pageSize: 200,
-      }),
-    staleTime: 5 * 60 * 1000,
-  });
+  /** Съобщението стои до следващото действие на човека. */
+  function kamStranica(nomer: number) {
+    setPage(nomer);
+    setSaobshtenie(null);
+    setProblem(null);
+  }
 
   /** Подредбата се сменя на сървъра; същият бутон втори път обръща посоката. */
-  function podredi(klyuch: string) {
-    if (klyuch === sort) {
+  function podredi(poKoya: string) {
+    if (poKoya === sort) {
       setDesc((predishno) => !predishno);
     } else {
-      setSort(klyuch);
+      setSort(poKoya);
       setDesc(false);
     }
 
-    setPage(1);
+    kamStranica(1);
   }
 
   /** Към адрес на списъка. Същият адрес не става втори запис в историята. */
@@ -396,21 +384,21 @@ export function ProduktiPage() {
     navigirai(nov, { state, replace: nov === `${adres.pathname}${adres.search}` });
   }
 
-  function pokazhiKolona(klyuch: string, vidima: boolean) {
-    setIzgled({ ...izgled, columns: { ...izgled.columns, [klyuch]: vidima } });
+  function pokazhiKolona(kolona: string, vidima: boolean) {
+    setIzgled({ ...izgled, columns: { ...izgled.columns, [kolona]: vidima } });
 
     // Подредба по колона, която я няма, изглежда като объркан списък, а
     // бутонът, който я сменя, е скрит заедно с колоната.
-    if (!vidima && klyuch === sort) {
+    if (!vidima && kolona === sort) {
       setSort(null);
       setDesc(false);
-      setPage(1);
+      kamStranica(1);
     }
   }
 
   function smeniBroya(pageSize: number) {
     setIzgled({ ...izgled, pageSize });
-    setPage(1);
+    kamStranica(1);
   }
 
   const columns: TableColumn<ProductListItem>[] = KOLONI.filter(
@@ -450,8 +438,21 @@ export function ProduktiPage() {
     });
   }
 
-  const redoveNaDarvoto = darvo ? splesni(darvo) : [];
-  const imaFiltri = kategoriya !== '' || marka !== '' || vid !== '' || podPraga;
+  // В кошчето няма масово действие, затова няма и какво да се отмята.
+  const mozheMasovo = mozheDaPishe && sastoyanie !== V_KOSHCHETO;
+
+  // Само каквото човекът вижда: докато новите редове пътуват, на екрана стоят
+  // старите, а и колега може да е преместил някой от отметнатите.
+  const izbrani = redove
+    .filter((red) => red.status !== V_KOSHCHETO && otmetnati.includes(red.id))
+    .map((red) => red.id);
+
+  const oshteBezDeystvie = [
+    ...(mozheMasovo && masovo === 'redaktirane' ? [MASOVO_REDAKTIRANE] : []),
+    ...izbraniBezDeystvie(bezDeystvie),
+  ];
+
+  const imaFiltri = filtri.categoryId !== '' || filtri.brandId !== '' || filtri.lowStock;
 
   let prazno = {
     title: 'Няма продукти',
@@ -537,120 +538,56 @@ export function ProduktiPage() {
           />
         </div>
       }
+      bulkBar={
+        mozheMasovo && (
+          <ProduktiMasovo
+            action={masovo}
+            onActionChange={setMasovo}
+            selected={izbrani}
+            onClear={() => setOtmetnati([])}
+            onMoved={({ moved, skipped }) => {
+              setOtmetnati([]);
+              setMasovo('');
+              setProblem(null);
+              setSaobshtenie(
+                skipped === 0
+                  ? `Преместени в кошчето: ${moved}.`
+                  : `Преместени в кошчето: ${moved}. Пропуснати: ${skipped}, вече ги няма или са в кошчето.`,
+              );
+            }}
+            onError={(greshka) => {
+              setSaobshtenie(null);
+              setProblem(opishiGreshka(greshka));
+            }}
+          />
+        )
+      }
       filters={
-        <>
-          <select
-            className="tabl__tarsene"
-            style={{ flex: '0 0 230px', minWidth: 0 }}
-            value={kategoriya}
-            aria-label="Категория"
-            onChange={(event) => {
-              setKategoriya(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Всички категории</option>
-            {redoveNaDarvoto.map((red) => (
-              <option key={red.vazel.id} value={red.vazel.id}>
-                {/* Отстъпът показва нивото: „Lamy“ под „Писалки с перо“ е
-                    различно от „Lamy“ като корен. */}
-                {' '.repeat(red.roditeli.length * 2)}
-                {red.vazel.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="tabl__tarsene"
-            style={{ flex: '0 0 180px', minWidth: 0 }}
-            value={marka}
-            aria-label="Марка"
-            onChange={(event) => {
-              setMarka(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">{markiteGiNyama ? MARKITE_NE_SE_ZAREDIHA : 'Всички марки'}</option>
-            {(marki?.items ?? []).map((edna) => (
-              <option key={edna.id} value={edna.id}>
-                {edna.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="tabl__tarsene"
-            style={{ flex: '0 0 200px', minWidth: 0 }}
-            value={vid}
-            aria-label="Тип продукт"
-            onChange={(event) => {
-              setVid(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Всички типове</option>
-            {VIDOVE_PRODUKTI.map((edin) => (
-              <option key={edin.kod} value={edin.kod}>
-                {edin.etiket}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="tabl__tarsene"
-            style={{ flex: '0 0 160px', minWidth: 0 }}
-            // Кошчето не е в менюто, затова там то стои на „без филтър“.
-            value={sastoyanie === V_KOSHCHETO ? '' : sastoyanie}
-            aria-label="Състояние"
-            onChange={(event) =>
-              kamAdres(napishiAdresa({ search: tarsene, status: event.target.value }))
-            }
-          >
-            <option value="">Всички състояния</option>
-            {SASTOYANIYA_PRODUKTI.map((edno) => (
-              <option key={edno.kod} value={edno.kod}>
-                {edno.etiket}
-              </option>
-            ))}
-          </select>
-
-          <label className="prod-otmetka">
-            <input
-              type="checkbox"
-              checked={sPoddarvoto}
-              disabled={kategoriya === ''}
-              onChange={(event) => {
-                setSPoddarvoto(event.target.checked);
-                setPage(1);
-              }}
-            />
-            {/* Включено по подразбиране: филтър по „Писалки“, който не показва
-                онова в „Писалки / Lamy“, лъже всеки път, когато дървото има
-                повече от едно ниво. */}
-            с подкатегориите
-          </label>
-
-          <label className="prod-otmetka">
-            <input
-              type="checkbox"
-              checked={podPraga}
-              onChange={(event) => {
-                setPodPraga(event.target.checked);
-                setPage(1);
-              }}
-            />
-            под прага
-          </label>
-        </>
+        <ProduktiFiltri
+          filters={filtri}
+          onFiltersChange={(novi) => {
+            setFiltri(novi);
+            kamStranica(1);
+          }}
+          // Кошчето не е в менюто, затова там то стои на „без филтър“.
+          status={sastoyanie === V_KOSHCHETO ? '' : sastoyanie}
+          onStatusChange={(status) => kamAdres(napishiAdresa({ search: tarsene, status }))}
+          pending={bezDeystvie}
+          onPendingChange={setBezDeystvie}
+        />
       }
       resultsNote={
         <>
+          <p className="prod-bez-deystvie" role="status">
+            {oshteBezDeystvie.length > 0 && `Още без действие: ${oshteBezDeystvie.join(', ')}.`}
+          </p>
+
           {tarsene && (
             <p className="prod-rezultati">
               Резултати за „{tarsene}“
               <button
                 type="button"
-                className="prod-rezultati__izchisti"
+                className="prod-tih-but"
                 onClick={() => kamAdres(napishiAdresa({ search: '', status: sastoyanie }))}
               >
                 <span aria-hidden="true">✕</span> Изчисти
@@ -661,7 +598,7 @@ export function ProduktiPage() {
           {/* Празният елемент стои винаги: екранният четец чете промяна в
               област, която вече е била на страницата. */}
           <p className="prod-saobshtenie" role="status">
-            {varnat !== null && `„${varnat}“ е върнат като чернова.`}
+            {saobshtenie}
           </p>
 
           {problem && (
@@ -671,19 +608,28 @@ export function ProduktiPage() {
           )}
         </>
       }
+      // Докато няма отговор, няма и брой: „0 продукта“ би било невярно.
+      totalLabel={(broy) => (data ? broyProdukti(broy) : '')}
       columns={columns}
       rows={redove}
       rowId={(red) => red.id}
+      rowLabel={(red) => red.name}
       sortKey={sort}
       sortAsc={!desc}
       onSort={podredi}
-      selectable={false}
+      selectable={mozheMasovo}
+      selected={izbrani}
+      onSelectedChange={(ida) => {
+        setOtmetnati(ida);
+        setSaobshtenie(null);
+        setProblem(null);
+      }}
       // Числата под таблицата са на отговора, който се вижда: докато новата
       // страница пътува, старите редове стоят със своята големина.
       page={data?.page ?? page}
       pageSize={data?.pageSize ?? izgled.pageSize}
       total={data?.total ?? 0}
-      onPageChange={setPage}
+      onPageChange={kamStranica}
       emptyTitle={prazno.title}
       emptyHint={prazno.hint}
     />
