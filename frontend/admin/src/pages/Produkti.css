@@ -56,6 +56,16 @@
   font-size: 12px;
 }
 
+/* SEO описанието е до 400 знака: без таван един ред разширява таблицата за
+   всички. Целият текст е в подсказката. */
+.prod-otryazan {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
 /* Ниската наличност е и текст, и цвят: само цвят не е достъпен. */
 .prod-nalichnost--nisko {
   color: var(--error);

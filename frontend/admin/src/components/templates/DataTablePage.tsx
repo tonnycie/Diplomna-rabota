@@ -12,6 +12,12 @@ export interface TableColumn<T> {
 }
 
 interface DataTablePageProps<T> {
+  /**
+   * Редът с настройките на изгледа, над заглавието (Р172). Стои и при празен
+   * списък: скритите колони и броят на страница не зависят от филтрите.
+   */
+  settings?: ReactNode;
+
   title: string;
   description?: string;
   /** Бутонът горе вдясно — „Нов продукт“ и подобни. */
@@ -52,6 +58,7 @@ interface DataTablePageProps<T> {
 }
 
 export function DataTablePage<T>({
+  settings,
   title,
   description,
   primaryAction,
@@ -105,6 +112,8 @@ export function DataTablePage<T>({
 
   return (
     <section className="tabl">
+      {settings}
+
       <header className="tabl__glava">
         <div>
           <h1 className="tabl__zaglavie">{title}</h1>

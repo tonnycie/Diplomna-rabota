@@ -4,6 +4,9 @@ namespace Pero.Application.Catalog;
 /// Ред от таблицата с продукти. Носи и пресметнатото за вариантите — цена
 /// „от–до“, обща наличност, под прага ли е — защото панелът показва точно
 /// него, а не продукта сам.
+///
+/// Полетата за скритите колони идват също: отметката в панела показва колона
+/// веднага и без нова заявка (Р172).
 /// </summary>
 public record ProductListItem(
     Guid Id,
@@ -22,7 +25,18 @@ public record ProductListItem(
     decimal? MaxPrice,
     int TotalStock,
     bool BelowThreshold,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+
+    // Празно значи, че магазинът ползва SEO шаблона.
+    string? MetaTitle,
+    string? MetaDescription,
+
+    // Броят е на вариантите с номер, и на изключените: търсенето ги намира.
+    string? FirstSku,
+    int SkuCount,
+
+    // Всички закачени тагове, и изключените.
+    IReadOnlyList<string> TagNames);
 
 /// <summary>Една липса за публикуване: полето и обяснението.</summary>
 public record ProductPublishGapDto(string Field, string Message);

@@ -122,8 +122,8 @@ public class ProductQueryValidator : AbstractValidator<ProductQuery>
             .GreaterThanOrEqualTo(1).WithMessage("Страницата започва от 1.");
 
         RuleFor(query => query.PageSize)
-            .InclusiveBetween(1, 100)
-            .WithMessage("Големината на страницата е между 1 и 100.");
+            .InclusiveBetween(1, CatalogLimits.RedoveNaStranicaVPanela)
+            .WithMessage($"Големината на страницата е между 1 и {CatalogLimits.RedoveNaStranicaVPanela}.");
 
         // Непознато поле за подредба получава отказ, не тиха подредба по
         // подразбиране: инак панелът праща „price_desc“, нищо не се случва и

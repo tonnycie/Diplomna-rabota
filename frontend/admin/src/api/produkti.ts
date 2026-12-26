@@ -24,6 +24,17 @@ export interface ProductListItem {
   totalStock: number;
   belowThreshold: boolean;
   createdAt: string;
+
+  /** Празно значи, че магазинът ползва SEO шаблона. */
+  metaTitle: string | null;
+  metaDescription: string | null;
+
+  /** Номерът на първия вариант с номер; `skuCount` е броят на всички такива. */
+  firstSku: string | null;
+  skuCount: number;
+
+  /** Всички закачени тагове, и изключените. */
+  tagNames: string[];
 }
 
 /** Една липса за публикуване: полето и обяснението. */
@@ -137,6 +148,21 @@ export function bukvaNaVid(kod: string): string {
 
 export function imeNaSastoyanie(kod: string): string {
   return SASTOYANIYA_PRODUKTI.find((edno) => edno.kod === kod)?.etiket ?? kod;
+}
+
+export const PO_SHABLON = 'По шаблон';
+
+/** Кое от двете SEO полета е писано на ръка. Празното идва от шаблона. */
+export function imeNaSeoSastoyanie(red: ProductListItem): string {
+  if (red.metaTitle && red.metaDescription) {
+    return 'Попълнено';
+  }
+
+  if (red.metaTitle) {
+    return 'Само заглавие';
+  }
+
+  return red.metaDescription ? 'Само описание' : PO_SHABLON;
 }
 
 /**

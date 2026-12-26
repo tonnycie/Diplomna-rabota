@@ -152,6 +152,25 @@ public class ProductService : IProductService
                     && variant.LowStockThreshold != null
                     && variant.Stock <= variant.LowStockThreshold),
                 produkt.CreatedAt,
+                produkt.MetaTitle,
+                produkt.MetaDescription,
+
+                FirstSku = produkt.Variants
+                    .Where(variant => variant.Sku != null)
+                    .OrderBy(variant => variant.SortOrder)
+                    .ThenBy(variant => variant.Id)
+                    .Select(variant => variant.Sku)
+                    .FirstOrDefault(),
+                SkuCount = produkt.Variants.Count(variant => variant.Sku != null),
+
+                // Имената влизат в същата заявка, като съединение: отделно
+                // четене за всеки ред би било двеста заявки на страница.
+                TagNames = _context.ProductTags
+                    .Where(vrazka => vrazka.ProductId == produkt.Id)
+                    .OrderBy(vrazka => vrazka.Tag!.SortOrder)
+                    .ThenBy(vrazka => vrazka.Tag!.Name)
+                    .Select(vrazka => vrazka.Tag!.Name)
+                    .ToList(),
             })
             .ToListAsync(cancellationToken);
 
@@ -173,7 +192,12 @@ public class ProductService : IProductService
                 produkt.MaxPrice,
                 produkt.TotalStock,
                 produkt.BelowThreshold,
-                produkt.CreatedAt))
+                produkt.CreatedAt,
+                produkt.MetaTitle,
+                produkt.MetaDescription,
+                produkt.FirstSku,
+                produkt.SkuCount,
+                produkt.TagNames))
             .ToList();
 
         return new PagedResult<ProductListItem>(redove, query.Page, query.PageSize, obshto);

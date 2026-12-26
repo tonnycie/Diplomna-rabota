@@ -228,7 +228,7 @@ function RazganatoDarvo($koreni) {
 }
 
 function Pochisti {
-    # Tavanat na `pageSize` pri produktite e 100, a ne 200: s 200 krainata
+    # Tavanat na `pageSize` pri produktite e 200 (R172). Nad nego krainata
     # tochka otgovarya 400, `Spisak` varshta prazno i NISHTO ne se trie - a
     # sledvashtiyat pusk pada s "zaet adres" i s 409 za markata i kategoriyata.
     # Scenata e 55 produkta, zatova stranicite se obhozhdat v cikal.
