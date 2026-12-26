@@ -44,10 +44,18 @@ const ETIKETI_V_REDA = 3;
 /** Състоянията, които адресът може да носи. Всяко друго се чете като празно. */
 const POZNATI_SASTOYANIYA = [...SASTOYANIYA_PRODUKTI.map((edno) => edno.kod), V_KOSHCHETO];
 
-/** Редът под заглавието (Р175). Други няма: до черновите се стига от менюто. */
+const SKRITI = 'Hidden';
+
+/**
+ * Редът под заглавието (Р175, Р176): по един таб за всяко състояние, за да се
+ * вижда къде е отишъл върнатият от кошчето. „Скрити“ не стои винаги — виж
+ * `tabove` в екрана.
+ */
 const SASTOYANIYA_V_REDA: { status: string; ime: string; broyach: keyof ProductCounts }[] = [
   { status: '', ime: 'Всички продукти', broyach: 'all' },
   { status: 'Published', ime: 'Публикувани', broyach: 'published' },
+  { status: 'Draft', ime: 'Чернови', broyach: 'drafts' },
+  { status: SKRITI, ime: 'Скрити', broyach: 'hidden' },
   { status: V_KOSHCHETO, ime: 'Кошче', broyach: 'trashed' },
 ];
 
@@ -345,6 +353,13 @@ export function ProduktiPage() {
     queryFn: vzemiBroyachite,
   });
 
+  // „Скрити“ е рядко състояние и празният му таб само заема място. Избрано от
+  // менюто обаче, то се показва и при нула: иначе в реда няма отбелязан таб.
+  const tabove = SASTOYANIYA_V_REDA.filter(
+    ({ status }) =>
+      status !== SKRITI || sastoyanie === SKRITI || (broyachi && broyachi.hidden > 0),
+  );
+
   const varni = useVrashtane({
     onSuccess: (produkt) => {
       setProblem(null);
@@ -517,7 +532,7 @@ export function ProduktiPage() {
       statusBar={
         <div className="prod-red">
           <nav className="prod-red__sastoyaniya" aria-label="Продукти по състояние">
-            {SASTOYANIYA_V_REDA.map(({ status, ime, broyach }) => (
+            {tabove.map(({ status, ime, broyach }) => (
               // Чисти и търсенето, и филтрите: иначе „Всички продукти (300)“
               // отваря двайсет реда и числото лъже.
               <Link

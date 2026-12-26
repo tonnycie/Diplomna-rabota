@@ -521,8 +521,8 @@ public class ProductService : IProductService
 
     public async Task<ProductCounts> CountsAsync(CancellationToken cancellationToken = default)
     {
-        // Една заявка за трите числа: три отделни броения виждат базата в три
-        // различни мига и сборът им може да не излезе.
+        // Една заявка за петте числа: отделните броения виждат базата в
+        // различни мигове и сборът им може да не излезе.
         var poSastoyanie = await _context.Products
             .GroupBy(produkt => produkt.Status)
             .Select(grupa => new { Sastoyanie = grupa.Key, Broy = grupa.Count() })
@@ -533,6 +533,8 @@ public class ProductService : IProductService
         return new ProductCounts(
             All: poSastoyanie.Values.Sum() - vKoshcheto,
             Published: poSastoyanie.GetValueOrDefault(ProductStatus.Published),
+            Drafts: poSastoyanie.GetValueOrDefault(ProductStatus.Draft),
+            Hidden: poSastoyanie.GetValueOrDefault(ProductStatus.Hidden),
             Trashed: vKoshcheto);
     }
 

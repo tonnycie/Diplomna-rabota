@@ -269,6 +269,51 @@ public class ProductTrashTests
         Assert.Equal("product.not_found", (await nepoznat.ProblemAsync())?.Code);
     }
 
+    /// <summary>
+    /// Целият път на служителя (Р176): върнатият е при черновите, редактира се и
+    /// след публикуване пак е в продажба, с новото име и със старата дата.
+    /// </summary>
+    [Fact]
+    public async Task Varnatiyat_se_redaktira_i_pak_se_publikuva()
+    {
+        var klient = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var osnova = await OsnovaAsync(klient, "ks15");
+        var produkt = await SazdayAsync(klient, osnova, "Преди ks15", "ks15-pat", "KS15-0001");
+        var parvoto = await PublikuvayAsync(klient, produkt.Id);
+
+        await PremestiAsync(klient, produkt.Id);
+
+        using var vrashtane = await klient.PostAsync($"/api/products/{produkt.Id}/restore", null);
+
+        Assert.Equal(HttpStatusCode.OK, vrashtane.StatusCode);
+
+        var priChernovite = await TarsiAsync(klient, "search=ks15&status=Draft");
+
+        Assert.Equal(produkt.Id, Assert.Single(priChernovite.Items).Id);
+        Assert.Empty((await TarsiAsync(klient, "search=ks15&status=Published")).Items);
+
+        using var promyana = await klient.PutAsJsonAsync(
+            $"/api/products/{produkt.Id}", Tyalo(osnova, "След ks15", "ks15-pat"));
+
+        Assert.Equal(HttpStatusCode.OK, promyana.StatusCode);
+
+        // Направо през API-то, а не с помощника: той добавя снимка, а тук трябва
+        // да стига онази отпреди кошчето.
+        using var publikuvane = await klient.PostAsync($"/api/products/{produkt.Id}/publish", null);
+
+        Assert.Equal(HttpStatusCode.OK, publikuvane.StatusCode);
+
+        var publikuvan = Assert.Single(
+            (await TarsiAsync(klient, "search=ks15&status=Published")).Items);
+
+        Assert.Equal(produkt.Id, publikuvan.Id);
+        Assert.Equal("След ks15", publikuvan.Name);
+        Assert.Empty((await TarsiAsync(klient, "search=ks15&status=Draft")).Items);
+
+        Assert.NotNull(parvoto.PublishedAt);
+        Assert.Equal(parvoto.PublishedAt, (await ProchetiAsync(klient, produkt.Id)).PublishedAt);
+    }
+
     // --- Кошчето не се заобикаля --------------------------------------------
 
     /// <summary>
@@ -404,7 +449,9 @@ public class ProductTrashTests
 
         var produkt = await SazdayAsync(klient, osnova, "Броен ks11", "ks11-broen", "KS11-0001");
 
-        Assert.Equal(predi with { All = predi.All + 1 }, await BroyachiAsync(klient));
+        Assert.Equal(
+            predi with { All = predi.All + 1, Drafts = predi.Drafts + 1 },
+            await BroyachiAsync(klient));
 
         await PublikuvayAsync(klient, produkt.Id);
 
@@ -417,7 +464,9 @@ public class ProductTrashTests
         skrivane.EnsureSuccessStatusCode();
 
         // Скритият е свален от продажба, но е в „Всички“: той си е в списъка.
-        Assert.Equal(predi with { All = predi.All + 1 }, await BroyachiAsync(klient));
+        Assert.Equal(
+            predi with { All = predi.All + 1, Hidden = predi.Hidden + 1 },
+            await BroyachiAsync(klient));
 
         await PremestiAsync(klient, produkt.Id);
 
@@ -520,7 +569,8 @@ public class ProductTrashTests
 
     private sealed record RezultatTyalo(int Moved, int Skipped);
 
-    private sealed record BroyachiTyalo(int All, int Published, int Trashed);
+    private sealed record BroyachiTyalo(
+        int All, int Published, int Drafts, int Hidden, int Trashed);
 
     private sealed record KolichkaTyalo(KolichkaRedTyalo[] Items, decimal Subtotal, bool HasUnavailable);
 
@@ -634,8 +684,18 @@ public class ProductTrashTests
     private static async Task<ProduktStranicaTyalo> TarsiAsync(HttpClient klient, string zapitvane) =>
         (await klient.GetFromJsonAsync<ProduktStranicaTyalo>($"/api/products?{zapitvane}"))!;
 
-    private static async Task<BroyachiTyalo> BroyachiAsync(HttpClient klient) =>
-        (await klient.GetFromJsonAsync<BroyachiTyalo>("/api/products/counts"))!;
+    /// <summary>
+    /// Сборът се проверява при всяко четене: число в реда със състоянията, което
+    /// не излиза, праща служителя да търси продукт, който го няма (Р176).
+    /// </summary>
+    private static async Task<BroyachiTyalo> BroyachiAsync(HttpClient klient)
+    {
+        var broyachi = (await klient.GetFromJsonAsync<BroyachiTyalo>("/api/products/counts"))!;
+
+        Assert.Equal(broyachi.All, broyachi.Published + broyachi.Drafts + broyachi.Hidden);
+
+        return broyachi;
+    }
 
     private static async Task<StockPage> SkladAsync(HttpClient klient, string tarsene) =>
         (await klient.GetFromJsonAsync<StockPage>($"/api/stock?q={tarsene}"))!;

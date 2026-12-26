@@ -159,11 +159,11 @@ public record ProductUpdateRequest(
     int? SortOrder) : IGravirane;
 
 /// <summary>
-/// Броячите над таблицата с продукти (Р173). `All` е всичко без кошчето:
-/// публикувани, чернови и скрити — тоест точно онова, което списъкът показва
-/// без филтър.
+/// Броячите над таблицата с продукти (Р173, Р176): по един за всяко състояние.
+/// `All` е всичко без кошчето — `Published + Drafts + Hidden` — тоест точно
+/// онова, което списъкът показва без филтър.
 /// </summary>
-public record ProductCounts(int All, int Published, int Trashed);
+public record ProductCounts(int All, int Published, int Drafts, int Hidden, int Trashed);
 
 public record ProductTrashRequest(IReadOnlyList<Guid> Ids);
 

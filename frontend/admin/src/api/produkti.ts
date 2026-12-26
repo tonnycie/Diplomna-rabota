@@ -255,10 +255,12 @@ export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<Produ
   return api.get<PagedResult<ProductListItem>>(`/api/products?${zapitvane}`);
 }
 
-/** `all` е всичко без кошчето: публикувани, чернови и скрити. */
+/** `all` е всичко без кошчето: `published + drafts + hidden`. */
 export interface ProductCounts {
   all: number;
   published: number;
+  drafts: number;
+  hidden: number;
   trashed: number;
 }
 
