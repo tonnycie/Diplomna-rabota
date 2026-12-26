@@ -330,7 +330,7 @@ SEO, много-към-много с продукт — и се различав
 | `Name` | `nvarchar(200)` | |
 | `Slug` | `nvarchar(200)` | **уникален индекс**; смяната пише 301 |
 | `Kind` | `nvarchar(24)` | низ: `Instrument`, `InstrumentSimple`, `Consumable`, `GiftSet`, `Accessory` |
-| `Status` | `nvarchar(16)` | низ: `Draft`, `Published`, `Hidden` |
+| `Status` | `nvarchar(16)` | низ: `Draft`, `Published`, `Hidden`, `Trashed` (кошчето, Р173) |
 | `CategoryId` | `uniqueidentifier` | `Restrict` |
 | `BrandId` | `uniqueidentifier` | `Restrict` |
 | `ProductSeriesId` | `uniqueidentifier?` | `Restrict` |
@@ -346,7 +346,7 @@ SEO, много-към-много с продукт — и се различав
 | `EngravingMaxChars` | `int?` | |
 | `EngravingPrice` | `decimal(18,2)?` | |
 | `EngravingExtraDays` | `int?` | |
-| `PublishedAt` | `datetimeoffset?` | |
+| `PublishedAt` | `datetimeoffset?` | първото публикуване; не се нулира. В кошчето решава 410 или 404 |
 | `SortOrder` | `int` | ръчната подредба в категорията |
 | `CreatedAt`, `UpdatedAt` | `datetimeoffset` | |
 

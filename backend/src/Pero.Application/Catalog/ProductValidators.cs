@@ -114,6 +114,22 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
     }
 }
 
+public class ProductTrashRequestValidator : AbstractValidator<ProductTrashRequest>
+{
+    public ProductTrashRequestValidator()
+    {
+        // Таванът е колкото една страница на таблицата: повече редове от нея
+        // не могат да се отметнат. Повторените се броят веднъж, както и при
+        // самото преместване.
+        RuleFor(request => request.Ids)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Избери поне един продукт.")
+            .Must(ida => ida.Distinct().Count() <= CatalogLimits.RedoveNaStranicaVPanela)
+            .WithMessage(
+                $"Наведнъж се местят най-много {CatalogLimits.RedoveNaStranicaVPanela} продукта.");
+    }
+}
+
 public class ProductQueryValidator : AbstractValidator<ProductQuery>
 {
     public ProductQueryValidator()

@@ -102,7 +102,11 @@ public class Product : BaseEntity, IAuditable
     /// <summary>Удълженият срок за доставка в дни. Казва се ПРЕДИ избора.</summary>
     public int? EngravingExtraDays { get; set; }
 
-    /// <summary>Кога е публикуван за пръв път. Нула при чернова; не се нулира при скриване.</summary>
+    /// <summary>
+    /// Кога е публикуван за пръв път. Нула при чернова; не се нулира при
+    /// скриване, нито в кошчето: по нея се решава дали адресът е 410 или 404
+    /// (Р173).
+    /// </summary>
     public DateTimeOffset? PublishedAt { get; set; }
 
     public int SortOrder { get; set; }

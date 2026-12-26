@@ -75,10 +75,9 @@ public class ProductVariantService : IProductVariantService
         }
 
         if (Prazno(request.Sku) is { } sku
-            && await SkuEZaetoAsync(sku, null, cancellationToken))
+            && await ZaetoSkuAsync(sku, null, cancellationToken) is { } zaetoSku)
         {
-            return Result<ProductVariantItem>.Failure(
-                "product.sku_taken", ZaetoSkuSaobshtenie(sku));
+            return Result<ProductVariantItem>.Failure("product.sku_taken", zaetoSku);
         }
 
         if (await SnimkataNeEOtProduktaAsync(productId, request.ProductImageId, cancellationToken))
@@ -179,10 +178,9 @@ public class ProductVariantService : IProductVariantService
         }
 
         if (Prazno(request.Sku) is { } sku
-            && await SkuEZaetoAsync(sku, variantId, cancellationToken))
+            && await ZaetoSkuAsync(sku, variantId, cancellationToken) is { } zaetoSku)
         {
-            return Result<ProductVariantItem>.Failure(
-                "product.sku_taken", ZaetoSkuSaobshtenie(sku));
+            return Result<ProductVariantItem>.Failure("product.sku_taken", zaetoSku);
         }
 
         if (await SnimkataNeEOtProduktaAsync(
@@ -673,11 +671,12 @@ public class ProductVariantService : IProductVariantService
             return ("product.axis_combination_taken", ZaetoSachetanieSaobshtenie());
         }
 
-        if (Prazno(sku) is { } zaeto && await SkuEZaetoAsync(zaeto, bezNego, cancellationToken))
+        if (Prazno(sku) is { } nomer
+            && await ZaetoSkuAsync(nomer, bezNego, cancellationToken) is { } zaeto)
         {
-            _logger.LogWarning(greshka, "Два артикула с номер {Sku}", zaeto);
+            _logger.LogWarning(greshka, "Два артикула с номер {Sku}", nomer);
 
-            return ("product.sku_taken", ZaetoSkuSaobshtenie(zaeto));
+            return ("product.sku_taken", zaeto);
         }
 
         return null;
@@ -694,13 +693,19 @@ public class ProductVariantService : IProductVariantService
                 && (bezNego == null || red.Id != bezNego),
             cancellationToken);
 
-    private Task<bool> SkuEZaetoAsync(
+    /// <summary>Защо номерът е зает, или `null`, когато е свободен.</summary>
+    private async Task<string?> ZaetoSkuAsync(
         string sku,
         Guid? bezNego,
-        CancellationToken cancellationToken) =>
-        _context.ProductVariants.AnyAsync(
-            red => red.Sku == sku && (bezNego == null || red.Id != bezNego),
-            cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var darzhiGo = await _context.ProductVariants
+            .Where(red => red.Sku == sku && (bezNego == null || red.Id != bezNego))
+            .Select(red => (ProductStatus?)red.Product!.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return darzhiGo is { } sastoyanie ? SkuMessages.Taken(sku, sastoyanie) : null;
+    }
 
     private async Task<int> SledvashtaPoziciyaAsync(
         Guid productId,
@@ -829,9 +834,6 @@ public class ProductVariantService : IProductVariantService
     private static string ZaetoSachetanieSaobshtenie() =>
         "Вече има вариант с това съчетание. Едно съчетание — един артикул,"
         + " инак магазинът продава едно нещо под две имена и с две наличности.";
-
-    private static string ZaetoSkuSaobshtenie(string sku) =>
-        $"Артикулен номер „{sku}“ вече се ползва. Номерът е уникален в целия магазин.";
 
     private static string? Prazno(string? stoynost) =>
         string.IsNullOrWhiteSpace(stoynost) ? null : stoynost.Trim();

@@ -32,6 +32,14 @@ public class ProductsController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Ok(await _produkti.SearchAsync(query, cancellationToken));
 
+    /// <summary>
+    /// Броячите над таблицата (Р173). Политиката е „служител“, както при
+    /// списъка: редакторът вижда същите редове, значи и същите числа.
+    /// </summary>
+    [HttpGet("api/products/counts")]
+    public async Task<IActionResult> Counts(CancellationToken cancellationToken) =>
+        Ok(await _produkti.CountsAsync(cancellationToken));
+
     [HttpGet("api/products/{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
         Otgovor(await _produkti.GetAsync(id, cancellationToken));
@@ -64,6 +72,22 @@ public class ProductsController : ApiControllerBase
     [Authorize(Policy = Policies.Catalog)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         BezSadarzhanie(await _produkti.DeleteAsync(id, cancellationToken));
+
+    /// <summary>
+    /// Мести избраните в кошчето (Р173). `POST`, не `DELETE`: нищо не се трие,
+    /// а `DELETE` на един продукт остава окончателното изтриване.
+    /// </summary>
+    [HttpPost("api/products/trash")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> Trash(
+        ProductTrashRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _produkti.TrashAsync(request, cancellationToken));
+
+    [HttpPost("api/products/{id:guid}/restore")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> Restore(Guid id, CancellationToken cancellationToken) =>
+        Otgovor(await _produkti.RestoreAsync(id, cancellationToken));
 
     /// <summary>
     /// Публикува, ако продуктът е пълен. Инак 400 с ИЗБРОЕНИТЕ липси, в

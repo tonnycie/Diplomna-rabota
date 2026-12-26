@@ -159,6 +159,22 @@ public record ProductUpdateRequest(
     int? SortOrder) : IGravirane;
 
 /// <summary>
+/// Броячите над таблицата с продукти (Р173). `All` е всичко без кошчето:
+/// публикувани, чернови и скрити — тоест точно онова, което списъкът показва
+/// без филтър.
+/// </summary>
+public record ProductCounts(int All, int Published, int Trashed);
+
+public record ProductTrashRequest(IReadOnlyList<Guid> Ids);
+
+/// <summary>
+/// Колко са преместени и колко са прескочени. Прескочен е непознатият и вече
+/// преместеният: двама служители може да чистят един и същ списък, а това не е
+/// грешка на нито един от тях.
+/// </summary>
+public record ProductTrashResult(int Moved, int Skipped);
+
+/// <summary>
 /// Полетата, по които сървърът подрежда. Непознато поле получава 400, не тиха
 /// подредба по подразбиране — както при марките, таговете и атрибутите.
 /// </summary>
