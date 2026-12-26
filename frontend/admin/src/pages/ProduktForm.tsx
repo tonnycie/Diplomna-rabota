@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { splesni, vzemiDarvoto } from '../api/kategorii';
-import { tarsiMarki, vzemiSeriite } from '../api/marki';
+import { MARKITE_NE_SE_ZAREDIHA, tarsiMarki, vzemiSeriite } from '../api/marki';
 import {
   imeNaSastoyanie,
   publikuvayProdukt,
@@ -467,7 +467,14 @@ export function ProduktForm() {
         )}
       </Pole>
 
-      <Pole id="marka" label="Марка" required error={poPoleta.brandId}>
+      {/* Незаредените марки са преди грешката на полето: тя е следствие, без
+          списък няма какво да се избере. */}
+      <Pole
+        id="marka"
+        label="Марка"
+        required
+        error={marki.isLoadingError ? MARKITE_NE_SE_ZAREDIHA : poPoleta.brandId}
+      >
         {(rekviziti) => (
           <select
             {...rekviziti}
@@ -534,7 +541,11 @@ export function ProduktForm() {
       <fieldset className="prod-fieldset">
         <legend className="forma__etiket">Тагове</legend>
 
-        {(tagove.data?.items ?? []).length === 0 ? (
+        {/* „Няма активни тагове.“ е отговор на сървъра. Докато го няма, екранът
+            не знае дали има тагове, и не го твърди (Д14). */}
+        {tagove.isLoadingError ? (
+          <p className="forma__greshka">Таговете не се заредиха. Опресни страницата.</p>
+        ) : tagove.data?.items.length === 0 ? (
           <p className="prod-prazno">Няма активни тагове.</p>
         ) : (
           <div className="prod-otmetki">

@@ -126,6 +126,18 @@ public class TagsTests
     }
 
     [Fact]
+    public async Task Panelat_iska_dvesta_taga_navednazh()
+    {
+        var (klient, token) = await AdminAsync();
+
+        // Заявката на формата на продукта. С таван 100 тя връщаше 400, а
+        // формата казваше „Няма активни тагове.“ (Д14).
+        var stranica = await TagoveAsync(klient, token, "?isActive=true&sort=name&page=1&pageSize=200");
+
+        Assert.Equal(200, stranica.PageSize);
+    }
+
+    [Fact]
     public async Task Nepoznat_vid_pri_sazdavane_se_otkazva()
     {
         var (klient, token) = await AdminAsync();

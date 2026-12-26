@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
 import { splesni, vzemiDarvoto } from '../api/kategorii';
-import { tarsiMarki } from '../api/marki';
+import { MARKITE_NE_SE_ZAREDIHA, tarsiMarki } from '../api/marki';
 import {
   bukvaNaVid,
   cenoviObhvat,
@@ -86,7 +86,7 @@ export function ProduktiPage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: marki } = useQuery({
+  const { data: marki, isLoadingError: markiteGiNyama } = useQuery({
     queryKey: ['marki', 'spisak-za-filtar'],
     queryFn: () =>
       tarsiMarki({
@@ -243,7 +243,7 @@ export function ProduktiPage() {
               setPage(1);
             }}
           >
-            <option value="">Всички марки</option>
+            <option value="">{markiteGiNyama ? MARKITE_NE_SE_ZAREDIHA : 'Всички марки'}</option>
             {(marki?.items ?? []).map((edna) => (
               <option key={edna.id} value={edna.id}>
                 {edna.name}

@@ -212,6 +212,20 @@ public class BrandsTests
     }
 
     [Fact]
+    public async Task Panelat_iska_dvesta_marki_navednazh()
+    {
+        var (klient, token) = await AdminAsync();
+
+        // Така иска марките филтърът на „Продукти“; формата на продукта и
+        // купоните искат същия брой, но само включените. С таван 100
+        // отговорът беше 400 и списъкът стоеше празен, а марката е
+        // задължителна: продукт не можеше да се създаде (Д14).
+        var stranica = await MarkiAsync(klient, token, "?sort=name&page=1&pageSize=200");
+
+        Assert.Equal(200, stranica.PageSize);
+    }
+
+    [Fact]
     public async Task Seriite_se_chetat_pod_markata_a_nepoznatata_marka_e_404()
     {
         var (klient, token) = await AdminAsync();
