@@ -1,3 +1,5 @@
+import { evro } from '@shared/pari';
+
 import { api } from './client';
 import type { PagedResult } from './client';
 
@@ -24,6 +26,20 @@ export interface ProductListItem {
   totalStock: number;
   belowThreshold: boolean;
   createdAt: string;
+
+  /** Празно значи, че магазинът ползва SEO шаблона. */
+  metaTitle: string | null;
+  metaDescription: string | null;
+
+  /** Номерът на първия вариант с номер; `skuCount` е броят на всички такива. */
+  firstSku: string | null;
+  skuCount: number;
+
+  /** Всички закачени тагове, и изключените. */
+  tagNames: string[];
+
+  /** Поредният номер. На екрана е „ID“; ключът и адресите са с `id` (Р177). */
+  number: number;
 }
 
 /** Една липса за публикуване: полето и обяснението. */
@@ -98,10 +114,16 @@ export interface ProductCreate {
   sku: string | null;
   price: number | null;
   stock: number | null;
+
+  /** Само при дублиране: откъде се копира останалото (Р180). */
+  copyFromId?: string;
 }
 
 /** Без полетата на първия вариант: той се променя през екрана „Варианти“. */
-export type ProductUpdate = Omit<ProductCreate, 'sku' | 'price' | 'stock'> & {
+export type ProductUpdate = Omit<
+  ProductCreate,
+  'sku' | 'price' | 'stock' | 'copyFromId'
+> & {
   sortOrder?: number | null;
 };
 
@@ -122,6 +144,7 @@ export const SASTOYANIYA_PRODUKTI = [
   { kod: 'Draft', etiket: 'Чернова' },
   { kod: 'Published', etiket: 'Публикуван' },
   { kod: 'Hidden', etiket: 'Скрит' },
+  { kod: 'Discontinued', etiket: 'Изчерпан' },
 ] as const;
 
 export function imeNaVidProdukt(kod: string): string {
@@ -135,8 +158,31 @@ export function bukvaNaVid(kod: string): string {
   return nameren < 0 ? '?' : ('ABCDE'[nameren] ?? '?');
 }
 
+/**
+ * Кошчето (Р173) не е в списъка горе: той пълни менюто „Състояние“, а до
+ * кошчето се стига само от реда със състоянията (Р175).
+ */
+export const V_KOSHCHETO = 'Trashed';
+
 export function imeNaSastoyanie(kod: string): string {
-  return SASTOYANIYA_PRODUKTI.find((edno) => edno.kod === kod)?.etiket ?? kod;
+  return kod === V_KOSHCHETO
+    ? 'В кошчето'
+    : (SASTOYANIYA_PRODUKTI.find((edno) => edno.kod === kod)?.etiket ?? kod);
+}
+
+export const PO_SHABLON = 'По шаблон';
+
+/** Кое от двете SEO полета е писано на ръка. Празното идва от шаблона. */
+export function imeNaSeoSastoyanie(red: ProductListItem): string {
+  if (red.metaTitle && red.metaDescription) {
+    return 'Попълнено';
+  }
+
+  if (red.metaTitle) {
+    return 'Само заглавие';
+  }
+
+  return red.metaDescription ? 'Само описание' : PO_SHABLON;
 }
 
 /**
@@ -219,6 +265,25 @@ export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<Produ
   return api.get<PagedResult<ProductListItem>>(`/api/products?${zapitvane}`);
 }
 
+/** `all` е всичко без кошчето: `published + drafts + hidden + discontinued`. */
+export interface ProductCounts {
+  all: number;
+  published: number;
+  drafts: number;
+  hidden: number;
+  discontinued: number;
+  trashed: number;
+}
+
+export function vzemiBroyachite(): Promise<ProductCounts> {
+  return api.get<ProductCounts>('/api/products/counts');
+}
+
+/** „1 продукт“, иначе „N продукта“. */
+export function broyProdukti(broy: number): string {
+  return broy === 1 ? '1 продукт' : `${broy} продукта`;
+}
+
 export function vzemiProdukt(id: string): Promise<ProductDetail> {
   return api.get<ProductDetail>(`/api/products/${id}`);
 }
@@ -231,8 +296,14 @@ export function redaktirayProdukt(id: string, telo: ProductUpdate): Promise<Prod
   return api.put<ProductDetail>(`/api/products/${id}`, telo);
 }
 
-export function iztriyProdukt(id: string): Promise<void> {
-  return api.delete<void>(`/api/products/${id}`);
+/** `deleted: false` не е отказ: продуктът е отишъл при изчерпаните (Р178). */
+export interface ProductDeleteResult {
+  deleted: boolean;
+}
+
+/** Окончателно и само от кошчето: иначе сървърът отговаря с 409. */
+export function iztriyProdukt(id: string): Promise<ProductDeleteResult> {
+  return api.delete<ProductDeleteResult>(`/api/products/${id}`);
 }
 
 /**
@@ -248,19 +319,35 @@ export function skriyProdukt(id: string): Promise<ProductDetail> {
   return api.post<ProductDetail>(`/api/products/${id}/unpublish`);
 }
 
+/** Непознатите и вече преместените са пропуснати, не грешка. */
+export interface ProductTrashResult {
+  moved: number;
+  skipped: number;
+}
+
+/** От 1 до 200 ид-та, колкото е и най-дългата страница. Всички или нито един. */
+export function premestiVKoshcheto(ids: string[]): Promise<ProductTrashResult> {
+  return api.post<ProductTrashResult>('/api/products/trash', { ids });
+}
+
+/** Връща от кошчето, винаги като чернова: предишното състояние не се помни. */
+export function varniOtKoshcheto(id: string): Promise<ProductDetail> {
+  return api.post<ProductDetail>(`/api/products/${id}/restore`);
+}
+
 /**
- * Цената „от–до“ за таблицата. Продукт с един вариант показва едно число;
- * с няколко — обхвата, защото „от 749 лв.“ без горна граница казва по-малко
- * от „749 – 899 лв.“, когато разликата е в перото.
+ * Цената „от–до“ за таблицата, в евро (Р48). Продукт с един вариант показва
+ * едно число; с няколко — обхвата, защото „от 749,00 €“ без горна граница
+ * казва по-малко от „749,00 € – 899,00 €“, когато разликата е в перото.
  */
-export function cenoviObhvat(red: ProductListItem, pari: Intl.NumberFormat): string {
+export function cenoviObhvat(red: ProductListItem): string {
   if (red.minPrice === null) {
     return '—';
   }
 
   if (red.maxPrice === null || red.maxPrice === red.minPrice) {
-    return pari.format(red.minPrice);
+    return evro(red.minPrice);
   }
 
-  return `${pari.format(red.minPrice)} – ${pari.format(red.maxPrice)}`;
+  return `${evro(red.minPrice)} – ${evro(red.maxPrice)}`;
 }

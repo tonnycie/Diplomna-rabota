@@ -37,6 +37,81 @@
   line-height: 1.4;
 }
 
+/*
+ * Редът с ID и действията под името (Р179). Скрит е с `opacity`, не с `display`:
+ * мястото му стои запазено и редът на таблицата не подскача, а с Tab пак се стига
+ * до действията. Нулевата ширина го вади от сметката за колоната: клетките са на
+ * един ред и шестте надписа иначе биха я разтеглили.
+ */
+.prod-deystviya {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 7px;
+  width: 0;
+  min-width: 100%;
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0;
+}
+
+/* Най-тясното с петцифрено ID: шестте действия са на два реда, двете в кошчето
+   на един. Премерено с шрифта на панела. */
+.prod-deystviya--vsichki {
+  min-width: max(100%, 288px);
+}
+
+.prod-deystviya--koshche {
+  min-width: max(100%, 246px);
+}
+
+tr:hover .prod-deystviya,
+tr:focus-within .prod-deystviya {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .prod-deystviya {
+    opacity: 1;
+  }
+}
+
+.prod-deystviya > a,
+.prod-deystviya > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-dark);
+  font: inherit;
+  cursor: pointer;
+}
+
+.prod-deystviya > a:hover,
+.prod-deystviya > button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prod-deystviya > .prod-deystviya__opasno {
+  color: var(--error);
+}
+
+.prod-deystviya > [aria-disabled='true'] {
+  color: var(--placeholder);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.prod-deystviya[aria-busy='true'] > * {
+  cursor: progress;
+}
+
+/* Чертата е рамка, не знак в текста, и стои след името — както при табовете. */
+.prod-deystviya > :not(:last-child) {
+  padding-right: 7px;
+  border-right: 1px solid var(--line);
+}
+
 /* Буквата на типа. Цялото име не се чете в колона, но стои в подсказката. */
 .prod-vid {
   display: inline-block;
@@ -54,6 +129,16 @@
 .prod-varianti {
   color: var(--ink2);
   font-size: 12px;
+}
+
+/* SEO описанието е до 400 знака: без таван един ред разширява таблицата за
+   всички. Целият текст е в подсказката. */
+.prod-otryazan {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 
 /* Ниската наличност е и текст, и цвят: само цвят не е достъпен. */
@@ -84,6 +169,223 @@
   border-color: var(--line);
   color: var(--ink2);
 }
+
+/* Пълната рамка го дели от „Скрит“: и двата не се продават, но този остава
+   заради историята си. */
+.prod-sastoyanie--discontinued {
+  border-color: var(--ink2);
+  background: var(--white);
+  color: var(--ink2);
+}
+
+.prod-sastoyanie--trashed {
+  border-color: var(--error);
+  background: var(--white);
+  color: var(--error);
+}
+
+/* Редът под заглавието: състоянията с броя си и лупичката (Р175). */
+.prod-red {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prod-red__sastoyaniya {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  font-size: 14px;
+}
+
+.prod-red__vrazka {
+  padding: 4px 0;
+  color: var(--ink2);
+}
+
+/* Чертата е рамка, не знак в текста: екранният четец не я изговаря. Стои след
+   името, не преди него: на телефон последното минава на нов ред и чертата би
+   висяла пред него. */
+.prod-red__vrazka:not(:last-child) {
+  margin-right: 12px;
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
+}
+
+.prod-red__vrazka:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prod-red__vrazka[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* За какво са резултатите и как се махат (Р175). */
+.prod-rezultati {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* Бутон, който изглежда като текст: „Изчисти“, „Откажи избора“. */
+.prod-tih-but {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font-family: var(--font-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.prod-tih-but:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Всички менюта са на ЕДИН ред, от „Масови действия“ до „AI SEO“. Не се
+   пренасят: където не се събират, превърта се самият ред, не страницата.
+   Отстъпът е за рамката на фокуса, която превъртането иначе реже. */
+.prod-menyuta {
+  /* Отстъпите вътре в менюто: еднакви за полето и за мярката му. */
+  --otlyavo: 11px;
+  --otdyasno: 22px;
+
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: -5px;
+  padding: 5px;
+  overflow-x: auto;
+  font-size: 13px;
+  scrollbar-width: thin;
+}
+
+/* Свободното място се дели поравно. Таванът е за надпис, който е съобщение за
+   грешка: той иначе заема половината ред. */
+.prod-menyu {
+  position: relative;
+  display: grid;
+  flex: 1 0 auto;
+
+  /* „SEO“ е по-къс от опцията си „Good“: без това избраното се реже. */
+  min-width: calc(2.7em + var(--otlyavo) + var(--otdyasno));
+  max-width: 190px;
+}
+
+/* „Преместване в кошчето“ е по-дълго от надписа „Масови действия“. */
+.prod-menyu--shiroko {
+  flex-grow: 3;
+  max-width: 215px;
+}
+
+/* Мярката: надписът, невидим и без височина, със същите отстъпи като полето. */
+.prod-menyu::after {
+  grid-area: 1 / 1;
+  height: 0;
+  padding: 0 var(--otdyasno) 0 var(--otlyavo);
+  border: solid transparent;
+  border-width: 0 1px;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+  content: attr(data-nadpis);
+}
+
+.prod-menyu .prod-menyu__pole {
+  grid-area: 1 / 1;
+  width: 0;
+  min-width: 100%;
+  padding: 9px var(--otdyasno) 9px var(--otlyavo);
+  font-size: inherit;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* Стрелката е наша: тази на браузъра иска двойно повече място. */
+.prod-menyu::before {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--otdyasno) / 2);
+  width: 6px;
+  height: 6px;
+  border: solid var(--ink2);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+  content: '';
+}
+
+.prod-menyuta .tabl__butone {
+  flex: none;
+  padding: 8px 12px;
+  font-size: inherit;
+}
+
+@media (max-width: 1320px) {
+  .prod-menyuta {
+    --otlyavo: 9px;
+    --otdyasno: 18px;
+  }
+
+  .prod-menyuta .tabl__butone {
+    padding: 8px 9px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .prod-menyuta {
+    --otdyasno: 17px;
+
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+
+/* Избраното, бележките и съобщенията, вляво от страниците. */
+.prod-belezhki {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0;
+}
+
+/* Отстъпът е на самите бележки, не `gap`: празните стоят, за да ги следи
+   екранният четец, и не бива да заемат място. */
+.prod-belezhki > :not(:empty) {
+  margin-right: 10px;
+}
+
+.prod-izbrani {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.prod-bez-deystvie {
+  margin: 0;
+  color: var(--gold-dark);
+  font-size: 13px;
+}
+
+.prod-saobshtenie {
+  margin: 0;
+  color: var(--success);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
 
 .prod-otmetka {
   display: inline-flex;
@@ -388,6 +690,11 @@
 .prod-promociya {
   color: var(--gold-dark);
   font-size: 13px;
+}
+
+/* Знакът за евро не се отделя от числото си в тясна колона. */
+.prod-suma {
+  white-space: nowrap;
 }
 
 .prod-variant-polya {

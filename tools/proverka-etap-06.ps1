@@ -357,6 +357,8 @@ function RazganatoDarvo($koreni) {
 
 function Pochisti {
     foreach ($produkt in (Spisak ('/api/products?search=' + $PREFIKS + '&pageSize=100'))) {
+        # Trie se samo ot koshcheto (R178), zatova parvo se mesti tam.
+        Zayavka ($api + '/api/products/trash') 'POST' (Json @{ ids = @($produkt.id) }) $token | Out-Null
         Zayavka ($api + '/api/products/' + $produkt.id) 'DELETE' $null $token | Out-Null
     }
 

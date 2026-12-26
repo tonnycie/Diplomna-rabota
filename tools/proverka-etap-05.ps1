@@ -281,6 +281,8 @@ function Produktite {
 
 function PochistiProdukti {
     foreach ($produkt in (Produktite)) {
+        # Trie se samo ot koshcheto (R178), zatova parvo se mesti tam.
+        Zayavka ($api + '/api/products/trash') 'POST' (Json @{ ids = @($produkt.id) }) $token | Out-Null
         Zayavka ($api + '/api/products/' + $produkt.id) 'DELETE' $null $token | Out-Null
     }
 }

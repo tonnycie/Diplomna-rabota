@@ -112,7 +112,7 @@ public class MediaController : ApiControllerBase
         "media.too_large" => StatusCodes.Status413PayloadTooLarge,
 
         // 415: типът на съдържанието не се поддържа. Пак не е 400 — няма
-        // грешно попълнено поле, файлът просто не е снимка.
+        // грешно попълнено поле, файлът просто не е в приет формат.
         "media.unsupported_type" => StatusCodes.Status415UnsupportedMediaType,
 
         _ => StatusCodes.Status400BadRequest,

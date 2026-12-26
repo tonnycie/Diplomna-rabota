@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { evro } from '@shared/pari';
+
 import { tarsiAtributi, vzemiStoynostite } from '../api/atributi';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { imeNaRolya, vzemiGaleriyata } from '../api/produkt-sadarzhanie';
@@ -35,8 +37,6 @@ interface Stoynosti {
   productImageId: string;
   isActive: boolean;
 }
-
-const PARI = new Intl.NumberFormat('bg-BG', { style: 'currency', currency: 'BGN' });
 
 const DATA_I_CHAS = new Intl.DateTimeFormat('bg-BG', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -266,12 +266,14 @@ export function ProduktVarianti({ produktId, mozheDaPishe }: ProduktVariantiProp
                     </td>
 
                     <td className="prod-tabl__dyasno">
-                      {PARI.format(variant.price)}
+                      <span className="prod-suma">{evro(variant.price)}</span>
                       {variant.salePrice !== null && (
-                        <span className="prod-promociya">
+                        <>
                           {' '}
-                          → {PARI.format(variant.salePrice)}
-                        </span>
+                          <span className="prod-suma prod-promociya">
+                            → {evro(variant.salePrice)}
+                          </span>
+                        </>
                       )}
                     </td>
 
@@ -484,7 +486,7 @@ function PolyaNaVariant({ variant, galeriya, mozheDaPishe, onZapisan }: PolyaPro
         </label>
 
         <label className="forma__pole">
-          <span className="forma__etiket">Цена, лв.</span>
+          <span className="forma__etiket">Цена, €</span>
 
           <input
             className="forma__vhod"
@@ -516,7 +518,7 @@ function PolyaNaVariant({ variant, galeriya, mozheDaPishe, onZapisan }: PolyaPro
         </label>
 
         <label className="forma__pole">
-          <span className="forma__etiket">Промоционална цена, лв.</span>
+          <span className="forma__etiket">Промоционална цена, €</span>
 
           <input
             className="forma__vhod"
@@ -741,10 +743,10 @@ function IstoriyaNaCenata({ variantId }: { variantId: string }) {
               <span className="prod-istoriya__data">
                 {DATA_I_CHAS.format(new Date(red.changedAt))}
               </span>
-              <span>{PARI.format(red.price)}</span>
+              <span>{evro(red.price)}</span>
               {red.salePrice !== null && (
                 <span className="prod-promociya">
-                  промоция {PARI.format(red.salePrice)}
+                  промоция {evro(red.salePrice)}
                 </span>
               )}
             </li>
@@ -913,7 +915,7 @@ function Matrica({ produktId, samoEdin, onGotovo }: MatricaProps) {
         </label>
 
         <label className="forma__pole">
-          <span className="forma__etiket">Цена за всички, лв.</span>
+          <span className="forma__etiket">Цена за всички, €</span>
 
           <input
             className="forma__vhod"

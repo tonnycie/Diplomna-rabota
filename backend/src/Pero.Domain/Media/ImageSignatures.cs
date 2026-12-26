@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace Pero.Domain.Media;
 
 /// <summary>
@@ -10,12 +12,6 @@ namespace Pero.Domain.Media;
 /// </summary>
 public static class ImageSignatures
 {
-    /// <summary>
-    /// Колко байта трябва да се прочетат, за да се реши. AVIF държи марката
-    /// си на отместване осем — дванайсет стигат, шестнайсет са с резерв.
-    /// </summary>
-    public const int RequiredBytes = 16;
-
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF];
 
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -34,7 +30,19 @@ public static class ImageSignatures
             ["image/gif"] = ".gif",
             ["image/webp"] = ".webp",
             ["image/avif"] = ".avif",
+
+            // Приема се, но на диска отива като JPEG: повечето браузъри не го
+            // показват (Р183).
+            ["image/heic"] = ".heic",
         };
+
+    /// <summary>
+    /// Марките, които казват КАК е кодирана снимката. `mif1` нарочно я няма:
+    /// тя значи само „снимка в този контейнер“ и стои и в AVIF, и в HEIC.
+    /// </summary>
+    private static readonly string[] MarkiAvif = ["avif", "avis"];
+
+    private static readonly string[] MarkiHeic = ["heic", "heix", "heim", "heis"];
 
     /// <summary>
     /// Типът, разпознат по съдържанието, или null, ако началото не отговаря
@@ -57,8 +65,8 @@ public static class ImageSignatures
             return "image/gif";
         }
 
-        // WebP и AVIF не носят подписа си в самото начало: WebP е RIFF
-        // контейнер с марка на осми байт, AVIF е ISO-BMFF с „ftyp“ на
+        // WebP, AVIF и HEIC не носят подписа си в самото начало: WebP е RIFF
+        // контейнер с марка на осми байт, другите два са ISO-BMFF с „ftyp“ на
         // четвърти. Проверка само на първите четири байта би ги сбъркала с
         // всеки друг RIFF или MP4 файл.
         if (Tekst(start, 0, "RIFF") && Tekst(start, 8, "WEBP"))
@@ -66,9 +74,19 @@ public static class ImageSignatures
             return "image/webp";
         }
 
-        if (Tekst(start, 4, "ftyp") && (Tekst(start, 8, "avif") || Tekst(start, 8, "avis")))
+        if (Tekst(start, 4, "ftyp"))
         {
-            return "image/avif";
+            // AVIF е първи: файл с двете марки се показва от браузърите такъв,
+            // какъвто е, и няма защо да става JPEG.
+            if (ImaMarka(start, MarkiAvif))
+            {
+                return "image/avif";
+            }
+
+            if (ImaMarka(start, MarkiHeic))
+            {
+                return "image/heic";
+            }
         }
 
         return null;
@@ -82,6 +100,49 @@ public static class ImageSignatures
 
     /// <summary>Приетите типове — за съобщението към потребителя и за Swagger.</summary>
     public static IReadOnlyCollection<string> Supported => (IReadOnlyCollection<string>)Razshireniya.Keys;
+
+    /// <summary>
+    /// Дали някоя от марките стои в началната кутия `ftyp`: основната на байт
+    /// осем или съвместимите от байт шестнайсет до края ѝ.
+    ///
+    /// Гледат се всички, защото част от програмите пишат `mif1` за основна и
+    /// оставят `avif` само сред съвместимите (Д31). Извън кутията не се гледа:
+    /// „avif“, срещнато по-навътре, е съдържание, а не марка.
+    /// </summary>
+    private static bool ImaMarka(ReadOnlySpan<byte> start, string[] marki)
+    {
+        if (EdnaOt(start, 8, marki))
+        {
+            return true;
+        }
+
+        // Дължината идва от файла, тоест от качващия. Затова четенето спира и
+        // в края на масива, каквото и да пише в нея.
+        var kray = Math.Min(BinaryPrimitives.ReadUInt32BigEndian(start), start.Length);
+
+        for (var i = 16; i + 4 <= kray; i += 4)
+        {
+            if (EdnaOt(start, i, marki))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool EdnaOt(ReadOnlySpan<byte> kade, int otmestvane, string[] marki)
+    {
+        foreach (var marka in marki)
+        {
+            if (Tekst(kade, otmestvane, marka))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool Zapochva(ReadOnlySpan<byte> kade, ReadOnlySpan<byte> podpis) =>
         kade.Length >= podpis.Length && kade[..podpis.Length].SequenceEqual(podpis);

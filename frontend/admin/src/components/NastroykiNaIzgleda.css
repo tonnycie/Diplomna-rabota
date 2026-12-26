@@ -1,0 +1,92 @@
+/* Редът със зъбното колело над таблица и панелът под него (Р172). */
+
+.izgled {
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.izgled__red {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px;
+}
+
+.izgled__zabno {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.izgled__zabno:hover {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.izgled__zabno[aria-expanded='true'] {
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.izgled__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 14px 14px;
+}
+
+/* `min-width: 0`, защото `fieldset` по подразбиране не се свива под
+   съдържанието си и на тесен екран разширява цялата страница. */
+.izgled__grupa {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.izgled__zaglavie {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.izgled__otmetki {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.izgled__otmetka {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 24px;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Етикетът, полето и грешката са на един ред и се пренасят, когато не се
+   събират: грешката е ДО полето, не под целия панел. */
+.izgled .forma__pole {
+  flex-flow: row wrap;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.izgled .forma__etiket {
+  font-weight: 400;
+}
+
+.izgled .forma__vhod {
+  width: 84px;
+}

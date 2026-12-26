@@ -97,6 +97,13 @@ export const PODREDBA_MARKI = {
   createdAt: 'createdAt',
 } as const;
 
+/**
+ * Показва се там, където марките са падащ списък: филтърът, формата на
+ * продукта и купоните. Празен списък без обяснение изглежда като магазин без
+ * марки (Д14).
+ */
+export const MARKITE_NE_SE_ZAREDIHA = 'Марките не се заредиха. Опресни страницата.';
+
 export interface BrandFilters {
   search: string;
   isActive: string;

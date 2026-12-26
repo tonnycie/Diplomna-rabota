@@ -6,11 +6,19 @@ namespace Pero.Infrastructure.Persistence.Configurations;
 
 public class ProductConfiguration : IEntityTypeConfiguration<Product>
 {
+    /// <summary>Последователността, от която идва `Product.Number` (Р177).</summary>
+    public const string NumberSequence = "ProductNumbers";
+
     public void Configure(EntityTypeBuilder<Product> builder)
     {
         builder.ToTable("Products");
 
         builder.HasKey(produkt => produkt.Id);
+
+        builder.Property(produkt => produkt.Number)
+            .HasDefaultValueSql($"NEXT VALUE FOR [{NumberSequence}]");
+
+        builder.HasIndex(produkt => produkt.Number).IsUnique();
 
         builder.Property(produkt => produkt.Name).HasMaxLength(300).IsRequired();
         builder.Property(produkt => produkt.Slug).HasMaxLength(300).IsRequired();

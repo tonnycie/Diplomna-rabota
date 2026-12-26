@@ -12,7 +12,8 @@ public class BrandQueryValidator : AbstractValidator<BrandQuery>
             .GreaterThan(0).WithMessage("Страницата започва от 1.");
 
         RuleFor(query => query.PageSize)
-            .InclusiveBetween(1, 100).WithMessage("Размерът на страницата е между 1 и 100.");
+            .InclusiveBetween(1, CatalogLimits.RedoveNaStranicaVPanela)
+            .WithMessage($"Размерът на страницата е между 1 и {CatalogLimits.RedoveNaStranicaVPanela}.");
 
         RuleFor(query => query.Search)
             .MaximumLength(256).WithMessage("Търсенето е твърде дълго.");

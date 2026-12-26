@@ -114,6 +114,22 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
     }
 }
 
+public class ProductTrashRequestValidator : AbstractValidator<ProductTrashRequest>
+{
+    public ProductTrashRequestValidator()
+    {
+        // Таванът е колкото една страница на таблицата: повече редове от нея
+        // не могат да се отметнат. Повторените се броят веднъж, както и при
+        // самото преместване.
+        RuleFor(request => request.Ids)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Избери поне един продукт.")
+            .Must(ida => ida.Distinct().Count() <= CatalogLimits.RedoveNaStranicaVPanela)
+            .WithMessage(
+                $"Наведнъж се местят най-много {CatalogLimits.RedoveNaStranicaVPanela} продукта.");
+    }
+}
+
 public class ProductQueryValidator : AbstractValidator<ProductQuery>
 {
     public ProductQueryValidator()
@@ -122,8 +138,8 @@ public class ProductQueryValidator : AbstractValidator<ProductQuery>
             .GreaterThanOrEqualTo(1).WithMessage("Страницата започва от 1.");
 
         RuleFor(query => query.PageSize)
-            .InclusiveBetween(1, 100)
-            .WithMessage("Големината на страницата е между 1 и 100.");
+            .InclusiveBetween(1, CatalogLimits.RedoveNaStranicaVPanela)
+            .WithMessage($"Големината на страницата е между 1 и {CatalogLimits.RedoveNaStranicaVPanela}.");
 
         // Непознато поле за подредба получава отказ, не тиха подредба по
         // подразбиране: инак панелът праща „price_desc“, нищо не се случва и

@@ -14,7 +14,7 @@ import {
 } from '../api/kuponi';
 import type { Coupon, CouponInput } from '../api/kuponi';
 import { splesni, vzemiDarvoto } from '../api/kategorii';
-import { tarsiMarki } from '../api/marki';
+import { MARKITE_NE_SE_ZAREDIHA, tarsiMarki } from '../api/marki';
 import { Pole } from '../components/Pole';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
@@ -571,7 +571,11 @@ function KuponDialog({
         )}
 
         {chernova.scope === OBHVATI.marka && (
-          <Pole id="k-marka" label="Марка">
+          <Pole
+            id="k-marka"
+            label="Марка"
+            error={marki.isLoadingError ? MARKITE_NE_SE_ZAREDIHA : undefined}
+          >
             {(pole) => (
               <select
                 {...pole}

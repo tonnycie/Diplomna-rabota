@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import { adresZaPlochka, tarsiMediya } from '../api/media';
+import { adresZaPlochka, tarsiMediya, VID_SNIMKA } from '../api/media';
 import { useOtlozheno } from '../hooks/useOtlozheno';
 import './IzborNaSnimka.css';
 
@@ -49,9 +49,13 @@ export function IzborNaSnimka({
 
   // Заявката тръгва само когато диалогът се отвори: формата се отваря много
   // по-често, отколкото снимката се сменя.
+  //
+  // Само снимки: в библиотеката има и PDF, а сървърът отказва документ за
+  // снимка (Р183). Предложен тук, той би бил избор, който винаги пада.
   const { data, isLoading, error } = useQuery({
-    queryKey: ['mediya-izbor', otlozheno],
-    queryFn: () => tarsiMediya({ search: otlozheno, page: 1, pageSize: PAGE_SIZE }),
+    queryKey: ['mediya-izbor', VID_SNIMKA, otlozheno],
+    queryFn: () =>
+      tarsiMediya({ search: otlozheno, page: 1, pageSize: PAGE_SIZE, kind: VID_SNIMKA }),
     enabled: otvoren,
   });
 

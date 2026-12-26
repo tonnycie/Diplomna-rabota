@@ -56,10 +56,19 @@ public class ProductPageService : IProductPageService
 
         // Р41 и Р79: свалените от продажба са 410, не 404. Контролерът
         // превежда кода в статус; тук се казва само КОЙ отказ е.
-        if (produkt.Status == ProductStatus.Hidden)
+        if (ProductStatusRules.IsWithdrawn(produkt.Status, produkt.PublishedAt))
         {
             return Result<ProductPage>.Failure(
                 "catalog.product_withdrawn", "Продуктът е свален от продажба.");
+        }
+
+        // В кошчето или изчерпан и никога непубликуван (Р173, Р178): отвън никой
+        // не го е виждал, затова отговорът е същият като за непознат адрес. Без
+        // това той би се отворил долу като чернова.
+        if (produkt.Status is ProductStatus.Trashed or ProductStatus.Discontinued)
+        {
+            return Result<ProductPage>.Failure(
+                "catalog.product_not_found", "Няма такъв продукт.");
         }
 
         // Черновата НЕ е отказ: редакторът трябва да види страницата, преди
@@ -183,13 +192,14 @@ public class ProductPageService : IProductPageService
     {
         var produkt = await _context.Products
             .AsNoTracking()
-            .FirstOrDefaultAsync(
-                red => red.Slug == slug && red.Status == ProductStatus.Hidden,
-                cancellationToken);
+            .FirstOrDefaultAsync(red => red.Slug == slug, cancellationToken);
 
+        // Същото правило като в `PageAsync`, питано след четенето: EF не го
+        // превежда към SQL, а преписано в заявката би се разминало с него.
         return produkt is null
-            ? []
-            : await AlternativiAsync(produkt, cancellationToken);
+            || !ProductStatusRules.IsWithdrawn(produkt.Status, produkt.PublishedAt)
+                ? []
+                : await AlternativiAsync(produkt, cancellationToken);
     }
 
     // --- Вариантите --------------------------------------------------------

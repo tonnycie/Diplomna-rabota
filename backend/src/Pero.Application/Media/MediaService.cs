@@ -158,17 +158,18 @@ public class MediaService : IMediaService
 
         var baytove = pamet.ToArray();
 
-        // Подписът решава само дали файлът влиза. Типът, който се записва,
-        // идва по-късно от самия декодер: той е единственият, който наистина
-        // е прочел съдържанието.
-        if (ImageSignatures.DetectContentType(baytove) is null)
+        // Подписът решава дали файлът влиза и по кой път: документът се пази,
+        // какъвто е, а снимката минава през прекодиране (Р183).
+        var tipNaDokument = DocumentSignatures.DetectContentType(baytove);
+
+        if (tipNaDokument is null && ImageSignatures.DetectContentType(baytove) is null)
         {
             // Критерий 4 от готовността. Дотук се стига и когато `.exe` е
             // преименуван на `.jpg`: разширението и `Content-Type` от
             // браузъра не са проверени, а прочетени от името на файла.
             return Result<MediaUploadResult>.Failure(
                 "media.unsupported_type",
-                "Файлът не е изображение в приет формат. Приемат се JPEG, PNG, GIF, WebP и AVIF.");
+                "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC и PDF.");
         }
 
         var hesh = Convert.ToHexStringLower(SHA256.HashData(baytove));
@@ -180,6 +181,16 @@ public class MediaService : IMediaService
             // Решение Р16.
             return Result<MediaUploadResult>.Success(
                 new MediaUploadResult(Detail(veche), AlreadyExisted: true));
+        }
+
+        if (tipNaDokument is not null)
+        {
+            return await ZapishiNovAsync(
+                upload,
+                hesh,
+                (zapis, zapisani) => DobaviDokumentaAsync(
+                    zapis, baytove, tipNaDokument, zapisani, cancellationToken),
+                cancellationToken);
         }
 
         ImageInfo info;
@@ -207,7 +218,12 @@ public class MediaService : IMediaService
             return Result<MediaUploadResult>.Failure(problem.Value.Kod, problem.Value.Greshka);
         }
 
-        return await ZapishiNovAsync(upload, pamet, hesh, cancellationToken);
+        return await ZapishiNovAsync(
+            upload,
+            hesh,
+            (zapis, zapisani) => DobaviSnimkataAsync(
+                zapis, pamet, animirana: info.Frames > 1, zapisani, cancellationToken),
+            cancellationToken);
     }
 
     public async Task<Result<MediaDetail>> UpdateAsync(
@@ -288,17 +304,34 @@ public class MediaService : IMediaService
 
         if (!string.IsNullOrEmpty(variant))
         {
-            var versiya = zapis.Renditions
-                .FirstOrDefault(red => string.Equals(red.Variant, variant, StringComparison.Ordinal));
-
-            if (versiya is null)
+            // Документът няма версии, а непознатото име е грешка в адреса.
+            if (zapis.Kind != MediaKind.Image
+                || !MediaVariants.All.Contains(variant, StringComparer.Ordinal))
             {
                 return Result<MediaFile>.Failure("media.not_found", "Няма такава версия.");
             }
 
-            pat = versiya.StoredPath;
-            tip = "image/" + versiya.Format;
-            etag = $"\"{zapis.Sha256}-{versiya.Variant}\"";
+            // Познато име, което за тази снимка не е правено, защото тя е
+            // малка: дава се последната направена (Р184, Д32). Страницата на
+            // продукта, сървърният HTML и JSON-LD искат точно `zoom` или
+            // `gallery`, без да знаят колко голяма е била снимката.
+            var napraveni = zapis.Renditions.Select(red => red.Variant).ToList();
+            var ime = napraveni.Contains(variant, StringComparer.Ordinal)
+                ? variant
+                : MediaVariants.Fallback(napraveni);
+
+            // Без нито една версия остава оригиналът, с неговия ETag.
+            if (ime is not null)
+            {
+                var versiya = zapis.Renditions.First(red =>
+                    string.Equals(red.Variant, ime, StringComparison.Ordinal));
+
+                pat = versiya.StoredPath;
+                tip = "image/" + versiya.Format;
+
+                // Името на НАИСТИНА върнатата, не на поисканата.
+                etag = $"\"{zapis.Sha256}-{versiya.Variant}\"";
+            }
         }
 
         if (!_storage.Exists(pat))
@@ -312,6 +345,7 @@ public class MediaService : IMediaService
         }
 
         return Result<MediaFile>.Success(new MediaFile(
+            zapis.Kind,
             _storage.OpenRead(pat),
             tip,
             zapis.OriginalFileName,
@@ -319,64 +353,35 @@ public class MediaService : IMediaService
             zapis.UpdatedAt ?? zapis.CreatedAt));
     }
 
+    /// <summary>
+    /// Общото за снимка и документ: самоличността на записа, базата и чистенето
+    /// при провал.
+    /// </summary>
+    /// <param name="dobaviFaylovete">
+    /// Записва файловете и попълва останалото. Всеки записан път влиза в
+    /// списъка, за да се изтрие, ако нещо по-нататък падне.
+    /// </param>
     private async Task<Result<MediaUploadResult>> ZapishiNovAsync(
         MediaUpload upload,
-        MemoryStream pamet,
         string hesh,
+        Func<MediaAsset, List<string>, Task> dobaviFaylovete,
         CancellationToken cancellationToken)
     {
         var id = Guid.CreateVersion7();
-        var kogato = _clock.Now;
         var zapisani = new List<string>();
 
         try
         {
-            pamet.Position = 0;
-
-            // Оригиналът минава през прекодиране, за да изхвърли EXIF и
-            // всичко друго вградено. Размерите се четат от резултата, не от
-            // заглавието: AutoOrient може да е разменил страните.
-            var original = _procesor.Strip(pamet);
-
-            var patNaOriginala = MediaPaths.ForOriginal(id, kogato, original.Extension);
-
-            await ZapishiFaylAsync(patNaOriginala, original.Bytes, zapisani, cancellationToken);
-
             var zapis = new MediaAsset
             {
                 Id = id,
-                Kind = MediaKind.Image,
                 OriginalFileName = BezopasnoIme(upload.FileName),
-                StoredPath = patNaOriginala,
-                ContentType = original.ContentType,
-                SizeBytes = original.Bytes.Length,
-                Width = original.Width,
-                Height = original.Height,
                 Sha256 = hesh,
                 UploadedByUserId = _currentUser.UserId,
-                CreatedAt = kogato,
+                CreatedAt = _clock.Now,
             };
 
-            foreach (var variant in NuzhniteVarianti(original.Width))
-            {
-                pamet.Position = 0;
-
-                var versiya = _procesor.CreateWebp(pamet, MediaVariants.ShirochinaPoVariant[variant]);
-                var pat = MediaPaths.ForRendition(id, kogato, variant, versiya.Extension);
-
-                await ZapishiFaylAsync(pat, versiya.Bytes, zapisani, cancellationToken);
-
-                zapis.Renditions.Add(new MediaRendition
-                {
-                    MediaAssetId = id,
-                    Variant = variant,
-                    Width = versiya.Width,
-                    Height = versiya.Height,
-                    Format = "webp",
-                    StoredPath = pat,
-                    SizeBytes = versiya.Bytes.Length,
-                });
-            }
+            await dobaviFaylovete(zapis, zapisani);
 
             _context.MediaAssets.Add(zapis);
 
@@ -404,6 +409,80 @@ public class MediaService : IMediaService
 
             throw;
         }
+    }
+
+    private async Task DobaviSnimkataAsync(
+        MediaAsset zapis,
+        MemoryStream pamet,
+        bool animirana,
+        List<string> zapisani,
+        CancellationToken cancellationToken)
+    {
+        pamet.Position = 0;
+
+        // Оригиналът минава през прекодиране, за да изхвърли EXIF и
+        // всичко друго вградено. Размерите се четат от резултата, не от
+        // заглавието: AutoOrient може да е разменил страните.
+        var original = _procesor.Strip(pamet);
+
+        zapis.Kind = MediaKind.Image;
+        zapis.StoredPath = MediaPaths.ForOriginal(zapis.Id, zapis.CreatedAt, original.Extension);
+        zapis.ContentType = original.ContentType;
+        zapis.SizeBytes = original.Bytes.Length;
+        zapis.Width = original.Width;
+        zapis.Height = original.Height;
+
+        await ZapishiFaylAsync(zapis.StoredPath, original.Bytes, zapisani, cancellationToken);
+
+        foreach (var variant in MediaVariants.For(original.Width, animirana))
+        {
+            pamet.Position = 0;
+
+            var versiya = _procesor.CreateWebp(
+                pamet,
+                MediaVariants.ShirochinaPoVariant[variant],
+                MediaVariants.IsAnimated(variant));
+
+            var pat = MediaPaths.ForRendition(
+                zapis.Id, zapis.CreatedAt, variant, versiya.Extension);
+
+            await ZapishiFaylAsync(pat, versiya.Bytes, zapisani, cancellationToken);
+
+            zapis.Renditions.Add(new MediaRendition
+            {
+                MediaAssetId = zapis.Id,
+                Variant = variant,
+                Width = versiya.Width,
+                Height = versiya.Height,
+                Format = "webp",
+                StoredPath = pat,
+                SizeBytes = versiya.Bytes.Length,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Документът се пази байт по байт (Р183), без версии и с размери нула. Не
+    /// минава през библиотеката за снимки: за PDF тя вика външна програма.
+    ///
+    /// Затова и метаданните му (автор, програма) остават. При снимка те се
+    /// махат, защото човекът не знае за тях; тук той качва документ, който сам
+    /// е решил да публикува.
+    /// </summary>
+    private async Task DobaviDokumentaAsync(
+        MediaAsset zapis,
+        byte[] baytove,
+        string tip,
+        List<string> zapisani,
+        CancellationToken cancellationToken)
+    {
+        zapis.Kind = MediaKind.Document;
+        zapis.StoredPath = MediaPaths.ForOriginal(
+            zapis.Id, zapis.CreatedAt, DocumentSignatures.ExtensionFor(tip)!);
+        zapis.ContentType = tip;
+        zapis.SizeBytes = baytove.Length;
+
+        await ZapishiFaylAsync(zapis.StoredPath, baytove, zapisani, cancellationToken);
     }
 
     /// <summary>
@@ -471,48 +550,37 @@ public class MediaService : IMediaService
             .Include(media => media.Renditions)
             .FirstOrDefaultAsync(media => media.Sha256 == hesh, cancellationToken);
 
-    /// <summary>
-    /// Вариантите, които си заслужават да се направят. Подредени са по
-    /// големина, затова се обхождат отпред и се спира на първия, който покрива
-    /// целия оригинал: по-големите от него биха дали същия файл под друго име,
-    /// защото обработката никога не увеличава.
-    /// </summary>
-    private static IEnumerable<string> NuzhniteVarianti(int shirochinaNaOriginala)
-    {
-        foreach (var variant in MediaVariants.All)
-        {
-            yield return variant;
-
-            if (MediaVariants.ShirochinaPoVariant[variant] >= shirochinaNaOriginala)
-            {
-                yield break;
-            }
-        }
-    }
-
     private static (string Kod, string Greshka)? ProveriRazmerite(ImageInfo info)
     {
+        // При анимация размерът е на платното, а кадрите са част от сметката:
+        // без броя „повече от тавана“ би звучало невярно за малка картинка.
+        var razmer = info.Frames > 1
+            ? $"{info.Width}×{info.Height} пиксела × {info.Frames} кадъра"
+            : $"{info.Width}×{info.Height} пиксела";
+
         if (info.Width < MediaLimits.MinDimension || info.Height < MediaLimits.MinDimension)
         {
             return (
                 "media.too_small",
-                $"Изображението е {info.Width}×{info.Height} пиксела. Под {MediaLimits.MinDimension} обикновено е иконка, качена по погрешка.");
+                $"Изображението е {razmer}. Под {MediaLimits.MinDimension} обикновено е иконка, качена по погрешка.");
         }
 
         if (info.Width > MediaLimits.MaxDimension || info.Height > MediaLimits.MaxDimension)
         {
             return (
                 "media.too_large_dimensions",
-                $"Изображението е {info.Width}×{info.Height} пиксела, а таванът на страна е {MediaLimits.MaxDimension}.");
+                $"Изображението е {razmer}, а таванът на страна е {MediaLimits.MaxDimension}.");
         }
 
         // Тук се спира decompression bomb: PNG от два мегабайта може да се
         // разпакова в десетки гигабайта, а таванът в байтове не го вижда.
-        if ((long)info.Width * info.Height > MediaLimits.MaxPixels)
+        // Важи за всички кадри ЗАЕДНО: изравнени, те стоят в паметта наведнъж
+        // и всеки заема цялото платно.
+        if ((long)info.Width * info.Height * info.Frames > MediaLimits.MaxPixels)
         {
             return (
                 "media.too_many_pixels",
-                $"Изображението е {info.Width}×{info.Height} пиксела — повече от тавана.");
+                $"Изображението е {razmer} — повече от тавана.");
         }
 
         return null;

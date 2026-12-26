@@ -53,7 +53,9 @@ public class ProductContentService : IProductContentService
         var idtaNaFaylove = poiskani.Select(red => red.MediaAssetId).Distinct().ToList();
 
         var namereni = await _context.MediaAssets
-            .Where(zapis => idtaNaFaylove.Contains(zapis.Id))
+            .Where(zapis => idtaNaFaylove.Contains(zapis.Id)
+                // PDF също е в библиотеката, но не е снимка (Р183).
+                && zapis.Kind == MediaKind.Image)
             .CountAsync(cancellationToken);
 
         if (namereni != idtaNaFaylove.Count)

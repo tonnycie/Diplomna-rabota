@@ -16,6 +16,17 @@
   font-size: 26px;
 }
 
+.tabl__zaglaven-red {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tabl__zaglaven-red .tabl__zaglavie {
+  margin-right: 6px;
+}
+
 .tabl__opisanie {
   margin: 6px 0 0;
   color: var(--ink2);
@@ -30,6 +41,19 @@
   border: 1px solid var(--line2);
   border-radius: var(--radius);
   background: var(--white);
+}
+
+/* Между лентата и таблицата: бележките вляво, страниците вдясно (Р174). */
+.tabl__nad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.tabl__nad-lyavo {
+  flex: 1 1 260px;
+  min-width: 0;
 }
 
 .tabl__tarsene {
@@ -197,11 +221,14 @@
   cursor: pointer;
 }
 
-.tabl__butone:hover:not(:disabled) {
+.tabl__butone:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--ink);
 }
 
-.tabl__butone:disabled {
+/* `aria-disabled` е за бутон, който още не работи, но се стига с клавиатура:
+   `disabled` не получава фокус и подсказката „Предстои“ остава само за мишка. */
+.tabl__butone:disabled,
+.tabl__butone[aria-disabled='true'] {
   opacity: 0.45;
   cursor: not-allowed;
 }

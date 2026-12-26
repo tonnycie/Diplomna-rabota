@@ -6,6 +6,19 @@ export const VARIANTI = ['thumb', 'card', 'gallery', 'zoom'] as const;
 
 export type Variant = (typeof VARIANTI)[number];
 
+/**
+ * Видовете записи в библиотеката. Съвпадат с `MediaKind` на сървъра.
+ *
+ * Какво е записът се решава само по `kind`. Типът на файла е подробност на
+ * формата, а нулевата ширина е следствие, не признак.
+ */
+export const VID_SNIMKA = 'Image';
+export const VID_DOKUMENT = 'Document';
+
+export function eDokument(zapis: { kind: string }): boolean {
+  return zapis.kind === VID_DOKUMENT;
+}
+
 export interface MediaRendition {
   variant: string;
   width: number;
@@ -31,8 +44,8 @@ export interface MediaListItem {
   url: string;
 
   /**
-   * Миниатюрата, или null за снимка, толкова малка, че версия „thumb“ не е
-   * правена. Решетката тогава показва оригинала — той и без това е дребен.
+   * Миниатюрата, или null, ако няма: документът не е снимка и версии от него
+   * не се правят (Р183).
    */
   thumbUrl: string | null;
 }
@@ -60,6 +73,9 @@ export interface MediaFilters {
   search: string;
   page: number;
   pageSize: number;
+
+  /** Само този вид. Без него идват и снимките, и документите. */
+  kind?: string;
 }
 
 export function tarsiMediya(filtri: MediaFilters): Promise<PagedResult<MediaListItem>> {
@@ -72,6 +88,10 @@ export function tarsiMediya(filtri: MediaFilters): Promise<PagedResult<MediaList
 
   if (tarsene) {
     zapitvane.set('search', tarsene);
+  }
+
+  if (filtri.kind) {
+    zapitvane.set('kind', filtri.kind);
   }
 
   return api.get<PagedResult<MediaListItem>>(`/api/media?${zapitvane}`);
@@ -108,8 +128,16 @@ export function iztriyFayl(id: string): Promise<void> {
  * Приетите формати, за атрибута `accept` на полето за файл. Това е само
  * удобство в диалога за избор — истинската проверка е на сървъра, по
  * подписа на самото съдържание.
+ *
+ * HEIC е и с разширенията си: на Windows браузърът често не знае типа му и
+ * само по тип диалогът скрива файла.
  */
-export const PRIETI_TIPOVE = 'image/jpeg,image/png,image/gif,image/webp,image/avif';
+export const PRIETI_TIPOVE =
+  'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif,'
+  + 'application/pdf,.heic,.heif';
+
+/** Същите формати за човек. Редът е като в отказа на сървъра. */
+export const PRIETI_FORMATI = 'JPEG, PNG, WebP, AVIF, GIF, HEIC и PDF';
 
 /** Таванът на файла. Същото число като `MediaLimits.MaxFileBytes`. */
 export const TAVAN_BAYTOVE = 15 * 1024 * 1024;
@@ -153,9 +181,10 @@ export function kakvoNeENaredSFayla(file: File): string | null {
   }
 
   // Типът от браузъра не е доказателство — затова и сървърът не му вярва.
-  // Тук служи само да отбие очевидното: PDF или видео, пуснато в зоната.
-  if (file.type && !PRIETI_TIPOVE.includes(file.type)) {
-    return `„${file.name}“ не изглежда като снимка в приет формат.`;
+  // Тук служи само да отбие очевидното: видео или Word, пуснати в зоната.
+  // Файл с ПРАЗЕН тип минава: така пристига HEIC на Windows и решава сървърът.
+  if (file.type && !PRIETI_TIPOVE.split(',').includes(file.type)) {
+    return `„${file.name}“ не е в приет формат. Приемат се ${PRIETI_FORMATI}.`;
   }
 
   return null;

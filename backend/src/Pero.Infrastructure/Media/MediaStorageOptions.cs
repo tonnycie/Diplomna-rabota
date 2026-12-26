@@ -11,5 +11,5 @@ public class MediaStorageOptions
     /// Извън `wwwroot` нарочно (решение Р14): файловете се отдават през
     /// контролер, не статично, и затова папката няма нужда да е в уеб корена.
     /// </summary>
-    public string Root { get; set; } = "media-store";
+    public string Root { get; set; } = "storage/media";
 }

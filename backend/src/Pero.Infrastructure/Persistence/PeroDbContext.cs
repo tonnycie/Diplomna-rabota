@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Audit;
 using Pero.Domain.Common;
@@ -20,6 +21,7 @@ using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
 using Pero.Domain.Stock;
+using Pero.Infrastructure.Persistence.Configurations;
 
 namespace Pero.Infrastructure.Persistence;
 
@@ -135,6 +137,10 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<OrderNote> OrderNotes => Set<OrderNote>();
 
+    public DbSet<Shipment> Shipments => Set<Shipment>();
+
+    public DbSet<OrderDocument> OrderDocuments => Set<OrderDocument>();
+
     public DbSet<OrderNumberSequence> OrderNumberSequences => Set<OrderNumberSequence>();
 
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
@@ -151,6 +157,10 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
         base.OnModelCreating(builder);
 
         builder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
+
+        // Последователността е на модела, не на таблица, затова е тук. Че е без
+        // кеш (Р177), пише само в M0017: тази версия на EF Core не го знае.
+        builder.HasSequence<int>(ProductConfiguration.NumberSequence);
 
         // По-четими имена вместо AspNetUserRoles и компания — ERD-то в дипломната
         // работа става разбираемо без обяснения.
@@ -245,7 +255,7 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
             switch (entry.State)
             {
                 case EntityState.Added:
-                    if (kolona.CurrentValue is not null)
+                    if (kolona.CurrentValue is not null && !ShteYaDadeBazata(kolona))
                     {
                         promeni[ime] = new { sled = kolona.CurrentValue };
                     }
@@ -275,6 +285,15 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
         return promeni;
     }
+
+    /// <summary>
+    /// Стойността още я няма: дава я базата при самия запис, а дневникът се
+    /// събира преди него. Нулата, която стои дотогава на мястото на номера на
+    /// продукта (Р177), не е номер.
+    /// </summary>
+    private static bool ShteYaDadeBazata(PropertyEntry kolona) =>
+        kolona.Metadata.ValueGenerated == ValueGenerated.OnAdd
+        && Equals(kolona.CurrentValue, kolona.Metadata.Sentinel);
 
     private static string Vid(EntityState state) => state switch
     {

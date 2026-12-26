@@ -5,11 +5,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { kogaPalno } from '../api/audit';
 import { greshkiPoPoleta } from '../api/greshki';
 import { ApiError } from '../api/client';
-import { iztriyFayl, razmerPaleno, redaktirayFayl, vzemiFayl } from '../api/media';
+import {
+  eDokument,
+  iztriyFayl,
+  razmerPaleno,
+  redaktirayFayl,
+  vzemiFayl,
+} from '../api/media';
 import type { MediaChange, MediaDetail } from '../api/media';
 import { ROLES, useAuth } from '../auth/AuthProvider';
 import { DetailPage, DetailRed } from '../components/templates/DetailPage';
-import type { DetailAction } from '../components/templates/DetailPage';
+import type { DetailAction, DetailSection, StatusTon } from '../components/templates/DetailPage';
 import '../components/templates/FormPage.css';
 import './MediyaDetail.css';
 
@@ -77,31 +83,36 @@ export function MediyaDetail() {
     );
   }
 
+  const dokument = eDokument(data);
+
+  // Документът няма версии и пиксели (Р183): таблица с един ред и „0×0“ не
+  // казват нищо, а изглеждат като грешка.
+  const versii: DetailSection[] = dokument
+    ? []
+    : [{ id: 'versii', title: 'Версии', content: <Versii fayl={data} /> }];
+
   return (
     <DetailPage
       backTo="/mediya"
       backLabel="Медийна библиотека"
       title={data.title || data.originalFileName}
-      status={
-        data.altText
-          ? { label: 'Готов за публикуване', tone: 'uspeh' }
-          : { label: 'Без алт текст', tone: 'chakane' }
-      }
+      status={sastoyanie(data)}
       meta={
         <>
-          {data.width}×{data.height} · {razmerPaleno(data.sizeBytes)} · {data.contentType} ·
-          качен {kogaPalno(data.createdAt)}
+          {!dokument && `${data.width}×${data.height} · `}
+          {razmerPaleno(data.sizeBytes)} · {data.contentType} · качен{' '}
+          {kogaPalno(data.createdAt)}
         </>
       }
       sections={[
         {
           id: 'pregled',
           title: 'Преглед',
-          content: <Pregled fayl={data} />,
+          content: dokument ? <PregledNaDokument fayl={data} /> : <Pregled fayl={data} />,
         },
         {
           id: 'seo',
-          title: 'Текстове за SEO и достъпност',
+          title: dokument ? 'Заглавие и описания' : 'Текстове за SEO и достъпност',
           content: (
             <RedakciyaNaTekstove
               // key по ид: при смяна на файла формата се сглобява наново,
@@ -117,21 +128,19 @@ export function MediyaDetail() {
             />
           ),
         },
-        {
-          id: 'versii',
-          title: 'Версии',
-          content: <Versii fayl={data} />,
-        },
+        ...versii,
         {
           id: 'podrobnosti',
           title: 'Подробности',
           content: (
             <dl style={{ margin: 0 }}>
               <DetailRed label="Име на файла">{data.originalFileName}</DetailRed>
-              <DetailRed label="Вид">{data.kind}</DetailRed>
-              <DetailRed label="Размери">
-                {data.width}×{data.height} пиксела
-              </DetailRed>
+              <DetailRed label="Вид">{dokument ? 'Документ' : data.kind}</DetailRed>
+              {!dokument && (
+                <DetailRed label="Размери">
+                  {data.width}×{data.height} пиксела
+                </DetailRed>
+              )}
               <DetailRed label="Големина">{razmerPaleno(data.sizeBytes)}</DetailRed>
               <DetailRed label="Последна промяна">
                 {data.updatedAt ? kogaPalno(data.updatedAt) : 'няма промени след качването'}
@@ -158,6 +167,34 @@ export function MediyaDetail() {
         iztriy: () => iztrivane.mutate(),
       })}
     />
+  );
+}
+
+/**
+ * Алт текстът е условие за снимка, не за документ: екранният четец чете самия
+ * PDF. „Без алт текст“ там би искало нещо, за което няма поле.
+ */
+function sastoyanie(fayl: MediaDetail): { label: string; tone: StatusTon } {
+  if (eDokument(fayl)) {
+    return { label: 'Документ', tone: 'neutralen' };
+  }
+
+  return fayl.altText
+    ? { label: 'Готов за публикуване', tone: 'uspeh' }
+    : { label: 'Без алт текст', tone: 'chakane' };
+}
+
+function PregledNaDokument({ fayl }: { fayl: MediaDetail }) {
+  return (
+    <div className="mediya-detayl__dokument">
+      <span className="mediya-detayl__dokument-vid" aria-hidden="true">
+        PDF
+      </span>
+
+      <a href={fayl.url} target="_blank" rel="noreferrer">
+        Отвори документа
+      </a>
+    </div>
   );
 }
 
@@ -254,6 +291,8 @@ function RedakciyaNaTekstove({ fayl, zapazva, greshkiPoPoleta, zapishi }: Redakc
   const [shortDescription, setShortDescription] = useState(fayl.shortDescription ?? '');
   const [longDescription, setLongDescription] = useState(fayl.longDescription ?? '');
 
+  const dokument = eDokument(fayl);
+
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -268,29 +307,31 @@ function RedakciyaNaTekstove({ fayl, zapazva, greshkiPoPoleta, zapishi }: Redakc
 
   return (
     <form className="forma" onSubmit={onSubmit}>
-      <div className="forma__pole">
-        <label className="forma__etiket" htmlFor="altText">
-          Алт текст
-        </label>
-        <input
-          id="altText"
-          className="forma__vhod"
-          value={altText}
-          maxLength={512}
-          aria-invalid={greshkiPoPoleta.altText ? true : undefined}
-          onChange={(event) => setAltText(event.target.value)}
-        />
+      {!dokument && (
+        <div className="forma__pole">
+          <label className="forma__etiket" htmlFor="altText">
+            Алт текст
+          </label>
+          <input
+            id="altText"
+            className="forma__vhod"
+            value={altText}
+            maxLength={512}
+            aria-invalid={greshkiPoPoleta.altText ? true : undefined}
+            onChange={(event) => setAltText(event.target.value)}
+          />
 
-        {greshkiPoPoleta.altText ? (
-          <p className="forma__greshka">{greshkiPoPoleta.altText}</p>
-        ) : (
-          <p className="forma__podskazka">
-            Какво СЕ ВИЖДА на снимката, за човек, който не я вижда. „Писалка Pero Classic,
-            златен писец, на тъмен фон“ — не „снимка на продукт“ и не „писалка купи сега“.
-            Четецът на екрана чете точно това.
-          </p>
-        )}
-      </div>
+          {greshkiPoPoleta.altText ? (
+            <p className="forma__greshka">{greshkiPoPoleta.altText}</p>
+          ) : (
+            <p className="forma__podskazka">
+              Какво СЕ ВИЖДА на снимката, за човек, който не я вижда. „Писалка Pero Classic,
+              златен писец, на тъмен фон“ — не „снимка на продукт“ и не „писалка купи сега“.
+              Четецът на екрана чете точно това.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="forma__pole">
         <label className="forma__etiket" htmlFor="title">
@@ -309,7 +350,8 @@ function RedakciyaNaTekstove({ fayl, zapazva, greshkiPoPoleta, zapishi }: Redakc
           <p className="forma__greshka">{greshkiPoPoleta.title}</p>
         ) : (
           <p className="forma__podskazka">
-            Името на файла в библиотеката. Показва се вместо „IMG_4821.jpg“.
+            Името на файла в библиотеката. Показва се вместо „
+            {dokument ? 'garantsiya.pdf' : 'IMG_4821.jpg'}“.
           </p>
         )}
       </div>
@@ -330,7 +372,11 @@ function RedakciyaNaTekstove({ fayl, zapazva, greshkiPoPoleta, zapishi }: Redakc
         {greshkiPoPoleta.shortDescription ? (
           <p className="forma__greshka">{greshkiPoPoleta.shortDescription}</p>
         ) : (
-          <p className="forma__podskazka">Един ред под снимката в галерията.</p>
+          <p className="forma__podskazka">
+            {dokument
+              ? 'Един ред за какво е документът.'
+              : 'Един ред под снимката в галерията.'}
+          </p>
         )}
       </div>
 
@@ -352,8 +398,10 @@ function RedakciyaNaTekstove({ fayl, zapazva, greshkiPoPoleta, zapishi }: Redakc
           <p className="forma__greshka">{greshkiPoPoleta.longDescription}</p>
         ) : (
           <p className="forma__podskazka">
-            За снимки, които показват нещо сложно — разрез, сравнение, схема. Остава празно
-            за обикновена продуктова снимка.
+            {dokument
+              ? 'Какво има вътре, ако заглавието не стига. Може да остане празно.'
+              : 'За снимки, които показват нещо сложно — разрез, сравнение, схема. '
+                + 'Остава празно за обикновена продуктова снимка.'}
           </p>
         )}
       </div>

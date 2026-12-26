@@ -575,6 +575,14 @@ public class ProductContentTests
 
         await ZapishiSavmestimostAsync(klient, token, patronche.Id, [pisalka.Id], []);
 
+        // Окончателно се трие само от кошчето (Р178).
+        using var premestvane = TestoviPomoshtnitsi.ZayavkaSTyalo(
+            HttpMethod.Post, "/api/products/trash", new { ids = new[] { pisalka.Id } }, token);
+
+        using var premesten = await klient.SendAsync(premestvane);
+
+        premesten.EnsureSuccessStatusCode();
+
         using var zayavka = TestoviPomoshtnitsi.Zayavka(
             HttpMethod.Delete, $"/api/products/{pisalka.Id}", accessToken: token);
 

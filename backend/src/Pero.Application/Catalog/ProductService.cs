@@ -19,7 +19,13 @@ namespace Pero.Application.Catalog;
 /// </summary>
 public class ProductService : IProductService
 {
+    private const string VKoshchetoSaobshtenie =
+        "Продуктът е в кошчето. Върни го, преди да го променяш.";
+
+    private const string NeEVKoshchetoSaobshtenie = "Продуктът не е в кошчето.";
+
     private readonly IPeroDbContext _context;
+    private readonly ProductCopier _kopirach;
     private readonly IRedirectWriter _prenasochvaniya;
     private readonly IDateTime _chasovnik;
     private readonly ICurrentUser _potrebitel;
@@ -27,12 +33,14 @@ public class ProductService : IProductService
 
     public ProductService(
         IPeroDbContext context,
+        ProductCopier kopirach,
         IRedirectWriter prenasochvaniya,
         IDateTime chasovnik,
         ICurrentUser potrebitel,
         ILogger<ProductService> logger)
     {
         _context = context;
+        _kopirach = kopirach;
         _prenasochvaniya = prenasochvaniya;
         _chasovnik = chasovnik;
         _potrebitel = potrebitel;
@@ -103,6 +111,11 @@ public class ProductService : IProductService
         {
             produkti = produkti.Where(produkt => produkt.Status == sastoyanie);
         }
+        else
+        {
+            // Кошчето се показва само когато е поискано (Р173).
+            produkti = produkti.Where(produkt => produkt.Status != ProductStatus.Trashed);
+        }
 
         if (query.LowStock == true)
         {
@@ -152,6 +165,26 @@ public class ProductService : IProductService
                     && variant.LowStockThreshold != null
                     && variant.Stock <= variant.LowStockThreshold),
                 produkt.CreatedAt,
+                produkt.MetaTitle,
+                produkt.MetaDescription,
+
+                FirstSku = produkt.Variants
+                    .Where(variant => variant.Sku != null)
+                    .OrderBy(variant => variant.SortOrder)
+                    .ThenBy(variant => variant.Id)
+                    .Select(variant => variant.Sku)
+                    .FirstOrDefault(),
+                SkuCount = produkt.Variants.Count(variant => variant.Sku != null),
+
+                // Имената влизат в същата заявка, като съединение: отделно
+                // четене за всеки ред би било двеста заявки на страница.
+                TagNames = _context.ProductTags
+                    .Where(vrazka => vrazka.ProductId == produkt.Id)
+                    .OrderBy(vrazka => vrazka.Tag!.SortOrder)
+                    .ThenBy(vrazka => vrazka.Tag!.Name)
+                    .Select(vrazka => vrazka.Tag!.Name)
+                    .ToList(),
+                produkt.Number,
             })
             .ToListAsync(cancellationToken);
 
@@ -173,7 +206,13 @@ public class ProductService : IProductService
                 produkt.MaxPrice,
                 produkt.TotalStock,
                 produkt.BelowThreshold,
-                produkt.CreatedAt))
+                produkt.CreatedAt,
+                produkt.MetaTitle,
+                produkt.MetaDescription,
+                produkt.FirstSku,
+                produkt.SkuCount,
+                produkt.TagNames,
+                produkt.Number))
             .ToList();
 
         return new PagedResult<ProductListItem>(redove, query.Page, query.PageSize, obshto);
@@ -241,6 +280,22 @@ public class ProductService : IProductService
         CancellationToken cancellationToken = default)
     {
         var vid = Enum.Parse<ProductKind>(request.Kind, ignoreCase: true);
+        var cena = request.Price ?? 0m;
+        var nalichnost = request.Stock ?? 0;
+
+        ProductCopySource? original = null;
+
+        if (request.CopyFromId is { } otKogo)
+        {
+            var prochetenoto = await _kopirach.ReadAsync(otKogo, cena, cancellationToken);
+
+            if (!prochetenoto.Succeeded)
+            {
+                return Result<ProductDetail>.Failure(prochetenoto.Code!, prochetenoto.Error!);
+            }
+
+            original = prochetenoto.Value;
+        }
 
         var prechka = await ProveriVrazkiteAsync(
             request.CategoryId, request.BrandId, request.ProductSeriesId, request.TagIds,
@@ -251,18 +306,22 @@ public class ProductService : IProductService
             return Result<ProductDetail>.Failure(prechka.Value.Kod, prechka.Value.Greshka);
         }
 
+        // При копие с няколко варианта номерата се попълват след записа и
+        // подаденият не се чете (Р180), значи не може и да е зает.
+        var sku = original is { Variants.Count: > 1 } ? null : Prazno(request.Sku);
+
         var slug = Slug.Create(
             string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
 
-        if (await SlugEZaetAsync(slug, null, cancellationToken))
+        if (await ZaetAdresAsync(slug, null, cancellationToken) is { } zaetAdres)
         {
-            return Result<ProductDetail>.Failure("taxonomy.slug_taken", ZaetSaobshtenie(slug));
+            return Result<ProductDetail>.Failure("taxonomy.slug_taken", zaetAdres);
         }
 
-        if (Prazno(request.Sku) is { } sku
-            && await SkuEZaetoAsync(sku, null, cancellationToken))
+        if (sku is not null
+            && await ZaetoSkuAsync(sku, null, cancellationToken) is { } zaetoSku)
         {
-            return Result<ProductDetail>.Failure("product.sku_taken", ZaetoSkuSaobshtenie(sku));
+            return Result<ProductDetail>.Failure("product.sku_taken", zaetoSku);
         }
 
         var id = Guid.CreateVersion7();
@@ -295,19 +354,65 @@ public class ProductService : IProductService
 
         _context.Products.Add(produkt);
 
-        // Първият вариант, с празен подпис: продукт без оси има точно един и
-        // уникалният индекс пази точно този случай (Р40).
+        if (original is null)
+        {
+            DobaviParviyaVariant(id, sku, cena, nalichnost);
+        }
+        else
+        {
+            _kopirach.Add(original, id, sku, cena, nalichnost);
+        }
+
+        foreach (var tag in request.TagIds ?? [])
+        {
+            _context.ProductTags.Add(new ProductTag { ProductId = id, TagId = tag });
+        }
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException greshka)
+        {
+            // Положителна диагноза, не предположение по текста на грешката:
+            // пита се кое точно е заето, преди да се обяви причина.
+            if (await ZaetAdresAsync(slug, id, cancellationToken) is { } zaetPriZapis)
+            {
+                _logger.LogWarning(greshka, "Два продукта с адрес {Slug}", slug);
+
+                return Result<ProductDetail>.Failure("taxonomy.slug_taken", zaetPriZapis);
+            }
+
+            if (sku is not null
+                && await ZaetoSkuAsync(sku, id, cancellationToken) is { } zaetoPriZapis)
+            {
+                _logger.LogWarning(greshka, "Два артикула с номер {Sku}", sku);
+
+                return Result<ProductDetail>.Failure("product.sku_taken", zaetoPriZapis);
+            }
+
+            throw;
+        }
+
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Първият вариант, с празен подпис: продукт без оси има точно един и
+    /// уникалният индекс пази точно този случай (Р40).
+    /// </summary>
+    private void DobaviParviyaVariant(Guid productId, string? sku, decimal cena, int nalichnost)
+    {
         var variant = Guid.CreateVersion7();
-        var cena = request.Price ?? 0m;
 
         _context.ProductVariants.Add(new ProductVariant
         {
             Id = variant,
-            ProductId = id,
-            Sku = Prazno(request.Sku),
+            ProductId = productId,
+            Sku = sku,
             AxisKey = string.Empty,
             Price = cena,
-            Stock = request.Stock ?? 0,
+            Stock = nalichnost,
             IsActive = true,
             SortOrder = 0,
         });
@@ -326,41 +431,6 @@ public class ProductService : IProductService
             ChangedAt = _chasovnik.Now,
             ChangedByUserId = _potrebitel.UserId,
         });
-
-        foreach (var tag in request.TagIds ?? [])
-        {
-            _context.ProductTags.Add(new ProductTag { ProductId = id, TagId = tag });
-        }
-
-        try
-        {
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException greshka)
-        {
-            // Положителна диагноза, не предположение по текста на грешката:
-            // пита се кое точно е заето, преди да се обяви причина.
-            if (await SlugEZaetAsync(slug, id, cancellationToken))
-            {
-                _logger.LogWarning(greshka, "Два продукта с адрес {Slug}", slug);
-
-                return Result<ProductDetail>.Failure(
-                    "taxonomy.slug_taken", ZaetSaobshtenie(slug));
-            }
-
-            if (Prazno(request.Sku) is { } zaeto
-                && await SkuEZaetoAsync(zaeto, id, cancellationToken))
-            {
-                _logger.LogWarning(greshka, "Два артикула с номер {Sku}", zaeto);
-
-                return Result<ProductDetail>.Failure(
-                    "product.sku_taken", ZaetoSkuSaobshtenie(zaeto));
-            }
-
-            throw;
-        }
-
-        return await GetAsync(id, cancellationToken);
     }
 
     public async Task<Result<ProductDetail>> UpdateAsync(
@@ -394,10 +464,9 @@ public class ProductService : IProductService
 
         if (!string.Equals(novSlug, starSlug, StringComparison.Ordinal))
         {
-            if (await SlugEZaetAsync(novSlug, id, cancellationToken))
+            if (await ZaetAdresAsync(novSlug, id, cancellationToken) is { } zaetAdres)
             {
-                return Result<ProductDetail>.Failure(
-                    "taxonomy.slug_taken", ZaetSaobshtenie(novSlug));
+                return Result<ProductDetail>.Failure("taxonomy.slug_taken", zaetAdres);
             }
 
             // 301, не 404 (Р23). Продуктът е онова, което купувачите
@@ -445,12 +514,11 @@ public class ProductService : IProductService
         }
         catch (DbUpdateException greshka)
         {
-            if (await SlugEZaetAsync(novSlug, id, cancellationToken))
+            if (await ZaetAdresAsync(novSlug, id, cancellationToken) is { } zaetPriZapis)
             {
                 _logger.LogWarning(greshka, "Два продукта с адрес {Slug}", novSlug);
 
-                return Result<ProductDetail>.Failure(
-                    "taxonomy.slug_taken", ZaetSaobshtenie(novSlug));
+                return Result<ProductDetail>.Failure("taxonomy.slug_taken", zaetPriZapis);
             }
 
             throw;
@@ -459,7 +527,7 @@ public class ProductService : IProductService
         return await GetAsync(id, cancellationToken);
     }
 
-    public async Task<Result<bool>> DeleteAsync(
+    public async Task<Result<ProductDeleteResult>> DeleteAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
@@ -468,7 +536,25 @@ public class ProductService : IProductService
 
         if (produkt is null)
         {
-            return Result<bool>.Failure("product.not_found", "Няма такъв продукт.");
+            return Result<ProductDeleteResult>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        // Тук, а не само в панела: колега може да е върнал продукта, докато
+        // чужд екран още го показва в кошчето.
+        if (produkt.Status != ProductStatus.Trashed)
+        {
+            return Result<ProductDeleteResult>.Failure(
+                "product.not_trashed", NeEVKoshchetoSaobshtenie);
+        }
+
+        if (await ImaIstoriyaAsync(id, cancellationToken))
+        {
+            produkt.Status = ProductStatus.Discontinued;
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return Result<ProductDeleteResult>.Success(new ProductDeleteResult(Deleted: false));
         }
 
         // Обратната страна на съвместимостта. SQL Server отказва два пътя на
@@ -488,7 +574,97 @@ public class ProductService : IProductService
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        return Result<bool>.Success(true);
+        return Result<ProductDeleteResult>.Success(new ProductDeleteResult(Deleted: true));
+    }
+
+    /// <summary>
+    /// Поръчван ли е продуктът или има движение в склада (Р178).
+    ///
+    /// Питат се и двете таблици: поръчки отпреди M0015 нямат движение, а
+    /// ръчната корекция няма поръчка.
+    /// </summary>
+    private async Task<bool> ImaIstoriyaAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var varianti = _context.ProductVariants
+            .Where(variant => variant.ProductId == id)
+            .Select(variant => variant.Id);
+
+        return await _context.OrderItems.AnyAsync(
+                red => red.ProductId == id
+                    || (red.ProductVariantId != null
+                        && varianti.Contains(red.ProductVariantId.Value)),
+                cancellationToken)
+            || await _context.StockMovements.AnyAsync(
+                red => varianti.Contains(red.ProductVariantId), cancellationToken);
+    }
+
+    public async Task<ProductCounts> CountsAsync(CancellationToken cancellationToken = default)
+    {
+        // Една заявка за всички числа: отделните броения виждат базата в
+        // различни мигове и сборът им може да не излезе.
+        var poSastoyanie = await _context.Products
+            .GroupBy(produkt => produkt.Status)
+            .Select(grupa => new { Sastoyanie = grupa.Key, Broy = grupa.Count() })
+            .ToDictionaryAsync(red => red.Sastoyanie, red => red.Broy, cancellationToken);
+
+        var vKoshcheto = poSastoyanie.GetValueOrDefault(ProductStatus.Trashed);
+
+        return new ProductCounts(
+            All: poSastoyanie.Values.Sum() - vKoshcheto,
+            Published: poSastoyanie.GetValueOrDefault(ProductStatus.Published),
+            Drafts: poSastoyanie.GetValueOrDefault(ProductStatus.Draft),
+            Hidden: poSastoyanie.GetValueOrDefault(ProductStatus.Hidden),
+            Discontinued: poSastoyanie.GetValueOrDefault(ProductStatus.Discontinued),
+            Trashed: vKoshcheto);
+    }
+
+    public async Task<ProductTrashResult> TrashAsync(
+        ProductTrashRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var iskani = request.Ids.Distinct().ToList();
+
+        // Следени ентита, не `ExecuteUpdateAsync`: той минава покрай
+        // `ChangeTracker` и дневникът остава празен (Р8).
+        var produkti = await _context.Products
+            .Where(red => iskani.Contains(red.Id) && red.Status != ProductStatus.Trashed)
+            .ToListAsync(cancellationToken);
+
+        foreach (var produkt in produkti)
+        {
+            // `PublishedAt` не се пипа: по нея се решава дали адресът е 410
+            // или 404 (Р173).
+            produkt.Status = ProductStatus.Trashed;
+        }
+
+        // Един запис за всички: или целият избор е в кошчето, или нищо.
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new ProductTrashResult(produkti.Count, iskani.Count - produkti.Count);
+    }
+
+    public async Task<Result<ProductDetail>> RestoreAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var produkt = await _context.Products
+            .FirstOrDefaultAsync(red => red.Id == id, cancellationToken);
+
+        if (produkt is null)
+        {
+            return Result<ProductDetail>.Failure("product.not_found", "Няма такъв продукт.");
+        }
+
+        if (produkt.Status != ProductStatus.Trashed)
+        {
+            return Result<ProductDetail>.Failure("product.not_trashed", NeEVKoshchetoSaobshtenie);
+        }
+
+        produkt.Status = ProductStatus.Draft;
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetAsync(id, cancellationToken);
     }
 
     public async Task<Result<ProductPublishOutcome>> PublishAsync(
@@ -502,6 +678,11 @@ public class ProductService : IProductService
         {
             return Result<ProductPublishOutcome>.Failure(
                 "product.not_found", "Няма такъв продукт.");
+        }
+
+        if (produkt.Status == ProductStatus.Trashed)
+        {
+            return Result<ProductPublishOutcome>.Failure("product.trashed", VKoshchetoSaobshtenie);
         }
 
         var lipsi = await LipsiAsync(produkt, cancellationToken);
@@ -538,6 +719,11 @@ public class ProductService : IProductService
         if (produkt is null)
         {
             return Result<ProductDetail>.Failure("product.not_found", "Няма такъв продукт.");
+        }
+
+        if (produkt.Status == ProductStatus.Trashed)
+        {
+            return Result<ProductDetail>.Failure("product.trashed", VKoshchetoSaobshtenie);
         }
 
         produkt.Status = ProductStatus.Hidden;
@@ -650,21 +836,43 @@ public class ProductService : IProductService
         }
     }
 
-    private Task<bool> SlugEZaetAsync(
+    /// <summary>
+    /// Защо адресът е зает, или `null`, когато е свободен. Кошчето се казва
+    /// изрично (Р173): иначе служителят търси в списъка продукт, който не
+    /// вижда.
+    /// </summary>
+    private async Task<string?> ZaetAdresAsync(
         string slug,
         Guid? bezNego,
-        CancellationToken cancellationToken) =>
-        _context.Products.AnyAsync(
-            red => red.Slug == slug && (bezNego == null || red.Id != bezNego),
-            cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var darzhiGo = await _context.Products
+            .Where(red => red.Slug == slug && (bezNego == null || red.Id != bezNego))
+            .Select(red => (ProductStatus?)red.Status)
+            .FirstOrDefaultAsync(cancellationToken);
 
-    private Task<bool> SkuEZaetoAsync(
+        return darzhiGo switch
+        {
+            null => null,
+            ProductStatus.Trashed =>
+                $"Адресът „{slug}“ е зает от продукт в кошчето. Върни го или избери друг адрес.",
+            _ => $"Адресът „{slug}“ е зает от друг продукт. Избери друг или добави модела в него.",
+        };
+    }
+
+    /// <summary>Същото за артикулния номер.</summary>
+    private async Task<string?> ZaetoSkuAsync(
         string sku,
         Guid? bezProdukt,
-        CancellationToken cancellationToken) =>
-        _context.ProductVariants.AnyAsync(
-            red => red.Sku == sku && (bezProdukt == null || red.ProductId != bezProdukt),
-            cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var darzhiGo = await _context.ProductVariants
+            .Where(red => red.Sku == sku && (bezProdukt == null || red.ProductId != bezProdukt))
+            .Select(red => (ProductStatus?)red.Product!.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return darzhiGo is { } sastoyanie ? SkuMessages.Taken(sku, sastoyanie) : null;
+    }
 
     private async Task<int> SledvashtaPoziciyaAsync(
         Guid categoryId,
@@ -676,12 +884,6 @@ public class ProductService : IProductService
 
         return (posledna ?? -1) + 1;
     }
-
-    private static string ZaetSaobshtenie(string slug) =>
-        $"Адресът „{slug}“ е зает от друг продукт. Избери друг или добави модела в него.";
-
-    private static string ZaetoSkuSaobshtenie(string sku) =>
-        $"Артикулен номер „{sku}“ вече се ползва. Номерът е уникален в целия магазин.";
 
     private static string? Prazno(string? stoynost) =>
         string.IsNullOrWhiteSpace(stoynost) ? null : stoynost.Trim();

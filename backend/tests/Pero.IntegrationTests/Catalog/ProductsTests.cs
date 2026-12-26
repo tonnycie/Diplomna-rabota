@@ -395,7 +395,150 @@ public class ProductsTests
         Assert.Equal(HttpStatusCode.Forbidden, otgovorPishe.StatusCode);
     }
 
+    [Fact]
+    public async Task Spisakat_priema_dvesta_reda_a_dvesta_i_edin_ne()
+    {
+        var (klient, token) = await AdminAsync();
+
+        var stranica = await TarsiAsync(klient, token, "pageSize=200");
+
+        Assert.Equal(200, stranica.PageSize);
+
+        using var nad = TestoviPomoshtnitsi.Zayavka(
+            HttpMethod.Get, "/api/products?pageSize=201", accessToken: token);
+
+        using var otkaz = await klient.SendAsync(nad);
+
+        Assert.Equal(HttpStatusCode.BadRequest, otkaz.StatusCode);
+    }
+
+    [Fact]
+    public async Task Tretiyat_produkt_e_na_vtora_stranica_pri_razmer_dve()
+    {
+        var (klient, token) = await AdminAsync();
+        var osnova = await OsnovaAsync(klient, token, "pr16");
+
+        await SazdayAsync(klient, token, osnova, "Ред А pr16", "pr16-a");
+        await SazdayAsync(klient, token, osnova, "Ред Б pr16", "pr16-b");
+        await SazdayAsync(klient, token, osnova, "Ред В pr16", "pr16-v");
+
+        var parva = await TarsiAsync(klient, token, "search=pr16&sort=name&pageSize=2&page=1");
+        var vtora = await TarsiAsync(klient, token, "search=pr16&sort=name&pageSize=2&page=2");
+
+        Assert.Equal(3, parva.Total);
+        Assert.Equal(2, parva.Pages);
+        Assert.Equal(
+            new[] { "Ред А pr16", "Ред Б pr16" },
+            parva.Items.Select(red => red.Name).ToArray());
+        Assert.Equal(["Ред В pr16"], vtora.Items.Select(red => red.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task Redat_nosi_nomerata_etiketite_i_SEO_poletata()
+    {
+        var (klient, token) = await AdminAsync();
+        var osnova = await OsnovaAsync(klient, token, "pr17");
+        var produkt = await SazdayAsync(klient, token, osnova, "Пълен ред pr17", "pr17-palen");
+
+        // Направо в базата: подредбата на вариантите и изключеният таг са
+        // законни състояния, но през крайните точки са десет заявки.
+        await _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+
+            var zapis = baza.Products.Single(red => red.Id == produkt.Id);
+
+            zapis.MetaTitle = "SEO заглавие pr17";
+            zapis.MetaDescription = "SEO описание pr17";
+
+            // Първият вариант идва със самия продукт: без номер, на място 0.
+            // Двата на място 1 се делят по ид: SQL Server сравнява първо
+            // последната група, затова тя е единствената разлика.
+            Variant(baza, produkt.Id, "00000000-0000-0000-0000-000000000172", "PR17-VTORI", 1, true);
+            Variant(baza, produkt.Id, "00000000-0000-0000-0000-000000000171", "PR17-PARVI", 1, true);
+
+            // Изключен, но с номер: търсенето го намира, значи и броят го брои.
+            Variant(baza, produkt.Id, "00000000-0000-0000-0000-000000000170", "PR17-IZKL", 2, false);
+
+            Tag(baza, produkt.Id, "Ябълка pr17", 1, true);
+            Tag(baza, produkt.Id, "Азбука pr17", 1, true);
+            Tag(baza, produkt.Id, "Изключен pr17", 0, false);
+
+            await baza.SaveChangesAsync();
+        });
+
+        var red = Assert.Single((await TarsiAsync(klient, token, "search=pr17-palen")).Items);
+
+        Assert.Equal("SEO заглавие pr17", red.MetaTitle);
+        Assert.Equal("SEO описание pr17", red.MetaDescription);
+        Assert.Equal("PR17-PARVI", red.FirstSku);
+        Assert.Equal(3, red.SkuCount);
+        Assert.Equal(4, red.VariantCount);
+        Assert.Equal(["Изключен pr17", "Азбука pr17", "Ябълка pr17"], red.TagNames);
+    }
+
+    [Fact]
+    public async Task Red_bez_nomer_etiketi_i_SEO_nosi_null_nula_i_prazen_spisak()
+    {
+        var (klient, token) = await AdminAsync();
+        var osnova = await OsnovaAsync(klient, token, "pr18");
+
+        await SazdayAsync(klient, token, osnova, "Празен ред pr18", "pr18-prazen");
+
+        var red = Assert.Single((await TarsiAsync(klient, token, "search=pr18-prazen")).Items);
+
+        Assert.Null(red.MetaTitle);
+        Assert.Null(red.MetaDescription);
+        Assert.Null(red.FirstSku);
+        Assert.Equal(0, red.SkuCount);
+
+        // Празен списък, не липсващо поле: панелът го обхожда без проверка.
+        Assert.NotNull(red.TagNames);
+        Assert.Empty(red.TagNames);
+    }
+
     // --- Помощници ------------------------------------------------------
+
+    private static void Variant(
+        PeroDbContext baza,
+        Guid produkt,
+        string id,
+        string sku,
+        int podredba,
+        bool aktiven) =>
+        baza.ProductVariants.Add(new ProductVariant
+        {
+            Id = Guid.Parse(id),
+            ProductId = produkt,
+            Sku = sku,
+
+            // Подписът е уникален в рамките на продукта, а тук няма оси.
+            AxisKey = sku,
+            Price = 10m,
+            Stock = 1,
+            IsActive = aktiven,
+            SortOrder = podredba,
+        });
+
+    private static void Tag(
+        PeroDbContext baza,
+        Guid produkt,
+        string ime,
+        int podredba,
+        bool aktiven)
+    {
+        var tag = new Tag
+        {
+            Id = Guid.CreateVersion7(),
+            Name = ime,
+            Slug = $"tag-{Guid.CreateVersion7():N}",
+            SortOrder = podredba,
+            IsActive = aktiven,
+        };
+
+        baza.Tags.Add(tag);
+        baza.ProductTags.Add(new ProductTag { ProductId = produkt, TagId = tag.Id });
+    }
 
     private sealed record Osnova(Guid Kategoriya, Guid Marka, Guid Seriya);
 

@@ -4,6 +4,8 @@ export interface NavItem {
   path: string;
   label: string;
   roles: string[];
+  /** Подменю (Р171). Самият запис остава връзка. */
+  children?: NavItem[];
 }
 
 /**
@@ -13,15 +15,31 @@ export interface NavItem {
  */
 export const NAVIGATION: NavItem[] = [
   { path: '/', label: 'Табло', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
-  { path: '/produkti', label: 'Продукти', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
-  // Трите роли: редакторът чете дървото, защото статия сочи към категория.
-  // Писането е под политика „каталог“ и екранът за промяна не е за него.
-  { path: '/kategorii', label: 'Категории', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
-  { path: '/marki', label: 'Марки', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
-  { path: '/tagove', label: 'Тагове', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
-  // Четвъртата ос. Трите роли по същата причина като дървото: редакторът чете
-  // свойствата, за да опише предмет в статия, но не ги редактира.
-  { path: '/atributi', label: 'Атрибути', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  // Всичко, което описва продукта, е под него (Р171): категориите, свойствата,
+  // етикетите и марките нямат смисъл без предмета, към който сочат.
+  {
+    path: '/produkti',
+    label: 'Продукти',
+    roles: [ROLES.administrator, ROLES.manager, ROLES.editor],
+    children: [
+      { path: '/produkti', label: 'Всички продукти', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+      // Без редактора, както е и маршрутът: връзка, която винаги води до
+      // „Няма достъп“, е по-лоша от липсваща.
+      { path: '/produkti/nov', label: 'Добави нов продукт', roles: [ROLES.administrator, ROLES.manager] },
+      // Трите роли: редакторът чете дървото, защото статия сочи към категория.
+      // Писането е под политика „каталог“ и екранът за промяна не е за него.
+      { path: '/kategorii', label: 'Категории', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+      // Четвъртата ос. Трите роли по същата причина като дървото: редакторът чете
+      // свойствата, за да опише предмет в статия, но не ги редактира.
+      { path: '/atributi', label: 'Атрибути', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+      // Това са таговете (Р171). „Етикети“ в изискванията значи и значките
+      // „Нов/Промо/Хит“ от Етап 18, а те са друго нещо.
+      { path: '/tagove', label: 'Етикети', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+      { path: '/marki', label: 'Марки', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+      // Заглушка до Етап 16 (виж App.tsx).
+      { path: '/otzivi', label: 'Отзиви', roles: [ROLES.administrator, ROLES.manager] },
+    ],
+  },
   // Политиката на сървъра е „служител“ — обединението на „каталог“ и
   // „съдържание“. Трите роли, защото снимки искат и продуктът, и блогът.
   { path: '/mediya', label: 'Медия', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },

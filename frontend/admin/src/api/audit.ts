@@ -58,12 +58,19 @@ const PALNA_DATA = new Intl.DateTimeFormat('bg-BG', {
   timeStyle: 'short',
 });
 
+const SAMO_DEN = new Intl.DateTimeFormat('bg-BG', { dateStyle: 'medium' });
+
 export function kogaKratko(kogato: string): string {
   return KRATKA_DATA.format(new Date(kogato));
 }
 
 export function kogaPalno(kogato: string | null): string {
   return kogato ? PALNA_DATA.format(new Date(kogato)) : '—';
+}
+
+/** Денят без час: за колона, в която часът само разширява таблицата. */
+export function kogaDen(kogato: string): string {
+  return SAMO_DEN.format(new Date(kogato));
 }
 
 export interface DnevnikFiltri {

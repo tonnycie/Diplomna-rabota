@@ -3,13 +3,16 @@ import { Link, NavLink, Outlet } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NAVIGATION } from '../navigation';
+import type { NavItem } from '../navigation';
+import { MenyuGrupa } from './MenyuGrupa';
 import './AdminShell.css';
 
 export function AdminShell() {
   const { user, logout, hasRole } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
 
-  const items = NAVIGATION.filter((item) => item.roles.some((role) => hasRole(role)));
+  const dostapni = (zapisi: NavItem[]) =>
+    zapisi.filter((item) => item.roles.some((role) => hasRole(role)));
 
   return (
     <div className="shell">
@@ -17,19 +20,37 @@ export function AdminShell() {
         <span className="shell__logo">Перо.</span>
 
         <nav aria-label="Основна навигация">
-          {items.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              end={item.path === '/'}
-              className={({ isActive }) =>
-                isActive ? 'shell__link shell__link--active' : 'shell__link'
-              }
-              onClick={() => setNavOpen(false)}
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {dostapni(NAVIGATION).map((item) => {
+            const deca = dostapni(item.children ?? []);
+
+            // Чекмеджето се затваря при избор на дете, но не и при клик върху
+            // името на групата: иначе подменюто се скрива в мига, в който се
+            // е отворило (Р171).
+            if (deca.length > 0) {
+              return (
+                <MenyuGrupa
+                  key={item.path}
+                  group={item}
+                  items={deca}
+                  onSelect={() => setNavOpen(false)}
+                />
+              );
+            }
+
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end={item.path === '/'}
+                className={({ isActive }) =>
+                  isActive ? 'shell__link shell__link--active' : 'shell__link'
+                }
+                onClick={() => setNavOpen(false)}
+              >
+                {item.label}
+              </NavLink>
+            );
+          })}
         </nav>
 
         <a className="shell__vanshna" href="/hangfire" target="_blank" rel="noreferrer">

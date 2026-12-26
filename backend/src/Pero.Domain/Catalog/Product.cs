@@ -17,6 +17,16 @@ public class Product : BaseEntity, IAuditable
 {
     public const string AuditType = "product";
 
+    /// <summary>
+    /// Поредният номер, който панелът показва като „ID“ (Р177). Ключът остава
+    /// `Guid` и адресите са с него; номерът е за човека, защото 36 знака не се
+    /// четат и не се диктуват.
+    ///
+    /// Дава го базата при записа и дотогава е 0. Не се сменя и не се ползва
+    /// повторно, затова отвън не може да се зададе; дупки са позволени.
+    /// </summary>
+    public int Number { get; private set; }
+
     public string Name { get; set; } = string.Empty;
 
     /// <summary>
@@ -102,7 +112,11 @@ public class Product : BaseEntity, IAuditable
     /// <summary>Удълженият срок за доставка в дни. Казва се ПРЕДИ избора.</summary>
     public int? EngravingExtraDays { get; set; }
 
-    /// <summary>Кога е публикуван за пръв път. Нула при чернова; не се нулира при скриване.</summary>
+    /// <summary>
+    /// Кога е публикуван за пръв път. Нула при чернова; не се нулира при
+    /// скриване, нито в кошчето: по нея се решава дали адресът е 410 или 404
+    /// (Р173).
+    /// </summary>
     public DateTimeOffset? PublishedAt { get; set; }
 
     public int SortOrder { get; set; }

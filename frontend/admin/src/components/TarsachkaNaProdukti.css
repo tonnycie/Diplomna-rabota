@@ -1,0 +1,157 @@
+/* Лупичката до състоянията на продуктите и попъпът ѝ (Р175). */
+
+.tars-prod__lupa {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tars-prod__lupa:hover {
+  border-color: var(--ink);
+}
+
+/* Закрепен горе, не в средата: иначе полето подскача нагоре под пръстите,
+   щом излязат резултатите и попъпът порасне. */
+.tars-prod {
+  width: min(640px, 92vw);
+  max-width: none;
+  max-height: 84vh;
+  margin: 8vh auto auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+}
+
+/* Само отворен: `display` върху самия елемент би показал и затворения. */
+.tars-prod[open] {
+  display: flex;
+}
+
+.tars-prod::backdrop {
+  background: rgb(20 20 19 / 42%);
+}
+
+.tars-prod__forma {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tars-prod__gore,
+.tars-prod__dolu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+}
+
+.tars-prod__gore .forma__vhod {
+  flex: 1;
+  min-width: 0;
+}
+
+.tars-prod__dolu {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--line2);
+}
+
+/* Превърта се само списъкът: полето и бутонът остават на екрана. */
+.tars-prod__spisak {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line2);
+  list-style: none;
+}
+
+.tars-prod__spisak > li + li {
+  border-top: 1px solid var(--card2);
+}
+
+.tars-prod__red {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.tars-prod__red:hover {
+  background: var(--card2);
+}
+
+/* Рамката навътре: списъкът се превърта и реже всичко извън себе си. */
+.tars-prod__red:focus-visible {
+  outline-offset: -3px;
+}
+
+.tars-prod__ime {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.tars-prod__drebno {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink2);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.tars-prod__chisla {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  text-align: right;
+}
+
+/* И текст, и цвят: само цвят не е достъпен. */
+.tars-prod__izcherpan {
+  color: var(--error);
+}
+
+.tars-prod__cena {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tars-prod__sastoyanie {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* На телефон числата слизат под името: до него му остават две-три думи. */
+@media (max-width: 560px) {
+  .tars-prod__red {
+    flex-wrap: wrap;
+  }
+
+  .tars-prod__chisla {
+    flex: 1 0 100%;
+    flex-direction: row;
+    justify-content: space-between;
+    padding-left: 52px;
+  }
+}

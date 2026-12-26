@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { Stranicirane } from '../Stranicirane';
 import './DataTablePage.css';
 
 export interface TableColumn<T> {
@@ -12,20 +13,41 @@ export interface TableColumn<T> {
 }
 
 interface DataTablePageProps<T> {
+  /**
+   * Редът с настройките на изгледа, над заглавието (Р172). Стои и при празен
+   * списък: скритите колони и броят на страница не зависят от филтрите.
+   */
+  settings?: ReactNode;
+
   title: string;
+  /** Бутоните до самото заглавие, на неговия ред (Р175). */
+  titleActions?: ReactNode;
   description?: string;
-  /** Бутонът горе вдясно — „Нов продукт“ и подобни. */
+  /** Бутонът горе вдясно — „Нова марка“ и подобни. */
   primaryAction?: ReactNode;
+  /** Редът под заглавието: състоянията с броя си и търсачката (Р175). */
+  statusBar?: ReactNode;
   /** Допълнителни филтри вляво от търсенето. */
   filters?: ReactNode;
 
-  search: string;
-  onSearchChange: (value: string) => void;
+  /** Без `onSearchChange` полето не се рисува: екранът търси другаде. */
+  search?: string;
+  onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
+
+  /** Над таблицата: за какво са резултатите (Р175). */
+  resultsNote?: ReactNode;
+  /**
+   * Колко е намерено, с думата: „300 продукта“. С него над таблицата излизат и
+   * страниците (Р174); редът под нея остава.
+   */
+  totalLabel?: (total: number) => string;
 
   columns: TableColumn<T>[];
   rows: T[];
   rowId: (row: T) => string;
+  /** Името на реда за отметката му; без него екранният четец чете ид. */
+  rowLabel?: (row: T) => string;
 
   sortKey: string | null;
   sortAsc: boolean;
@@ -39,7 +61,10 @@ interface DataTablePageProps<T> {
   selectable?: boolean;
   selected?: string[];
   onSelectedChange?: (ids: string[]) => void;
-  /** Действията, които се появяват само когато има избрани редове. */
+  /**
+   * Действията, които се появяват само когато има избрани редове. Без тях
+   * лентата „Избрани: N“ не се рисува: екранът сам показва избора си (Р174).
+   */
   bulkActions?: ReactNode;
 
   page: number;
@@ -52,16 +77,22 @@ interface DataTablePageProps<T> {
 }
 
 export function DataTablePage<T>({
+  settings,
   title,
+  titleActions,
   description,
   primaryAction,
+  statusBar,
   filters,
-  search,
+  search = '',
   onSearchChange,
   searchPlaceholder = 'Търси…',
+  resultsNote,
+  totalLabel,
   columns,
   rows,
   rowId,
+  rowLabel,
   sortKey,
   sortAsc,
   onSort,
@@ -105,29 +136,42 @@ export function DataTablePage<T>({
 
   return (
     <section className="tabl">
+      {settings}
+
       <header className="tabl__glava">
         <div>
-          <h1 className="tabl__zaglavie">{title}</h1>
+          {titleActions ? (
+            <div className="tabl__zaglaven-red">
+              <h1 className="tabl__zaglavie">{title}</h1>
+              {titleActions}
+            </div>
+          ) : (
+            <h1 className="tabl__zaglavie">{title}</h1>
+          )}
           {description && <p className="tabl__opisanie">{description}</p>}
         </div>
         {primaryAction}
       </header>
 
+      {statusBar}
+
       <div className="tabl__lenta">
-        <input
-          type="search"
-          className="tabl__tarsene"
-          value={search}
-          placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
-          onChange={(event) => onSearchChange(event.target.value)}
-        />
+        {onSearchChange && (
+          <input
+            type="search"
+            className="tabl__tarsene"
+            value={search}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+        )}
         {filters}
       </div>
 
       {/* Лентата с масови действия заема място само когато има избрани —
           иначе всеки екран започва с бутони, които не вършат нищо. */}
-      {selectable && selected.length > 0 && (
+      {selectable && bulkActions && selected.length > 0 && (
         <div className="tabl__masovi" role="status">
           <span>Избрани: {selected.length}</span>
           <div className="tabl__masovi-deystviya">{bulkActions}</div>
@@ -135,6 +179,20 @@ export function DataTablePage<T>({
             Откажи избора
           </button>
         </div>
+      )}
+
+      {totalLabel ? (
+        <div className="tabl__nad">
+          <div className="tabl__nad-lyavo">{resultsNote}</div>
+          <Stranicirane
+            label={totalLabel(total)}
+            page={page}
+            pages={pages}
+            onPageChange={onPageChange}
+          />
+        </div>
+      ) : (
+        resultsNote
       )}
 
       {rows.length === 0 ? (
@@ -199,7 +257,7 @@ export function DataTablePage<T>({
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleOne(id)}
-                          aria-label={`Избери ред ${id}`}
+                          aria-label={rowLabel ? `Избери ${rowLabel(row)}` : `Избери ред ${id}`}
                         />
                       </td>
                     )}

@@ -4,6 +4,9 @@ namespace Pero.Application.Catalog;
 /// Ред от таблицата с продукти. Носи и пресметнатото за вариантите — цена
 /// „от–до“, обща наличност, под прага ли е — защото панелът показва точно
 /// него, а не продукта сам.
+///
+/// Полетата за скритите колони идват също: отметката в панела показва колона
+/// веднага и без нова заявка (Р172).
 /// </summary>
 public record ProductListItem(
     Guid Id,
@@ -22,7 +25,21 @@ public record ProductListItem(
     decimal? MaxPrice,
     int TotalStock,
     bool BelowThreshold,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+
+    // Празно значи, че магазинът ползва SEO шаблона.
+    string? MetaTitle,
+    string? MetaDescription,
+
+    // Броят е на вариантите с номер, и на изключените: търсенето ги намира.
+    string? FirstSku,
+    int SkuCount,
+
+    // Всички закачени тагове, и изключените.
+    IReadOnlyList<string> TagNames,
+
+    // Поредният номер: панелът го показва като „ID“ (Р177).
+    int Number);
 
 /// <summary>Една липса за публикуване: полето и обяснението.</summary>
 public record ProductPublishGapDto(string Field, string Message);
@@ -118,7 +135,12 @@ public record ProductCreateRequest(
     // искат при публикуване.
     string? Sku,
     decimal? Price,
-    int? Stock) : IGravirane;
+    int? Stock,
+
+    // Дублиране (Р180): галерията, вариантите, спецификациите и съвместимостта
+    // се копират от този продукт. Когато той има повече от един вариант, трите
+    // полета горе не се четат.
+    Guid? CopyFromId = null) : IGravirane;
 
 /// <summary>`SortOrder` празен значи „остави както е“ — иначе PUT без полето мести продукта.</summary>
 public record ProductUpdateRequest(
@@ -143,6 +165,30 @@ public record ProductUpdateRequest(
     int? EngravingExtraDays,
     IReadOnlyList<Guid>? TagIds,
     int? SortOrder) : IGravirane;
+
+/// <summary>
+/// Броячите над таблицата с продукти (Р173, Р176, Р178): по един за всяко
+/// състояние. `All` е всичко без кошчето —
+/// `Published + Drafts + Hidden + Discontinued` — тоест точно онова, което
+/// списъкът показва без филтър.
+/// </summary>
+public record ProductCounts(
+    int All, int Published, int Drafts, int Hidden, int Discontinued, int Trashed);
+
+public record ProductTrashRequest(IReadOnlyList<Guid> Ids);
+
+/// <summary>
+/// Колко са преместени и колко са прескочени. Прескочен е непознатият и вече
+/// преместеният: двама служители може да чистят един и същ списък, а това не е
+/// грешка на нито един от тях.
+/// </summary>
+public record ProductTrashResult(int Moved, int Skipped);
+
+/// <summary>
+/// Изтрит ли е продуктът. `false` не е отказ: той е поръчван или има движение в
+/// склада и затова е отишъл при изчерпаните (Р178).
+/// </summary>
+public record ProductDeleteResult(bool Deleted);
 
 /// <summary>
 /// Полетата, по които сървърът подрежда. Непознато поле получава 400, не тиха

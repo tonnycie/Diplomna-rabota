@@ -1,27 +1,33 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { spisakOt } from '../adresNaProduktite';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { splesni, vzemiDarvoto } from '../api/kategorii';
-import { tarsiMarki, vzemiSeriite } from '../api/marki';
+import { MARKITE_NE_SE_ZAREDIHA, tarsiMarki, vzemiSeriite } from '../api/marki';
 import {
   imeNaSastoyanie,
   publikuvayProdukt,
   redaktirayProdukt,
   sazdayProdukt,
   skriyProdukt,
+  V_KOSHCHETO,
   VIDOVE_PRODUKTI,
   vzemiProdukt,
 } from '../api/produkti';
-import type { ProductCreate, ProductDetail } from '../api/produkti';
+import type { ProductDetail, ProductUpdate } from '../api/produkti';
 import { tarsiTagove } from '../api/tagove';
+import { vzemiVariantite } from '../api/varianti';
+import type { VariantItem } from '../api/varianti';
 import { Pole } from '../components/Pole';
 import { PODSKAZKA_ZA_HTML, RedaktorNaTekst } from '../components/RedaktorNaTekst';
-import { kamProdukt } from '../vitrina';
+import { imaStranicaVMagazina, kamProdukt } from '../vitrina';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
 import { ROLES, useAuth } from '../auth/AuthProvider';
+import { obnoviProduktite, useVrashtane } from '../hooks/useVrashtane';
+import { imaPromeni, sley } from '../slivaneNaForma';
 import { ProduktGaleriya } from './ProduktGaleriya';
 import { ProduktSavmestimost } from './ProduktSavmestimost';
 import { ProduktSpecifikacii } from './ProduktSpecifikacii';
@@ -112,6 +118,31 @@ function otZapisa(zapis: ProductDetail): Stoynosti {
   };
 }
 
+/** Оригиналът, прочетен заедно с вариантите си. */
+interface Kopie {
+  original: ProductDetail;
+  varianti: VariantItem[];
+}
+
+const NAY_DALGO_IME = 200;
+const KRAY_NA_KOPIETO = '-Копие';
+
+/**
+ * Данните на оригинала с три разлики (Р180): името казва, че е копие, а адресът
+ * и артикулният номер са празни, защото са уникални в целия магазин. Дългото име
+ * се реже отпред, за да остане краят му.
+ */
+function zaKopie({ original, varianti }: Kopie): Stoynosti {
+  const edinstven = varianti.length === 1 ? varianti[0] : undefined;
+
+  return {
+    ...otZapisa(original),
+    name: original.name.slice(0, NAY_DALGO_IME - KRAY_NA_KOPIETO.length) + KRAY_NA_KOPIETO,
+    slug: '',
+    ...(edinstven && { price: String(edinstven.price), stock: String(edinstven.stock) }),
+  };
+}
+
 function prazno(stoynost: string): string | null {
   const izchisteno = stoynost.trim();
 
@@ -128,6 +159,32 @@ function chislo(stoynost: string): number | null {
   const kato = Number(izchisteno);
 
   return Number.isFinite(kato) ? kato : null;
+}
+
+/** Тялото на записа: едно за „Запази“, за „Публикувай“ и за новия продукт. */
+function kamZayavka(stoynosti: Stoynosti): ProductUpdate {
+  return {
+    name: stoynosti.name,
+    slug: prazno(stoynosti.slug),
+    kind: stoynosti.kind,
+    categoryId: stoynosti.categoryId,
+    brandId: stoynosti.brandId,
+    productSeriesId: prazno(stoynosti.productSeriesId),
+    shortDescription: prazno(stoynosti.shortDescription),
+    description: prazno(stoynosti.description),
+    metaTitle: prazno(stoynosti.metaTitle),
+    metaDescription: prazno(stoynosti.metaDescription),
+    manufacturerName: prazno(stoynosti.manufacturerName),
+    manufacturerAddress: prazno(stoynosti.manufacturerAddress),
+    euResponsibleName: prazno(stoynosti.euResponsibleName),
+    euResponsibleAddress: prazno(stoynosti.euResponsibleAddress),
+    safetyWarnings: prazno(stoynosti.safetyWarnings),
+    engravingAllowed: stoynosti.engravingAllowed,
+    engravingMaxChars: chislo(stoynosti.engravingMaxChars),
+    engravingPrice: chislo(stoynosti.engravingPrice),
+    engravingExtraDays: chislo(stoynosti.engravingExtraDays),
+    tagIds: stoynosti.tagIds,
+  };
 }
 
 /**
@@ -172,17 +229,82 @@ const POLETA_PO_TAB: Record<string, string[]> = {
 
 const NAY_MNOGO = 200;
 
+/**
+ * Друг продукт е друга форма. Маршрутите с ид са без ключ за него и React пази
+ * състоянието при смяната му: без ключовете тук написаното за единия продукт би
+ * се сляло със записа на другия. Същото важи и от копие към копие.
+ */
 export function ProduktForm() {
-  const { id } = useParams();
+  const { id, originalId } = useParams();
+
+  return originalId ? (
+    <FormaZaKopie key={originalId} originalId={originalId} />
+  ) : (
+    <Forma key={id ?? 'nov'} id={id} />
+  );
+}
+
+/**
+ * Чака оригинала и чак тогава рисува формата (Р180). Попълнена по-късно, с
+ * ефект, тя би презаписала написаното при всяко презареждане.
+ */
+function FormaZaKopie({ originalId }: { originalId: string }) {
+  const adres = useLocation();
+
+  const kopie = useQuery({
+    queryKey: ['produkt-za-kopie', originalId],
+    queryFn: async (): Promise<Kopie> => {
+      const [original, varianti] = await Promise.all([
+        vzemiProdukt(originalId),
+        vzemiVariantite(originalId),
+      ]);
+
+      return { original, varianti };
+    },
+
+    // Прясно при всяко отваряне и нито веднъж след него: копието е на онова,
+    // което сървърът има сега, а не на запомненото отпреди половин минута.
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+
+  if (kopie.isPending) {
+    return <p className="taks-forma__sastoyanie">Зарежда…</p>;
+  }
+
+  if (kopie.isError || kopie.data.original.status === V_KOSHCHETO) {
+    const nyamaGo = 'Оригиналът го няма или е в кошчето, затова няма от какво да се направи копие.';
+
+    return (
+      <p className="taks-forma__sastoyanie taks-forma__sastoyanie--greshka">
+        {kopie.isError ? opishiGreshka(kopie.error, nyamaGo) : nyamaGo}{' '}
+        <Link to={spisakOt(adres.state)} className="prod-lenta__vrazka">
+          Към продуктите
+        </Link>
+      </p>
+    );
+  }
+
+  return <Forma id={undefined} kopie={kopie.data} />;
+}
+
+function Forma({ id, kopie }: { id: string | undefined; kopie?: Kopie }) {
   const navigirai = useNavigate();
+  const adres = useLocation();
   const kesh = useQueryClient();
   const { hasRole } = useAuth();
 
   const nov = !id;
   const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
 
-  const [stoynosti, setStoynosti] = useState<Stoynosti>(PRAZEN);
-  const [nachalni, setNachalni] = useState<Stoynosti>(PRAZEN);
+  // Заедно, не в две състояния: сливането чете и двете и трябва да ги види от
+  // един и същ миг. `osnova` е последният приет запис. При копие тя е празната
+  // форма: в базата още няма нищо и излизането трябва да пита от първия миг.
+  const [{ osnova, stoynosti }, setForma] = useState(() => ({
+    osnova: PRAZEN,
+    stoynosti: kopie ? zaKopie(kopie) : PRAZEN,
+  }));
+  const [sazdaden, setSazdaden] = useState<string | null>(null);
   const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [tab, setTab] = useState('osnovni');
@@ -229,22 +351,51 @@ export function ProduktForm() {
     enabled: stoynosti.brandId !== '',
   });
 
+  /**
+   * Приема запис от сървъра, без да трие написаното (Д20). След запис
+   * `izprateni` са пратените стойности: спрямо тях изчистеното от сървъра не е
+   * промяна, а написаното, докато заявката е пътувала, е.
+   */
+  function priemi(zapisat: ProductDetail, izprateni?: Stoynosti) {
+    const novi = otZapisa(zapisat);
+
+    setForma((predishna) => ({
+      osnova: novi,
+      stoynosti: sley(izprateni ?? predishna.osnova, predishna.stoynosti, novi),
+    }));
+  }
+
   useEffect(() => {
     if (zapis.data) {
-      const stoynostite = otZapisa(zapis.data);
-
-      setStoynosti(stoynostite);
-      setNachalni(stoynostite);
+      priemi(zapis.data);
     }
   }, [zapis.data]);
 
-  const promeneno = useMemo(
-    () => JSON.stringify(stoynosti) !== JSON.stringify(nachalni),
-    [stoynosti, nachalni],
-  );
+  // Новият продукт отива на своя адрес: галерията, вариантите, спецификациите
+  // и съвместимостта искат ид. Тръгва от ефект, не от `onSuccess`: предпазителят
+  // за незаписани промени помни последното рендиране и иначе спира и записаното
+  // (Д21).
+  //
+  // Копието замества записа си в историята: „Назад“ иначе отваря попълнената
+  // форма втори път и второ „Запази“ прави второ копие.
+  const zamestva = kopie !== undefined;
+
+  useEffect(() => {
+    if (sazdaden) {
+      navigirai(
+        `/produkti/${sazdaden}`,
+        zamestva ? { replace: true, state: adres.state } : undefined,
+      );
+    }
+  }, [sazdaden, navigirai, zamestva, adres.state]);
+
+  const promeneno = imaPromeni(osnova, stoynosti);
 
   function postavi(promyana: Partial<Stoynosti>) {
-    setStoynosti((predishni) => ({ ...predishni, ...promyana }));
+    setForma((predishna) => ({
+      ...predishna,
+      stoynosti: { ...predishna.stoynosti, ...promyana },
+    }));
 
     setPoPoleta((predishni) => {
       const klyuchove = Object.keys(promyana);
@@ -276,90 +427,82 @@ export function ProduktForm() {
     }
   }
 
+  /** Отказът идва по полета и от валидатора, и от проверката за пълнота (Р42). */
+  function pokazhiOtkaza(greshka: unknown, zapisano = false) {
+    const greshki = greshkiPoPoleta(greshka);
+    const prichina = opishiGreshka(
+      greshka,
+      'Продуктът го няма — някой го е изтрил междувременно.',
+    );
+
+    setPoPoleta(greshki);
+    otidiPriGreshkite(greshki);
+    setProblem(zapisano ? `Промените са записани. ${prichina}` : prichina);
+  }
+
+  function izchistiOtkaza() {
+    setProblem(null);
+    setPoPoleta({});
+  }
+
+  /** Записът: един за „Запази“ и за „Публикувай“. */
+  async function zapishi(izprateni: Stoynosti) {
+    const telo = kamZayavka(izprateni);
+
+    const rezultat = id
+      ? await redaktirayProdukt(id, telo)
+      : await sazdayProdukt({
+          ...telo,
+          sku: prazno(izprateni.sku),
+          price: chislo(izprateni.price),
+          stock: chislo(izprateni.stock),
+          ...(kopie && { copyFromId: kopie.original.id }),
+        });
+
+    priemi(rezultat, izprateni);
+
+    return rezultat;
+  }
+
   const zapazi = useMutation({
-    mutationFn: () => {
-      const obshto = {
-        name: stoynosti.name,
-        slug: prazno(stoynosti.slug),
-        kind: stoynosti.kind,
-        categoryId: stoynosti.categoryId,
-        brandId: stoynosti.brandId,
-        productSeriesId: prazno(stoynosti.productSeriesId),
-        shortDescription: prazno(stoynosti.shortDescription),
-        description: prazno(stoynosti.description),
-        metaTitle: prazno(stoynosti.metaTitle),
-        metaDescription: prazno(stoynosti.metaDescription),
-        manufacturerName: prazno(stoynosti.manufacturerName),
-        manufacturerAddress: prazno(stoynosti.manufacturerAddress),
-        euResponsibleName: prazno(stoynosti.euResponsibleName),
-        euResponsibleAddress: prazno(stoynosti.euResponsibleAddress),
-        safetyWarnings: prazno(stoynosti.safetyWarnings),
-        engravingAllowed: stoynosti.engravingAllowed,
-        engravingMaxChars: chislo(stoynosti.engravingMaxChars),
-        engravingPrice: chislo(stoynosti.engravingPrice),
-        engravingExtraDays: chislo(stoynosti.engravingExtraDays),
-        tagIds: stoynosti.tagIds,
-      };
-
-      if (nov) {
-        const telo: ProductCreate = {
-          ...obshto,
-          sku: prazno(stoynosti.sku),
-          price: chislo(stoynosti.price),
-          stock: chislo(stoynosti.stock),
-        };
-
-        return sazdayProdukt(telo);
-      }
-
-      return redaktirayProdukt(id ?? '', obshto);
-    },
+    mutationFn: zapishi,
     onSuccess: async (rezultat) => {
-      setProblem(null);
-      setPoPoleta({});
-      setNachalni(otZapisa(rezultat));
+      izchistiOtkaza();
 
-      await kesh.invalidateQueries({ queryKey: ['produkti'] });
-
-      // Новият продукт отива на своя адрес: галерията, вариантите,
-      // спецификациите и съвместимостта искат ид. Форма, която ги показва
-      // преди първия запис и после губи въведеното, е по-лоша от форма,
-      // която ги показва след него.
       if (nov) {
-        navigirai(`/produkti/${rezultat.id}`);
-      } else {
-        await kesh.invalidateQueries({ queryKey: ['produkt', id] });
+        setSazdaden(rezultat.id);
       }
-    },
-    onError: (greshka) => {
-      const greshki = greshkiPoPoleta(greshka);
 
-      setPoPoleta(greshki);
-      otidiPriGreshkite(greshki);
-      setProblem(opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'));
+      await obnoviProduktite(kesh, [rezultat.id]);
     },
+    onError: (greshka) => pokazhiOtkaza(greshka),
   });
 
+  // С незаписани промени първо ги записва (Р176): иначе в магазина отива
+  // старата версия, а човекът е натиснал бутона, докато гледа новата. Едно
+  // действие, не две едно след друго: между тях бутоните биха се отключили.
   const publikuvay = useMutation({
-    mutationFn: () => publikuvayProdukt(id ?? ''),
-    onSuccess: async () => {
-      setProblem(null);
-      setPoPoleta({});
+    mutationFn: async (nezapisani: Stoynosti | null) => {
+      let zapisano = false;
 
-      await kesh.invalidateQueries({ queryKey: ['produkt', id] });
-      await kesh.invalidateQueries({ queryKey: ['produkti'] });
-    },
-    onError: (greshka) => {
-      // Отказът при непълен продукт идва като 400 с `errors` по поле — същата
-      // форма като грешките от валидатора, затова се показва със същия код.
-      const greshki = greshkiPoPoleta(greshka);
+      try {
+        if (nezapisani) {
+          await zapishi(nezapisani);
+          zapisano = true;
+        }
 
-      setPoPoleta(greshki);
-      otidiPriGreshkite(greshki);
-      setProblem(
-        opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'),
-      );
+        await publikuvayProdukt(id ?? '');
+      } catch (greshka) {
+        // Тук, а не в `onError`: там не се знае дали записът е минал.
+        pokazhiOtkaza(greshka, zapisano);
+
+        throw greshka;
+      }
     },
+    onSuccess: izchistiOtkaza,
+
+    // И при отказ: записът може да е минал и името в таблицата да е ново.
+    onSettled: () => obnoviProduktite(kesh, [id ?? '']),
   });
 
   const skriy = useMutation({
@@ -373,11 +516,22 @@ export function ProduktForm() {
     onError: (greshka) => setProblem(opishiGreshka(greshka, 'Продуктът го няма.')),
   });
 
+  const varni = useVrashtane({
+    onSuccess: () => setProblem(null),
+    onError: (greshka) => setProblem(opishiGreshka(greshka, 'Продуктът го няма.')),
+  });
+
+  // Общо за „Запази“ и за бутона на състоянието: две действия наведнъж биха
+  // записали едно върху друго.
+  const zaet = zapazi.isPending || publikuvay.isPending || skriy.isPending || varni.isPending;
+
   if (!nov && zapis.isPending) {
     return <p className="taks-forma__sastoyanie">Зарежда…</p>;
   }
 
-  if (!nov && zapis.error) {
+  // Само когато няма какво да се покаже. Неуспешно ПРЕзареждане — паднал сървър
+  // след „Публикувай“ — не бива да скрие написаното и самото съобщение.
+  if (!nov && zapis.isLoadingError) {
     return (
       <p className="taks-forma__sastoyanie taks-forma__sastoyanie--greshka">
         {opishiGreshka(
@@ -388,12 +542,13 @@ export function ProduktForm() {
     );
   }
 
+  // Полетата на първия вариант важат само когато той е единственият.
+  const kopiranite = kopie?.varianti.length ?? 0;
+
   const redoveNaDarvoto = darvo.data ? splesni(darvo.data) : [];
 
   const osnovni = (
     <>
-      {problem && <p className="forma__greshka">{problem}</p>}
-
       <Pole id="ime" label="Име" required error={poPoleta.name}>
         {(rekviziti) => (
           <input
@@ -401,7 +556,7 @@ export function ProduktForm() {
             className="forma__vhod"
             type="text"
             value={stoynosti.name}
-            maxLength={200}
+            maxLength={NAY_DALGO_IME}
             onChange={(event) => postavi({ name: event.target.value })}
           />
         )}
@@ -467,7 +622,14 @@ export function ProduktForm() {
         )}
       </Pole>
 
-      <Pole id="marka" label="Марка" required error={poPoleta.brandId}>
+      {/* Незаредените марки са преди грешката на полето: тя е следствие, без
+          списък няма какво да се избере. */}
+      <Pole
+        id="marka"
+        label="Марка"
+        required
+        error={marki.isLoadingError ? MARKITE_NE_SE_ZAREDIHA : poPoleta.brandId}
+      >
         {(rekviziti) => (
           <select
             {...rekviziti}
@@ -534,7 +696,11 @@ export function ProduktForm() {
       <fieldset className="prod-fieldset">
         <legend className="forma__etiket">Тагове</legend>
 
-        {(tagove.data?.items ?? []).length === 0 ? (
+        {/* „Няма активни тагове.“ е отговор на сървъра. Докато го няма, екранът
+            не знае дали има тагове, и не го твърди (Д14). */}
+        {tagove.isLoadingError ? (
+          <p className="forma__greshka">Таговете не се заредиха. Опресни страницата.</p>
+        ) : tagove.data?.items.length === 0 ? (
           <p className="prod-prazno">Няма активни тагове.</p>
         ) : (
           <div className="prod-otmetki">
@@ -558,7 +724,18 @@ export function ProduktForm() {
         )}
       </fieldset>
 
-      {nov && (
+      {kopiranite > 1 && (
+        <fieldset className="prod-fieldset">
+          <legend className="forma__etiket">Варианти</legend>
+
+          <p className="forma__podskazka">
+            Копират се {kopiranite} варианта с цените и наличностите им.
+            Артикулните номера се попълват след записа, в „Варианти“.
+          </p>
+        </fieldset>
+      )}
+
+      {nov && kopiranite <= 1 && (
         <fieldset className="prod-fieldset">
           <legend className="forma__etiket">Първият вариант</legend>
 
@@ -582,7 +759,7 @@ export function ProduktForm() {
               )}
             </Pole>
 
-            <Pole id="cena" label="Цена, лв." error={poPoleta.price}>
+            <Pole id="cena" label="Цена, €" error={poPoleta.price}>
               {(rekviziti) => (
                 <input
                   {...rekviziti}
@@ -646,7 +823,7 @@ export function ProduktForm() {
               )}
             </Pole>
 
-            <Pole id="gravirane-cena" label="Цена, лв." error={poPoleta.engravingPrice}>
+            <Pole id="gravirane-cena" label="Цена, €" error={poPoleta.engravingPrice}>
               {(rekviziti) => (
                 <input
                   {...rekviziti}
@@ -740,7 +917,7 @@ export function ProduktForm() {
       <Pole
         id="otgovorno-ime"
         label="Отговорно лице в ЕС"
-        hint="Иска се, когато производителят е извън ЕС."
+        hint="Иска се винаги. Когато производителят е в ЕС, впиши него."
         error={poPoleta.euResponsibleName}
       >
         {(rekviziti) => (
@@ -832,13 +1009,12 @@ export function ProduktForm() {
 
       <p className="forma__podskazka">
         Адресът на витрината ще е <code>/produkt/{stoynosti.slug || '…'}</code>
-        {!nov && stoynosti.slug !== '' && (
+        {imaStranicaVMagazina(zapis.data?.status ?? '') && stoynosti.slug !== '' && (
           <>
             {' · '}
-            {/* Етап 7: човекът вижда страницата си. Чернова и скрит продукт
-                също се отварят — адресът им връща страница с `noindex`,
-                вместо 404, точно за да може да се прегледа преди
-                публикуване. */}
+            {/* Етап 7: човекът вижда страницата си, и черновата, преди да я
+                публикува. За свален продукт връзката я няма: няма и страница
+                (Д26). */}
             <a href={kamProdukt(stoynosti.slug)} target="_blank" rel="noreferrer">
               Виж в магазина
             </a>
@@ -902,29 +1078,45 @@ export function ProduktForm() {
         <LentaNaSastoyanieto
           produkt={zapis.data}
           mozheDaPishe={mozheDaPishe}
-          zaet={publikuvay.isPending || skriy.isPending}
-          onPublikuvay={() => publikuvay.mutate()}
+          zaet={zaet}
+          onPublikuvay={() => publikuvay.mutate(promeneno ? stoynosti : null)}
           onSkriy={() => skriy.mutate()}
+          onVarni={() => varni.mutate(zapis.data.id)}
           onKamTab={(ime) => setTab(ime)}
           lipsi={lipsi}
         />
       )}
 
-      <FormPage
-        title={nov ? 'Нов продукт' : (zapis.data?.name ?? 'Продукт')}
-        description={
-          nov
-            ? 'Продуктът се създава като чернова. Галерията, вариантите и спецификациите идват след първия запис.'
-            : undefined
-        }
-        tabs={tabove}
-        activeTab={tab}
-        onTabChange={setTab}
-        dirty={promeneno}
-        saving={zapazi.isPending}
-        onSave={() => zapazi.mutate()}
-        onCancel={() => navigirai('/produkti')}
-      />
+      {/* Над табовете, не в някой от тях: отказът идва и при отворена „Галерия“
+          (Д22). */}
+      {problem && (
+        <p className="taks-forma__problem" role="alert">
+          {problem}
+        </p>
+      )}
+
+      {/* Новият продукт се отваря наново на своя адрес, затова написаното,
+          докато заявката пътува, няма къде да остане. По-добре да не се пише,
+          отколкото да се изгуби. */}
+      <div inert={nov && zaet}>
+        <FormPage
+          title={nov ? 'Нов продукт' : (zapis.data?.name ?? 'Продукт')}
+          description={
+            kopie
+              ? `Копие на „${kopie.original.name}“. Снимките, вариантите, спецификациите и съвместимостта се копират, когато натиснеш „Запази“.`
+              : nov
+                ? 'Продуктът се създава като чернова. Галерията, вариантите и спецификациите идват след първия запис.'
+                : undefined
+          }
+          tabs={tabove}
+          activeTab={tab}
+          onTabChange={setTab}
+          dirty={promeneno}
+          saving={zaet}
+          onSave={() => zapazi.mutate(stoynosti)}
+          onCancel={() => navigirai(spisakOt(adres.state))}
+        />
+      </div>
     </>
   );
 }
@@ -936,6 +1128,7 @@ interface LentaProps {
   lipsi: { field: string; message: string }[];
   onPublikuvay: () => void;
   onSkriy: () => void;
+  onVarni: () => void;
   onKamTab: (ime: string) => void;
 }
 
@@ -966,9 +1159,11 @@ function LentaNaSastoyanieto({
   lipsi,
   onPublikuvay,
   onSkriy,
+  onVarni,
   onKamTab,
 }: LentaProps) {
   const publikuvan = produkt.status === 'Published';
+  const vKoshcheto = produkt.status === V_KOSHCHETO;
 
   return (
     <section className="prod-lenta">
@@ -988,7 +1183,11 @@ function LentaNaSastoyanieto({
 
         {mozheDaPishe && (
           <span className="prod-lenta__butoni">
-            {publikuvan ? (
+            {vKoshcheto ? (
+              <button type="button" className="forma__but" disabled={zaet} onClick={onVarni}>
+                Върни
+              </button>
+            ) : publikuvan ? (
               <button type="button" className="forma__but" disabled={zaet} onClick={onSkriy}>
                 Скрий
               </button>
@@ -1006,7 +1205,9 @@ function LentaNaSastoyanieto({
         )}
       </div>
 
-      {lipsi.length > 0 && (
+      {/* В кошчето липсите не са работа за вършене: първо се решава дали
+          продуктът се връща. */}
+      {lipsi.length > 0 && !vKoshcheto && (
         <div className="prod-lenta__lipsi">
           <p>
             До публикуване остават {lipsi.length}{' '}

@@ -380,7 +380,13 @@ public sealed record ProduktRedTyalo(
     decimal? MaxPrice,
     int TotalStock,
     bool BelowThreshold,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? FirstSku,
+    int SkuCount,
+    string[] TagNames,
+    int Number);
 
 public sealed record ProduktStranicaTyalo(
     ProduktRedTyalo[] Items,
