@@ -153,10 +153,16 @@ const router = createBrowserRouter([
         //
         // Без редактора: създаването е под политика „каталог“. Форма, чийто
         // бутон „Запази“ винаги връща 403, е по-лоша от липсваща форма.
+        //
+        // Ключът е заради менюто (Р171). Този маршрут и produkti/:id рисуват
+        // един и същ компонент на едно и също място, затова React пази
+        // състоянието му: от отворен продукт „Добави нов продукт“ би показал
+        // форма, попълнена с данните на стария. Различният ключ я започва
+        // наново.
         path: 'produkti/nov',
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
-            <ProduktForm />
+            <ProduktForm key="nov" />
           </ProtectedRoute>
         ),
       },
@@ -284,6 +290,17 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <AtributForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        // Истинският екран е в Етап 16. Маршрутът е тук, защото записът вече е
+        // в менюто, а непознат адрес пренасочва към таблото (Р171).
+        path: 'otzivi',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <Placeholder title="Отзиви" />
           </ProtectedRoute>
         ),
       },

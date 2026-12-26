@@ -40,7 +40,8 @@
   font-weight: 500;
 }
 
-.shell__link:hover {
+.shell__link:hover,
+.shell__strelka:hover {
   background: rgba(255, 255, 255, 0.07);
   color: var(--cream);
 }
@@ -49,6 +50,73 @@
   background: var(--cream);
   color: var(--ink);
   font-weight: 600;
+}
+
+/* Групата е отворена и сме вътре в нея. Без кремавия фон: той е на избраното
+   дете, а два кремави записа изглеждат като два избрани (Р171). */
+.shell__link--roditel {
+  color: var(--cream);
+  font-weight: 600;
+}
+
+.shell__grupa {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shell__grupa-red {
+  display: flex;
+  gap: 4px;
+}
+
+.shell__grupa-red .shell__link {
+  flex: 1;
+  min-width: 0;
+}
+
+.shell__strelka {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--line);
+  cursor: pointer;
+}
+
+.shell__strelka svg {
+  transition: transform 0.18s ease;
+}
+
+.shell__strelka--otvorena svg {
+  transform: rotate(180deg);
+}
+
+.shell__podmenyu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 18px;
+  padding-left: 8px;
+  border-left: 1px solid var(--ink2);
+}
+
+.shell__link--pod {
+  padding: 8px 12px;
+  font-size: 13.5px;
+}
+
+/* Общото правило в base.css рисува фокуса с --ink, а лентата е с фон --ink:
+   рамката я има, но не се вижда. */
+.shell__nav a:focus-visible,
+.shell__nav button:focus-visible {
+  outline-color: var(--cream);
 }
 
 .shell__vanshna {
@@ -167,6 +235,10 @@
     bottom: 0;
     z-index: 50;
     width: min(80vw, 280px);
+    /* С отворено подменю лентата е по-висока от телефон, а е fixed: без
+       превъртане последните записи са недостижими. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
     transform: translateX(-100%);
     transition: transform 0.18s ease;
   }
@@ -193,7 +265,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shell__nav {
+  .shell__nav,
+  .shell__strelka svg {
     transition: none;
   }
 }
