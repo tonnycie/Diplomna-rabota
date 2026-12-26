@@ -11,8 +11,8 @@ interface UseVrashtaneOptions {
 
 /**
  * Обновява всичко, което показва тези продукти, след път до кошчето или
- * обратно. Местата са четири, а `staleTime` е 30 секунди и забравено място би
- * показвало старото.
+ * обратно и след запис от формата. Местата са четири, а `staleTime` е 30
+ * секунди и забравено място би показвало старото.
  */
 export function obnoviProduktite(kesh: QueryClient, ids: string[]) {
   return Promise.all(
