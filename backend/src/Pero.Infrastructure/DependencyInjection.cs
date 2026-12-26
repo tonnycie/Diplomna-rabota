@@ -5,12 +5,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pero.Application.Checkout;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Common;
 using Pero.Domain.Identity;
 using Pero.Infrastructure.Audit;
 using Pero.Infrastructure.Email;
+using Pero.Infrastructure.Files;
 using Pero.Infrastructure.Identity;
 using Pero.Infrastructure.Jobs;
 using Pero.Infrastructure.Media;
@@ -119,17 +121,7 @@ public static class DependencyInjection
         // SMTP вариантът влиза в Етап 23 и сменя само този ред.
         services.AddSingleton<IEmailSender, FileEmailSender>();
 
-        services.AddOptions<MediaStorageOptions>()
-            .Bind(configuration.GetSection(MediaStorageOptions.SectionName))
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.Root),
-                "Media:Root не бива да е празен.")
-            .ValidateOnStart();
-
-        // Без състояние и без зависимост от заявката — singleton, както
-        // доставчика на имейли. Облачната реализация, ако дойде, сменя само
-        // този ред.
-        services.AddSingleton<IMediaStorage, FileMediaStorage>();
+        services.AddPeroFileStorage(configuration);
 
         // Също без състояние: всяка операция се прави върху подадения поток и
         // не оставя нищо след себе си. Границите на ImageMagick се задават
@@ -189,6 +181,42 @@ public static class DependencyInjection
             // Отделни опашки: бавните фийдове да не бавят имейлите.
             options.Queues = ["default", "emails", "feeds"];
         });
+
+        return services;
+    }
+
+    /// <summary>
+    /// Двете папки за файлове: снимките и документите към поръчките (Р182).
+    ///
+    /// Отделен метод, за да може тестът да провери настройките с истинската
+    /// регистрация, без да вдига цялото приложение и база.
+    /// </summary>
+    public static IServiceCollection AddPeroFileStorage(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<MediaStorageOptions>()
+            .Bind(configuration.GetSection(MediaStorageOptions.SectionName))
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.Root),
+                "Media:Root не бива да е празен.")
+            .ValidateOnStart();
+
+        services.AddOptions<OrderDocumentStorageOptions>()
+            .Bind(configuration.GetSection(OrderDocumentStorageOptions.SectionName))
+            .ValidateOnStart();
+
+        // Празният път и застъпването ги пази един клас: вторият въпрос няма
+        // смисъл, преди първият да е минал.
+        services.AddSingleton<
+            IValidateOptions<OrderDocumentStorageOptions>,
+            SeparateFoldersValidator>();
+
+        // Без състояние и без зависимост от заявката — singleton, както
+        // доставчика на имейли. Облачната реализация, ако дойде, сменя само
+        // тези редове.
+        services.AddSingleton<IMediaStorage, FileMediaStorage>();
+        services.AddSingleton<IOrderDocumentStorage, FileOrderDocumentStorage>();
 
         return services;
     }

@@ -426,16 +426,20 @@ Otchet '13. Bez token bibliotekata vrashta 401' `
 # faylovete shte se dostigat pryamo i zapisite v bazata shte prestanat da sa
 # edinstveniyat pat do sadarzhanieto.
 #
-# Proveryava se po diska, a ne s zayavka: zayavka kam /media-store/ vrashta
-# 404 i kogato papkata e vatre v wwwroot - prosto zashtoto koren na papka ne
-# se izbroyava. Taka proverkata bi minavala i sled premestvaneto.
+# Proveryava se po diska, a ne s zayavka: zayavka kam /storage/ vrashta 404 i
+# kogato papkata e vatre v wwwroot - prosto zashtoto koren na papka ne se
+# izbroyava. Taka proverkata bi minavala i sled premestvaneto.
+#
+# Ot R182 papkata e storage\media. Staroto ime media-store se tarsi v wwwroot,
+# za da ne ostane tam zabraveno kopie.
 $papkaApi = Join-Path $koren 'backend\src\Pero.Api'
-$hranilishte = Join-Path $papkaApi 'media-store'
-$vWwwroot = Join-Path $papkaApi 'wwwroot\media-store'
+$hranilishte = Join-Path $papkaApi 'storage\media'
+$vWwwroot = @('storage', 'media-store') |
+    Where-Object { Test-Path (Join-Path $papkaApi ('wwwroot\' + $_)) }
 
 Otchet '14. Hranilishteto e izvan wwwroot' `
-    ((Test-Path $hranilishte) -and -not (Test-Path $vWwwroot)) `
-    ('media-store: ' + (Test-Path $hranilishte) + ', v wwwroot: ' + (Test-Path $vWwwroot))
+    ((Test-Path $hranilishte) -and -not $vWwwroot) `
+    ('storage\media: ' + (Test-Path $hranilishte) + ', v wwwroot: ' + [bool]$vWwwroot)
 
 # Patyat na diska idva ot bazata po id, ne ot adresa - znachi v adresa
 # nyama kakvo da se obhozhda. Marshrutat iska guid i vsichko drugo pada

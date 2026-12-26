@@ -503,5 +503,10 @@ backend/src/Pero.Api/wwwroot/media/
 media-store/
 backend/src/Pero.Api/media-store/
 
+# Двете папки за файлове от Р182: storage/media (снимките, публични) и
+# storage/orders (документите към поръчките, с лични данни). Старите два реда
+# горе остават, докато старата папка още е на нечий диск.
+backend/src/Pero.Api/storage/
+
 # логове на Serilog
 logs/

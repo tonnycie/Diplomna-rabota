@@ -133,6 +133,15 @@ public interface IPeroDbContext
 
     DbSet<OrderNote> OrderNotes { get; }
 
+    /// <summary>Пратките към поръчките (Р181). Празна до задачата за товарителницата.</summary>
+    DbSet<Shipment> Shipments { get; }
+
+    /// <summary>
+    /// Документите към поръчките (Р181): само записите, файловете са в
+    /// `IOrderDocumentStorage`. Append-only.
+    /// </summary>
+    DbSet<OrderDocument> OrderDocuments { get; }
+
     /// <summary>Броячът на поредните номера, по година (Етап 12, Р124).</summary>
     DbSet<OrderNumberSequence> OrderNumberSequences { get; }
 
