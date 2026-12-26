@@ -1,9 +1,14 @@
 import { ROLES } from './auth/AuthProvider';
 
+/** Имената на иконките. Самите очертания са в `EtiketVMenyuto`. */
+export type NavIcon = 'camera';
+
 export interface NavItem {
   path: string;
   label: string;
   roles: string[];
+  /** Иконка вляво от името (Р185). */
+  icon?: NavIcon;
   /** Подменю (Р171). Самият запис остава връзка. */
   children?: NavItem[];
 }
@@ -42,7 +47,18 @@ export const NAVIGATION: NavItem[] = [
   },
   // Политиката на сървъра е „служител“ — обединението на „каталог“ и
   // „съдържание“. Трите роли, защото снимки искат и продуктът, и блогът.
-  { path: '/mediya', label: 'Медия', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+  //
+  // Адресите остават `/mediya…`, както „Етикети“ остана на `/tagove` (Р185).
+  {
+    path: '/mediya',
+    label: 'Файлове',
+    icon: 'camera',
+    roles: [ROLES.administrator, ROLES.manager, ROLES.editor],
+    children: [
+      { path: '/mediya/dobavi', label: 'Добави снимка', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+      { path: '/mediya', label: 'Библиотека', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+    ],
+  },
   { path: '/porachki', label: 'Поръчки', roles: [ROLES.administrator, ROLES.manager] },
 
   // Складът е свой вход, не таб на продуктите (Етап 13): наличността се

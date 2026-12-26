@@ -176,6 +176,13 @@ function izpratiFayl<T>(
   allowRetry: boolean,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    // Прекъснато, докато токенът се е подновявал: тогава няма заявка, която да
+    // чуе прекъсването, и без тази проверка файлът тръгва втори път.
+    if (options.signal?.aborted) {
+      reject(new DOMException('Качването беше прекъснато.', 'AbortError'));
+      return;
+    }
+
     const zayavka = new XMLHttpRequest();
     const forma = new FormData();
 

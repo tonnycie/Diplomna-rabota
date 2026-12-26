@@ -106,7 +106,7 @@ export function IzborNaSnimka({
 
       {!isLoading && !error && redove.length === 0 && (
         <p className="izbor__sastoyanie">
-          Няма снимки по това търсене. Качването става в „Медия“.
+          Няма снимки по това търсене. Качването става във „Файлове“, „Добави снимка“.
         </p>
       )}
 

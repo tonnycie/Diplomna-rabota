@@ -1,0 +1,244 @@
+/* Свой файл, а не класове от MediyaPage.css: стилът пътува с екрана и тук би
+   липсвал, докато човек не отвори „Библиотека“. */
+
+.dobavi-snimka {
+  /* За скрития текст: без нея той се закача за страницата и я удължава. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dobavi-snimka__zaglavie {
+  font-size: 26px;
+}
+
+.dobavi-snimka p {
+  margin: 0;
+}
+
+/* --- Правоъгълникът --- */
+
+.dobavi-snimka__zona {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 240px;
+  padding: 24px 16px;
+  border: 2px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  text-align: center;
+}
+
+.dobavi-snimka__zona--vlachi {
+  border-color: var(--ink);
+  background: var(--cream);
+}
+
+.dobavi-snimka__pokana {
+  font-size: 20px;
+}
+
+.dobavi-snimka__ili {
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.dobavi-snimka__belezhka {
+  color: var(--ink2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* --- Файловете --- */
+
+.dobavi-snimka__spisak {
+  /* Редът се пренарежда според ширината на СПИСЪКА, не на екрана: при 900 px
+     менюто е отворено и мястото е по-малко, отколкото при 860, където е скрито. */
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.dobavi-snimka__red {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+}
+
+.dobavi-snimka__red + .dobavi-snimka__red {
+  border-top: 1px solid var(--line2);
+}
+
+/* Мястото е заето от самото начало, за да не подскача редът, щом снимката
+   пристигне. */
+.dobavi-snimka__kadar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: calc(var(--radius) - 4px);
+  background: var(--cream);
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.dobavi-snimka__kadar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Докато няма бутони, лентата стига до десния край: празната колона иначе
+   пази разстоянието си. */
+.dobavi-snimka__danni:last-child {
+  grid-column: 2 / -1;
+}
+
+.dobavi-snimka__ime {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Без плавен преход: лентата изостава от числото под нея. */
+.dobavi-snimka__lenta {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--cream);
+  overflow: hidden;
+}
+
+.dobavi-snimka__pulnezh {
+  height: 100%;
+  background: var(--ink);
+}
+
+.dobavi-snimka .dobavi-snimka__sastoyanie {
+  margin-top: 5px;
+  color: var(--ink2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+
+  /* Отказът повтаря името на файла, а то може да е една дълга дума. */
+  overflow-wrap: anywhere;
+}
+
+.dobavi-snimka .dobavi-snimka__sastoyanie--gotovo {
+  color: var(--success);
+}
+
+.dobavi-snimka .dobavi-snimka__sastoyanie--veche {
+  color: var(--gold-dark);
+}
+
+.dobavi-snimka .dobavi-snimka__sastoyanie--greshka {
+  color: var(--error);
+}
+
+/* --- Бутоните --- */
+
+.dobavi-snimka__butoni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dobavi-snimka__butone {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.dobavi-snimka__butone:hover {
+  border-color: var(--ink);
+}
+
+/* Общото правило в base.css закръгля фокуса на 6 px и бутонът сменя формата си,
+   докато е избран. */
+.dobavi-snimka__butone:focus-visible {
+  border-radius: var(--radius-pill);
+}
+
+.dobavi-snimka__nadpisi {
+  display: grid;
+  justify-items: center;
+}
+
+.dobavi-snimka__nadpisi > span {
+  grid-area: 1 / 1;
+}
+
+.dobavi-snimka__nadpis--skrit {
+  visibility: hidden;
+}
+
+.dobavi-snimka__izchisti {
+  align-self: flex-end;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+  cursor: pointer;
+}
+
+.dobavi-snimka__izchisti:hover {
+  text-decoration-color: currentColor;
+}
+
+/* --- Връзката, когато клипбордът откаже --- */
+
+.dobavi-snimka__rachno {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.dobavi-snimka__vrazka {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card2);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+}
+
+@container (max-width: 640px) {
+  .dobavi-snimka__butoni,
+  .dobavi-snimka__rachno {
+    grid-column: 1 / -1;
+  }
+}

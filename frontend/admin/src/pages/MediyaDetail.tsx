@@ -14,6 +14,7 @@ import {
 } from '../api/media';
 import type { MediaChange, MediaDetail } from '../api/media';
 import { ROLES, useAuth } from '../auth/AuthProvider';
+import { useKachvane } from '../components/KachvaneProvider';
 import { DetailPage, DetailRed } from '../components/templates/DetailPage';
 import type { DetailAction, DetailSection, StatusTon } from '../components/templates/DetailPage';
 import '../components/templates/FormPage.css';
@@ -24,6 +25,7 @@ export function MediyaDetail() {
   const kesh = useQueryClient();
   const navigirai = useNavigate();
   const { hasRole } = useAuth();
+  const { mahniFayl } = useKachvane();
 
   // Изтриването иска политика „каталог“, а библиотеката — „медия“. Бутон,
   // който винаги връща 403, е по-лош от липсващ бутон: кара човека да
@@ -58,6 +60,11 @@ export function MediyaDetail() {
     mutationFn: () => iztriyFayl(id),
     onSuccess: async () => {
       setPotvarzhdava(false);
+
+      // Ид-то е от записа, не от адреса: сървърът приема и друг запис на
+      // същото ид, а списъкът с качените пази неговия.
+      mahniFayl(data?.id ?? id);
+
       await kesh.invalidateQueries({ queryKey: ['mediya'] });
 
       // Записът го няма — няма какво да се показва на този адрес.

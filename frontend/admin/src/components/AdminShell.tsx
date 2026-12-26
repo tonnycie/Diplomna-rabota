@@ -4,6 +4,8 @@ import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { NAVIGATION } from '../navigation';
 import type { NavItem } from '../navigation';
+import { EtiketVMenyuto } from './EtiketVMenyuto';
+import { KachvaneProvider } from './KachvaneProvider';
 import { MenyuGrupa } from './MenyuGrupa';
 import './AdminShell.css';
 
@@ -47,7 +49,7 @@ export function AdminShell() {
                 }
                 onClick={() => setNavOpen(false)}
               >
-                {item.label}
+                <EtiketVMenyuto item={item} />
               </NavLink>
             );
           })}
@@ -88,18 +90,22 @@ export function AdminShell() {
         </header>
 
         <main className="shell__content" id="sadarzhanie">
-          {/* Екраните се зареждат по заявка (виж App.tsx), затова тук трябва
-              граница: без нея React хвърля при първото отваряне на екран,
-              чийто набор още пътува. */}
-          <Suspense
-            fallback={
-              // Без клас от страница: нейният стил пътува заедно с нея и при
-              // първото показване още го няма.
-              <p style={{ color: 'var(--ink2)', fontSize: 14 }}>Зарежда екрана…</p>
-            }
-          >
-            <Outlet />
-          </Suspense>
+          {/* Извън границата за зареждане: опашката не бива да зависи от това
+              дали следващият екран още пътува (Р186). */}
+          <KachvaneProvider>
+            {/* Екраните се зареждат по заявка (виж App.tsx), затова тук трябва
+                граница: без нея React хвърля при първото отваряне на екран,
+                чийто набор още пътува. */}
+            <Suspense
+              fallback={
+                // Без клас от страница: нейният стил пътува заедно с нея и при
+                // първото показване още го няма.
+                <p style={{ color: 'var(--ink2)', fontSize: 14 }}>Зарежда екрана…</p>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </KachvaneProvider>
         </main>
       </div>
 

@@ -1,13 +1,10 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 
-import { ApiError } from '../api/client';
 import {
   adresZaPlochka,
   eDokument,
-  kachiFayl,
-  kakvoNeENaredSFayla,
   PRIETI_FORMATI,
   PRIETI_TIPOVE,
   razmerPaleno,
@@ -15,37 +12,23 @@ import {
   tarsiMediya,
 } from '../api/media';
 import type { MediaListItem } from '../api/media';
+import { useKachvane } from '../components/KachvaneProvider';
+import type { Kachvane } from '../components/KachvaneProvider';
 import { useOtlozheno } from '../hooks/useOtlozheno';
 import './MediyaPage.css';
 
 const PAGE_SIZE = 24;
 
-type SastoyanieNaKachvane = 'chaka' | 'kachva' | 'gotovo' | 'veche' | 'greshka';
-
-interface Kachvane {
-  id: string;
-  ime: string;
-  razmer: number;
-  procent: number;
-  sastoyanie: SastoyanieNaKachvane;
-  greshka?: string;
-}
-
 export function MediyaPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [kachvaniya, setKachvaniya] = useState<Kachvane[]>([]);
   const [vlachi, setVlachi] = useState(false);
 
-  const otlozhenoTarsene = useOtlozheno(search);
-  const queryClient = useQueryClient();
-  const poleZaFayl = useRef<HTMLInputElement>(null);
+  const { spisak, dobavi, izchisti } = useKachvane();
+  const kachvaniya = spisak('biblioteka');
 
-  // Опашката е в ref, не в състояние: променя се от асинхронния цикъл и
-  // всяка нейна промяна не бива да прерисува екрана. Видимото състояние
-  // на качванията е отделно, в `kachvaniya`.
-  const opashka = useRef<{ id: string; file: File }[]>([]);
-  const raboti = useRef(false);
+  const otlozhenoTarsene = useOtlozheno(search);
+  const poleZaFayl = useRef<HTMLInputElement>(null);
 
   // dragleave пристига и когато показалецът мине от зоната върху нейно
   // дете. Без брояч рамката мига при всяко движение над плочките.
@@ -56,94 +39,6 @@ export function MediyaPage() {
     queryFn: () => tarsiMediya({ search: otlozhenoTarsene, page, pageSize: PAGE_SIZE }),
     placeholderData: (predishni) => predishni,
   });
-
-  function promeni(id: string, promyana: Partial<Kachvane>) {
-    setKachvaniya((predishni) =>
-      predishni.map((red) => (red.id === id ? { ...red, ...promyana } : red)));
-  }
-
-  async function kachiEdin(id: string, file: File) {
-    promeni(id, { sastoyanie: 'kachva', procent: 0 });
-
-    try {
-      const rezultat = await kachiFayl(file, (procent) => promeni(id, { procent }));
-
-      promeni(id, {
-        sastoyanie: rezultat.alreadyExisted ? 'veche' : 'gotovo',
-        procent: 100,
-      });
-
-      // Опреснява се след всеки файл, не в края: при десет снимки човекът
-      // вижда решетката да се пълни, вместо да чака всичко наведнъж.
-      await queryClient.invalidateQueries({ queryKey: ['mediya'] });
-    } catch (greshka) {
-      promeni(id, {
-        sastoyanie: 'greshka',
-        greshka: greshka instanceof ApiError ? greshka.message : 'Качването не стана.',
-      });
-    }
-  }
-
-  async function poemiOpashkata() {
-    // Един файл наведнъж. Паралелно би било по-бързо, но прогресът на три
-    // ленти, които се борят за същата връзка, подскача напред-назад и не
-    // казва нищо за това кога ще свърши.
-    if (raboti.current) {
-      return;
-    }
-
-    raboti.current = true;
-
-    try {
-      while (opashka.current.length > 0) {
-        const sleden = opashka.current.shift();
-
-        if (sleden) {
-          await kachiEdin(sleden.id, sleden.file);
-        }
-      }
-    } finally {
-      raboti.current = false;
-    }
-  }
-
-  function dobavi(faylove: File[]) {
-    if (faylove.length === 0) {
-      return;
-    }
-
-    const novi: Kachvane[] = [];
-    const zaOpashka: { id: string; file: File }[] = [];
-
-    for (const file of faylove) {
-      const id = crypto.randomUUID();
-      const problem = kakvoNeENaredSFayla(file);
-
-      // Негодният файл не влиза в опашката, но се показва: ако просто се
-      // премълчи, човекът пуска десет снимки, вижда осем и не знае кои две
-      // липсват.
-      if (problem) {
-        novi.push({
-          id,
-          ime: file.name,
-          razmer: file.size,
-          procent: 0,
-          sastoyanie: 'greshka',
-          greshka: problem,
-        });
-
-        continue;
-      }
-
-      novi.push({ id, ime: file.name, razmer: file.size, procent: 0, sastoyanie: 'chaka' });
-      zaOpashka.push({ id, file });
-    }
-
-    setKachvaniya((predishni) => [...predishni, ...novi]);
-    opashka.current.push(...zaOpashka);
-
-    void poemiOpashkata();
-  }
 
   const redove = data?.items ?? [];
   const obshto = data?.total ?? 0;
@@ -193,7 +88,7 @@ export function MediyaPage() {
         accept={PRIETI_TIPOVE}
         className="mediya__skrito-pole"
         onChange={(event) => {
-          dobavi(Array.from(event.target.files ?? []));
+          dobavi('biblioteka', Array.from(event.target.files ?? []));
 
           // Полето се изчиства, иначе изборът на същия файл втори път не
           // задейства onChange — стойността не се е променила.
@@ -251,7 +146,7 @@ export function MediyaPage() {
               <button
                 type="button"
                 className="mediya__link"
-                onClick={() => setKachvaniya([])}
+                onClick={() => izchisti('biblioteka')}
               >
                 Изчисти списъка
               </button>
@@ -284,7 +179,7 @@ export function MediyaPage() {
           event.preventDefault();
           dalbochina.current = 0;
           setVlachi(false);
-          dobavi(Array.from(event.dataTransfer.files));
+          dobavi('biblioteka', Array.from(event.dataTransfer.files));
         }}
       >
         {redove.length === 0 ? (

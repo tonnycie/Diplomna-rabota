@@ -23,6 +23,9 @@ const ProduktiPage = lazy(() =>
 const ProduktForm = lazy(() =>
   import('./pages/ProduktForm').then((modul) => ({ default: modul.ProduktForm })),
 );
+const DobaviSnimkaPage = lazy(() =>
+  import('./pages/DobaviSnimkaPage').then((modul) => ({ default: modul.DobaviSnimkaPage })),
+);
 const MediyaDetail = lazy(() =>
   import('./pages/MediyaDetail').then((modul) => ({ default: modul.MediyaDetail })),
 );
@@ -325,6 +328,15 @@ const router = createBrowserRouter([
         ),
       },
 
+      {
+        // Стои ПРЕД mediya/:id, иначе „dobavi“ се чете като ид на файл.
+        path: 'mediya/dobavi',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager, ROLES.editor]}>
+            <DobaviSnimkaPage />
+          </ProtectedRoute>
+        ),
+      },
       {
         path: 'mediya/:id',
         element: (

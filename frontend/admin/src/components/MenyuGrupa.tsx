@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 
 import { aktivenPat } from '../aktivenPat';
 import type { NavItem } from '../navigation';
+import { EtiketVMenyuto } from './EtiketVMenyuto';
 
 interface MenyuGrupaProps {
   group: NavItem;
@@ -62,7 +63,7 @@ export function MenyuGrupa({ group, items, onSelect }: MenyuGrupaProps) {
           aria-current={vatre && !otvorena ? 'true' : undefined}
           onClick={() => setOtvorena(true)}
         >
-          {group.label}
+          <EtiketVMenyuto item={group} />
         </Link>
 
         <button
@@ -96,7 +97,7 @@ export function MenyuGrupa({ group, items, onSelect }: MenyuGrupaProps) {
               aria-current={izbrano ? 'page' : undefined}
               onClick={onSelect}
             >
-              {dete.label}
+              <EtiketVMenyuto item={dete} />
             </Link>
           );
         })}
