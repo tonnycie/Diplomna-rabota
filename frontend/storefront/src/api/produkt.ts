@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { doNovataCena, otmestvane } from '@shared/ostavashto';
 
 import { apiGet } from './client';
 import type { Karta, Troha } from './katalog';
@@ -63,6 +64,12 @@ export interface Variant {
   unitPrice: number | null;
   packSize: number | null;
   axes: Record<string, string>;
+
+  /**
+   * До кога важи промоцията; `null` без промоция, без край и преди началото (Р202).
+   * Още не се показва.
+   */
+  saleEndsAt: string | null;
 }
 
 export interface SvoystvoRed {
@@ -140,7 +147,12 @@ export interface ProduktovaStranica {
   minPrice: number | null;
   maxPrice: number | null;
   anyInStock: boolean;
+
+  /** Часът на сървъра, с който е сметната цената. */
+  serverNow: string;
 }
+
+const MINUTA = 60_000;
 
 /**
  * Страницата по адрес. Артикулният номер идва от адреса (Р75), значи и ключът
@@ -159,6 +171,21 @@ export function useProdukt(path: string, search: string) {
     // Смяната на вариант е основното действие тук: старата страница остава
     // видима, докато идва новата, вместо галерията да мигне празна.
     placeholderData: (predishno) => predishno,
+
+    // Щом промоцията свърши, отворената страница сама взима новата цена (Р202): иначе
+    // клиентът гледа стара, докато не презареди. И на заден план: разделът може да е
+    // бил скрит точно тогава. След неуспех краят вече е минал и сметката би дала
+    // заявка всяка секунда, затова тогава се чака минута.
+    refetchInterval: ({ state: { data, dataUpdatedAt, status } }) =>
+      data !== undefined
+      && (status === 'error'
+        ? MINUTA
+        : doNovataCena(
+            data.variant?.saleEndsAt,
+            otmestvane(data.serverNow, dataUpdatedAt),
+            Date.now(),
+          )),
+    refetchIntervalInBackground: true,
   });
 }
 

@@ -1,4 +1,5 @@
 import type { Adres } from '../adres';
+import { ApiError } from '../api/client';
 import { redZaSroka, useOpciiZaPorachka } from '../api/dostavka';
 import { imaSekciya, sVariant, useProdukt } from '../api/produkt';
 import { Galeriya } from '../components/produkt/Galeriya';
@@ -45,7 +46,12 @@ export function ProduktPage({ adres }: { adres: Adres }) {
   // количка.
   const srokNaDostavka = redZaSroka(useOpciiZaPorachka(adres.path));
 
-  if (error !== null) {
+  // Паднала връзка при презареждане не скрива отворената страница: в края на
+  // промоцията тя пита сама (Р202), без клиентът да е натиснал нещо. Отказът на
+  // сървъра я скрива: продуктът е свален.
+  const otkazan = error instanceof ApiError && error.status < 500;
+
+  if (error !== null && (data === undefined || otkazan)) {
     return (
       <main className="wrap produkt" id="sadarzhanie">
         <h1>Продуктът не се зареди</h1>
