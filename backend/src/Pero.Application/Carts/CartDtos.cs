@@ -42,13 +42,17 @@ public enum CartLineWarning
 /// <param name="LineTotal">Цена на бройка по количество; нула за недостъпен ред.</param>
 /// <param name="PriceAtAdd">Цената при добавяне — само за съобщението (Р96).</param>
 /// <param name="Available">Участва ли редът в сумата (Р104).</param>
-/// <param name="Stock">Наличност на варианта — за текста на предупреждението.</param>
+/// <param name="Stock">
+/// Бройките за продажба. Нула без следене (Р207): колко най-много може да се
+/// вземе, казва `MaxQuantity`.
+/// </param>
 /// <param name="Warning">
 /// Името на стойността от <see cref="CartLineWarning"/>, като НИЗ — същата
 /// конвенция като `ProductKind` в каталожната карта. Число в отговора прави
 /// мрежовия дневник нечетим, а вмъкване на стойност в средата на enum-а тихо
 /// сменя значението на всичко, което вече е записано у клиента.
 /// </param>
+/// <param name="MaxQuantity">Таванът на реда, от правилото в `StockAvailability`.</param>
 public record CartItemView(
     Guid Id,
     Guid ProductId,
@@ -70,7 +74,8 @@ public record CartItemView(
     int EngravingExtraDays,
     bool Available,
     int Stock,
-    string Warning);
+    string Warning,
+    int MaxQuantity);
 
 /// <summary>
 /// Състоянието на лентата за безплатна доставка, както витрината го рисува.

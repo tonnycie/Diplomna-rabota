@@ -1,6 +1,7 @@
 using FluentValidation;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Catalog;
 
@@ -126,7 +127,66 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
         ProductCreateRequestValidator.ProveriGravirane(this);
 
         When(request => request.Pricing is not null, ProveriCenata);
+        When(request => request.Inventory is not null, ProveriInventara);
     }
+
+    /// <summary>
+    /// „Инвентар“ (Р208), с плоски имена на полетата както при цената. Което не
+    /// се ползва, не се и проверява: без следене количеството и причината, при
+    /// следене статусът.
+    /// </summary>
+    private void ProveriInventara()
+    {
+        RuleFor(request => request.Inventory!.Sku)
+            .Must(kod => Dalzhina(kod) <= ProductVariant.SkuMaxLength)
+            .WithMessage($"Кодът е до {ProductVariant.SkuMaxLength} знака.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.Sku));
+
+        RuleFor(request => request.Inventory!.Gtin)
+            .Cascade(CascadeMode.Stop)
+            .Must(gtin => Proveren(gtin) != GtinCheck.Length)
+            .WithMessage("Баркодът е с 8, 12, 13 или 14 цифри. ISBN се пише с 13.")
+            .Must(gtin => Proveren(gtin) != GtinCheck.CheckDigit)
+            .WithMessage("Последната цифра не излиза. Провери баркода.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.Gtin));
+
+        RuleFor(request => request.Inventory!.Mpn)
+            .Must(nomer => Dalzhina(nomer) <= ProductVariant.MpnMaxLength)
+            .WithMessage($"Номерът е до {ProductVariant.MpnMaxLength} знака.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.Mpn));
+
+        When(request => request.Inventory!.TrackStock, () =>
+        {
+            RuleFor(request => request.Inventory!.OnShelf)
+                .Must(broy => broy is null || StockLimits.VernoKolichestvo(broy.Value))
+                .WithMessage(StockLimits.KolichestvoSaobshtenie)
+                .OverridePropertyName(nameof(ProductInventoryRequest.OnShelf));
+
+            RuleFor(request => request.Inventory!.Reason)
+                .Must(prichina => Dalzhina(prichina) <= StockLimits.TekstDo)
+                .WithMessage(StockLimits.TekstSaobshtenie)
+                .OverridePropertyName(nameof(ProductInventoryRequest.Reason));
+        }).Otherwise(() =>
+            RuleFor(request => request.Inventory!.StockStatus)
+                .Must(status => Enum.GetNames<StockStatus>().Contains(status, StringComparer.Ordinal))
+                .WithMessage("Избери „В наличност“ или „Изчерпан“.")
+                .OverridePropertyName(nameof(ProductInventoryRequest.StockStatus)));
+
+        RuleFor(request => request.Inventory!.LowStockThreshold)
+            .Must(prag => prag is null or >= 0)
+            .WithMessage("Прагът е нула или повече.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.LowStockThreshold));
+
+        RuleFor(request => request.Inventory!.ExpectedOn)
+            .Must(VerniyatVek).WithMessage(GreshnaGodina)
+            .OverridePropertyName(nameof(ProductInventoryRequest.ExpectedOn));
+    }
+
+    /// <summary>Мери се каквото ще се запише: без интервалите отпред и отзад.</summary>
+    private static int Dalzhina(string? tekst) => tekst?.Trim().Length ?? 0;
+
+    private static GtinCheck Proveren(string? napisano) =>
+        Gtin.Izchisti(napisano) is { } gtin ? Gtin.Proveri(gtin) : GtinCheck.Ok;
 
     /// <summary>
     /// Цената от „Основни“ (Р201). Имената на грешките са без „Pricing.“: панелът

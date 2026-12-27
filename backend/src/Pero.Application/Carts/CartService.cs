@@ -6,6 +6,7 @@ using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 using Pero.Domain.Settings;
+using Pero.Domain.Stock;
 
 using DomainFreeShipping = Pero.Domain.Carts.FreeShipping;
 
@@ -52,7 +53,10 @@ public class CartService : ICartService
             .Select(red => new
             {
                 red.Id,
+                red.TrackStock,
                 red.Stock,
+                red.LowStockThreshold,
+                red.StockStatus,
                 red.IsActive,
                 red.Price,
                 red.SalePrice,
@@ -88,7 +92,10 @@ public class CartService : ICartService
                     + $"{CartLimits.MaksimumKolichestvoNaRed} броя.");
         }
 
-        if (variant.Stock <= 0)
+        var nalichnost = new StockFacts(
+            variant.TrackStock, variant.Stock, variant.LowStockThreshold, variant.StockStatus);
+
+        if (!StockAvailability.MozheDaSeKupi(nalichnost))
         {
             return Result<CartView>.Failure(
                 "cart.out_of_stock",
@@ -148,7 +155,7 @@ public class CartService : ICartService
             {
                 CartId = kolichka.Id,
                 ProductVariantId = variant.Id,
-                Quantity = Math.Min(request.Quantity, variant.Stock),
+                Quantity = Math.Min(request.Quantity, StockAvailability.NayMnogo(nalichnost)),
                 EngravingText = gravirane.Tekst,
                 PriceAtAdd = edinichna,
             });
@@ -436,7 +443,10 @@ public class CartService : ICartService
                     red.ProductVariant!.SalePrice,
                     red.ProductVariant!.SaleStartsAt,
                     red.ProductVariant!.SaleEndsAt,
+                    red.ProductVariant!.TrackStock,
                     red.ProductVariant!.Stock,
+                    red.ProductVariant!.LowStockThreshold,
+                    red.ProductVariant!.StockStatus,
                     red.ProductVariant!.IsActive,
                     red.ProductVariant!.ProductImageId,
                 },
@@ -486,9 +496,15 @@ public class CartService : ICartService
 
             var edinichna = CartMath.EdinichnaCena(cenaNaVariant, cenaNaGravirane);
 
+            var nalichnost = new StockFacts(
+                red.Variant.TrackStock,
+                red.Variant.Stock,
+                red.Variant.LowStockThreshold,
+                red.Variant.StockStatus);
+
             var preduprezhdenie = Preduprezhdenie(
                 dostapen,
-                red.Variant.Stock,
+                nalichnost,
                 red.Quantity,
                 edinichna,
                 red.PriceAtAdd);
@@ -520,8 +536,9 @@ public class CartService : ICartService
                     ? 0
                     : red.Produkt.EngravingExtraDays ?? 0,
                 Available: dostapen,
-                Stock: red.Variant.Stock,
-                Warning: preduprezhdenie.ToString()));
+                Stock: StockAvailability.Pokazano(nalichnost),
+                Warning: preduprezhdenie.ToString(),
+                MaxQuantity: StockAvailability.NayMnogo(nalichnost)));
 
             fakti.Add(new CartLineFacts(red.Quantity, edinichna, dostapen));
         }
@@ -555,7 +572,7 @@ public class CartService : ICartService
     /// </summary>
     private static CartLineWarning Preduprezhdenie(
         bool dostapen,
-        int nalichnost,
+        StockFacts nalichnost,
         int kolichestvo,
         decimal edinichna,
         decimal priDobavyane)
@@ -565,12 +582,12 @@ public class CartService : ICartService
             return CartLineWarning.Nedostapen;
         }
 
-        if (nalichnost <= 0)
+        if (!StockAvailability.MozheDaSeKupi(nalichnost))
         {
             return CartLineWarning.Izcherpan;
         }
 
-        if (kolichestvo > nalichnost)
+        if (!StockAvailability.Stiga(nalichnost, kolichestvo))
         {
             return CartLineWarning.NedostatachnaNalichnost;
         }

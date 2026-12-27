@@ -28,7 +28,7 @@ public class ProductPagePricingTests
     {
         var kray = Sled(4);
         var (stranica, _, kolichka) = await VidyanoAsync(
-            "sp1", new Zapis(Sled(-60), Redovna), new Zapis(Sled(-1), Redovna, Promo, Sled(-1), kray));
+            "cp1", new Zapis(Sled(-60), Redovna), new Zapis(Sled(-1), Redovna, Promo, Sled(-1), kray));
 
         Assert.Equal(Promo, stranica.Variant!.Price);
         Assert.Equal(Redovna, stranica.Variant.ReferencePrice);
@@ -42,7 +42,7 @@ public class ProductPagePricingTests
     public async Task Deystvashta_bez_kray_nyama_do_koga()
     {
         var (stranica, _, kolichka) = await VidyanoAsync(
-            "sp2", new Zapis(Sled(-60), Redovna), new Zapis(Sled(-1), Redovna, Promo));
+            "cp2", new Zapis(Sled(-60), Redovna), new Zapis(Sled(-1), Redovna, Promo));
 
         Assert.Equal(Promo, stranica.Variant!.Price);
         Assert.Equal(Redovna, stranica.Variant.ReferencePrice);
@@ -57,7 +57,7 @@ public class ProductPagePricingTests
         var nachalo = Sled(10);
         var kray = Sled(20);
         var (stranica, tyalo, kolichka) = await VidyanoAsync(
-            "sp3", new Zapis(Sled(-60), Redovna), new Zapis(Sled(-1), Redovna, Promo, nachalo, kray));
+            "cp3", new Zapis(Sled(-60), Redovna), new Zapis(Sled(-1), Redovna, Promo, nachalo, kray));
 
         Assert.Equal(Redovna, stranica.Variant!.Price);
         Assert.Null(stranica.Variant.ReferencePrice);
@@ -73,7 +73,7 @@ public class ProductPagePricingTests
     public async Task Izteklata_vrashta_redovnata_cena_bez_zachertano()
     {
         var (stranica, _, kolichka) = await VidyanoAsync(
-            "sp4",
+            "cp4",
             new Zapis(Sled(-60), Redovna),
             new Zapis(Sled(-10), Redovna, Promo, Sled(-10), Sled(-1)));
 
@@ -91,7 +91,7 @@ public class ProductPagePricingTests
     public async Task Vtori_period_na_sashtata_cena_e_bez_zachertano()
     {
         var (stranica, _, kolichka) = await VidyanoAsync(
-            "sp5",
+            "cp5",
             new Zapis(Sled(-60), Redovna),
             new Zapis(Sled(-20), Redovna, Promo, Sled(-15), Sled(-6)),
             new Zapis(Sled(-4), Redovna, Promo, Sled(-1), Sled(9)));
@@ -110,7 +110,7 @@ public class ProductPagePricingTests
     public async Task Nova_promociya_sled_iztekla_zachertava_redovnata()
     {
         var (stranica, _, kolichka) = await VidyanoAsync(
-            "sp6",
+            "cp6",
             new Zapis(Sled(-80), Redovna),
             new Zapis(Sled(-65), Redovna, Promo, Sled(-50), Sled(-40)),
             new Zapis(Sled(-1), Redovna, 60m));

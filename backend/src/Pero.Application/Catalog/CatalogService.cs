@@ -5,6 +5,7 @@ using Pero.Application.Common.Models;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 using Pero.Domain.Seo;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Catalog;
 
@@ -608,7 +609,9 @@ public class CatalogService : ICatalogService
             var fakti = await filtrirani
                 .Select(produkt => new RecommendedFact(
                     produkt.Id,
-                    produkt.Variants.Any(variant => variant.IsActive && variant.Stock > 0),
+                    produkt.Variants.AsQueryable()
+                        .Where(variant => variant.IsActive)
+                        .Any(StockAvailability.ZaProdazhba),
                     produkt.Kind,
                     produkt.PublishedAt))
                 .ToListAsync(cancellationToken);

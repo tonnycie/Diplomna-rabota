@@ -1,4 +1,5 @@
 using Pero.Domain.Common;
+using Pero.Domain.Stock;
 
 namespace Pero.Domain.Catalog;
 
@@ -20,6 +21,10 @@ namespace Pero.Domain.Catalog;
 public class ProductVariant : BaseEntity, IAuditable
 {
     public const string AuditType = "product_variant";
+
+    public const int SkuMaxLength = 64;
+
+    public const int MpnMaxLength = 70;
 
     public Guid ProductId { get; set; }
 
@@ -67,7 +72,39 @@ public class ProductVariant : BaseEntity, IAuditable
     /// </summary>
     public DateTimeOffset? SaleEndsAt { get; set; }
 
+    /// <summary>
+    /// GTIN: баркодът на опаковката, само цифрите (Р210). Уникален в магазина,
+    /// както артикулният номер, и излиза в данните за Google.
+    /// </summary>
+    public string? Gtin { get; set; }
+
+    /// <summary>MPN: как производителят нарича точно този модел (Р210).</summary>
+    public string? Mpn { get; set; }
+
+    /// <summary>
+    /// Бройките ЗА ПРОДАЖБА, не на рафта (Р205): поръчката ги сваля веднага, а
+    /// стоката стои на рафта, докато се изпрати.
+    ///
+    /// Сменя се само от `StockLedger`, винаги с ред в книгата (Р206). Дали нещо
+    /// може да се купи, се пита в <see cref="StockAvailability"/>, не тук: при
+    /// вариант без следене числото е останало отпреди.
+    /// </summary>
     public int Stock { get; set; }
+
+    /// <summary>
+    /// Следят ли се бройките. Без следене решава <see cref="StockStatus"/>
+    /// (Р207).
+    /// </summary>
+    public bool TrackStock { get; set; } = true;
+
+    /// <summary>Статусът на вариант без следене. При следен не значи нищо.</summary>
+    public StockStatus StockStatus { get; set; }
+
+    /// <summary>
+    /// Кога се очаква нова стока. Засега се вижда само в панела; получената
+    /// стока я изчиства.
+    /// </summary>
+    public DateOnly? ExpectedOn { get; set; }
 
     /// <summary>
     /// Прагът за сигнала „ниска наличност“ (Ф2.2). Самият сигнал е Етап 13,

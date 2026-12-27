@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Pero.Domain.Stock;
 
 namespace Pero.Api.Controllers;
 
@@ -35,6 +36,13 @@ internal static class TaxonomyStatus
         "attribute.has_products" => StatusCodes.Status409Conflict,
         "attribute_value.has_products" => StatusCodes.Status409Conflict,
         "product.sku_taken" => StatusCodes.Status409Conflict,
+        "product.gtin_taken" => StatusCodes.Status409Conflict,
+        "product.inventory_per_variant" => StatusCodes.Status409Conflict,
+
+        // Наличността от „Инвентар“ (Р208): заявката е вярна, складът вече е друг.
+        StockMovementCodes.BelowReserved => StatusCodes.Status409Conflict,
+        StockMovementCodes.Changed => StatusCodes.Status409Conflict,
+        "product_variant.has_history" => StatusCodes.Status409Conflict,
         "product.axis_combination_taken" => StatusCodes.Status409Conflict,
         "product.image_in_use" => StatusCodes.Status409Conflict,
         "product.trashed" => StatusCodes.Status409Conflict,

@@ -4,6 +4,7 @@ using Pero.Application.Common.Models;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 using Pero.Domain.Seo;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Catalog;
 
@@ -190,7 +191,7 @@ public class ProductPageService : IProductPageService
 
             ceni.Count == 0 ? null : ceni.Min(),
             ceni.Count == 0 ? null : ceni.Max(),
-            varianti.Any(red => red.IsActive && red.Stock > 0),
+            varianti.Any(red => red.IsActive && StockAvailability.MozheDaSeKupi(red.Nalichnost)),
             produkt.Status == ProductStatus.Draft,
             sega));
     }
@@ -222,13 +223,14 @@ public class ProductPageService : IProductPageService
         decimal? SalePrice,
         DateTimeOffset? SaleStartsAt,
         DateTimeOffset? SaleEndsAt,
-        int Stock,
-        int? LowStockThreshold,
+        StockFacts Nalichnost,
         int? PackSize,
         Guid? ImageId,
         bool IsActive,
         Dictionary<Guid, Guid> Axes,
-        Dictionary<string, string> AxisLabels);
+        Dictionary<string, string> AxisLabels,
+        string? Gtin,
+        string? Mpn);
 
     /// <summary>Една ос на вариация, с стойностите си.</summary>
     private sealed record OsRed(
@@ -280,11 +282,15 @@ public class ProductPageService : IProductPageService
                 variant.SalePrice,
                 variant.SaleStartsAt,
                 variant.SaleEndsAt,
+                variant.TrackStock,
                 variant.Stock,
                 variant.LowStockThreshold,
+                variant.StockStatus,
                 variant.PackSize,
                 variant.ProductImageId,
                 variant.IsActive,
+                variant.Gtin,
+                variant.Mpn,
             })
             .ToListAsync(cancellationToken);
 
@@ -317,13 +323,15 @@ public class ProductPageService : IProductPageService
                     red.SalePrice,
                     red.SaleStartsAt,
                     red.SaleEndsAt,
-                    red.Stock,
-                    red.LowStockThreshold,
+                    new StockFacts(
+                        red.TrackStock, red.Stock, red.LowStockThreshold, red.StockStatus),
                     red.PackSize,
                     red.ProductImageId,
                     red.IsActive,
                     negovite.ToDictionary(os => os.AttributeId, os => os.AttributeValueId),
-                    negovite.ToDictionary(os => os.AtributIme, os => os.StoynostIme));
+                    negovite.ToDictionary(os => os.AtributIme, os => os.StoynostIme),
+                    red.Gtin,
+                    red.Mpn);
             })
             .ToList();
     }
@@ -422,7 +430,7 @@ public class ProductPageService : IProductPageService
     }
 
     private static VariantFact ToFact(VariantRed red) =>
-        new(red.Id, red.Axes, red.IsActive, red.Stock > 0);
+        new(red.Id, red.Axes, red.IsActive, StockAvailability.MozheDaSeKupi(red.Nalichnost));
 
     // --- Селекторите и избраният вариант ------------------------------------
 
@@ -553,15 +561,18 @@ public class ProductPageService : IProductPageService
             zachertana,
             Money.Leva(zachertana),
             ReferencePrice.Procent(zachertana, tekushta),
-            variant.Stock,
-            variant.Stock > 0,
-            variant.LowStockThreshold is { } prag && variant.Stock > 0 && variant.Stock <= prag,
+            StockAvailability.Pokazano(variant.Nalichnost),
+            StockAvailability.MozheDaSeKupi(variant.Nalichnost),
+            StockAvailability.PosledniBroyki(variant.Nalichnost),
             variant.ImageId,
             CenaZaEdinica(tekushta, variant.PackSize),
             variant.PackSize,
             variant.AxisLabels,
             VariantPrice.ActiveUntil(
-                variant.SalePrice, variant.SaleStartsAt, variant.SaleEndsAt, sega));
+                variant.SalePrice, variant.SaleStartsAt, variant.SaleEndsAt, sega),
+            StockAvailability.NayMnogo(variant.Nalichnost),
+            variant.Gtin,
+            variant.Mpn);
     }
 
     /// <summary>

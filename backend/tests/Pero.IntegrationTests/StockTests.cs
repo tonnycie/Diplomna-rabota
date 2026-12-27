@@ -226,8 +226,6 @@ public class StockTests
         Assert.Contains(stranica.Items, red => red.ProductVariantId == variant);
         Assert.All(stranica.Items, red => Assert.Equal(0, red.Stock));
         Assert.All(stranica.Items, red => Assert.True(red.Izcherpan));
-
-        await VariantAsync(20);
     }
 
     /// <summary>
@@ -253,7 +251,7 @@ public class StockTests
         }
         finally
         {
-            await VariantAsync(20, prag: null);
+            await MahniPragaAsync(variant);
         }
     }
 
@@ -301,7 +299,7 @@ public class StockTests
     [Fact]
     public async Task Dnevnata_zadacha_prashta_edno_pismo_na_den()
     {
-        await VariantAsync(1, prag: 5);
+        var variant = await VariantAsync(1, prag: 5);
 
         try
         {
@@ -333,7 +331,7 @@ public class StockTests
         }
         finally
         {
-            await VariantAsync(20, prag: null);
+            await MahniPragaAsync(variant);
             await ZabraviPosledniyaDenAsync();
         }
     }
@@ -486,28 +484,26 @@ public class StockTests
     }
 
     /// <summary>
-    /// Наличността се ЗАДАВА от теста, който я ползва (същото правило като в
-    /// <c>OrdersTests</c>): иначе редът на пускане решава кой тест минава.
+    /// СВОЙ вариант за всеки тест, през API-то и с начално движение. На общ
+    /// вариант поръчките, които другите класове оставят нови, са запазени бройки
+    /// (Р205) и местят числата според реда на пускане.
     /// </summary>
     private async Task<Guid> VariantAsync(int nalichnost, int? prag = null)
     {
-        var scena = await ProduktScenata.Vzemi(_fabrika);
+        var scena = await SkladScena.VzemiAsync(_fabrika);
+        var produkt = await scena.ProduktAsync(nalichnost, etiket: true);
 
-        return await _fabrika.SObhvatAsync(async dostavchik =>
+        if (prag is not null)
         {
-            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+            await scena.PragAsync(produkt.Variant, prag);
+        }
 
-            var variant = await baza.ProductVariants
-                .FirstAsync(red => red.Sku == scena.SkuCherenEF);
-
-            variant.Stock = nalichnost;
-            variant.LowStockThreshold = prag;
-
-            await baza.SaveChangesAsync();
-
-            return variant.Id;
-        });
+        return produkt.Variant;
     }
+
+    /// <summary>Вариант под прага остава в дневното писмо на следващия тест.</summary>
+    private async Task MahniPragaAsync(Guid variant) =>
+        await (await SkladScena.VzemiAsync(_fabrika)).PragAsync(variant, null);
 
     private Task<int> NalichnostAsync(Guid variant) =>
         _fabrika.SObhvatAsync(dostavchik =>

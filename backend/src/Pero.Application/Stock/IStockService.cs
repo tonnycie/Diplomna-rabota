@@ -20,7 +20,7 @@ public interface IStockService
         Guid productVariantId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Корекция: подава се желаната наличност (Р144).</summary>
+    /// <summary>Корекция: подава се преброеното на рафта (Р205).</summary>
     Task<Result<StockRow>> AdjustAsync(
         Guid productVariantId,
         AdjustStockRequest request,
@@ -31,6 +31,18 @@ public interface IStockService
         Guid productVariantId,
         WriteOffStockRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Получена стока (Р209): добавя бройките, пази цената и доставчика в
+    /// движението и изчиства „Очаква се на“.
+    /// </summary>
+    Task<Result<StockRow>> ReceiveAsync(
+        Guid productVariantId,
+        ReceiveStockRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Доставчиците, по азбучен ред.</summary>
+    Task<IReadOnlyList<SupplierItem>> SuppliersAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Вариантите под прага, подредени по спешност — за писмото и за таблото.

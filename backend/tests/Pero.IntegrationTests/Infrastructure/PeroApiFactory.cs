@@ -221,7 +221,8 @@ public sealed class PeroApiFactory : WebApplicationFactory<global::Program>
         }
     }
 
-    private static string RazrieshiVrazka()
+    /// <summary>Вътрешен, за да може тестът на миграцията да си направи своя база.</summary>
+    internal static string RazrieshiVrazka()
     {
         var konfiguraciya = new ConfigurationBuilder()
             .AddUserSecrets<PeroApiFactory>(optional: true)

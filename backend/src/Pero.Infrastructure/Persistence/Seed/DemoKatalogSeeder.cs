@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Pero.Application.Stock;
 using Pero.Domain.Catalog;
 
 namespace Pero.Infrastructure.Persistence.Seed;
@@ -438,6 +439,7 @@ public static class DemoKatalogSeeder
         };
 
         context.ProductVariants.Add(variant);
+        StockLedger.DobaviNachalo(context, variant, DateTimeOffset.UtcNow);
 
         // Първият ред в историята, както при продукт от панела (Р203): без него
         // намаление на демо продукт излиза без зачертана цена.

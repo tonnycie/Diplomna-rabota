@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pero.Application.Catalog;
 
 /// <summary>
@@ -39,7 +41,11 @@ public record ProductListItem(
     IReadOnlyList<string> TagNames,
 
     // Поредният номер: панелът го показва като „ID“ (Р177).
-    int Number);
+    int Number,
+
+    // `false`, когато нито един активен вариант не се следи (Р207). Тогава
+    // `TotalStock` е 0, но не значи „изчерпан“.
+    bool TracksStock);
 
 /// <summary>Една липса за публикуване: полето и обяснението.</summary>
 public record ProductPublishGapDto(string Field, string Message);
@@ -86,7 +92,46 @@ public record ProductDetail(
 
     // Часът на сървъра: екранът смята оставащото време спрямо него, а не спрямо
     // часовника на машината (Р202).
-    DateTimeOffset ServerNow);
+    DateTimeOffset ServerNow,
+
+    // `null`, когато вариантите не са точно един (Р208). Продуктът се чете и от
+    // редактора, затова тук няма доставна цена и доставчик (Р209).
+    ProductInventory? Inventory,
+    ProductStockSummary StockSummary);
+
+/// <summary>
+/// „Инвентар“ на продукт с един вариант (Р205–Р210). Без следене трите числа са
+/// `null`: старото не значи нищо.
+/// </summary>
+public record ProductInventory(
+    Guid VariantId,
+    string? Sku,
+    string? Gtin,
+    string? Mpn,
+    bool TrackStock,
+    int? OnShelf,
+    int? Reserved,
+    int? ForSale,
+    int? LowStockThreshold,
+    string StockStatus,
+    DateOnly? ExpectedOn);
+
+/// <summary>
+/// Кутията „Наличност“. При няколко варианта числата са сборът на активните,
+/// както в колоната на списъка.
+/// </summary>
+/// <param name="State">Едно от `StockState`.</param>
+/// <param name="VariantCount">Всички варианти, и изключените.</param>
+/// <param name="SoldLast30Days">По правилото за приход (Р160), по дата на поръчката.</param>
+public record ProductStockSummary(
+    bool Tracked,
+    string State,
+    int VariantCount,
+    int? ForSale,
+    int? Reserved,
+    int? OnShelf,
+    int SoldLast30Days,
+    DateOnly? ExpectedOn);
 
 /// <summary>
 /// Цената на продукта. Датите са за полетата в панела, по български ден;
@@ -191,7 +236,31 @@ public record ProductUpdateRequest(
 
     // Празно значи „не пипай цената“ (Р201): страница, отворена от сутринта, не
     // бива да върне старата.
-    ProductPricingRequest? Pricing = null) : IGravirane;
+    ProductPricingRequest? Pricing = null,
+
+    // Празно значи „не пипай инвентара“ (Р208).
+    ProductInventoryRequest? Inventory = null) : IGravirane;
+
+/// <summary>Инвентарът на единствения вариант (Р208).</summary>
+/// <param name="TrackStock">
+/// Задължително. Пропуснато, то би се прочело като „спри следенето“.
+/// </param>
+/// <param name="OnShelf">Преброеното на рафта. `null` значи „не пипай количеството“.</param>
+/// <param name="SeenOnShelf">
+/// Рафтът, който е стоял на екрана, когато човекът е започнал да го сменя. `null`
+/// значи „не сверявай“.
+/// </param>
+public record ProductInventoryRequest(
+    string? Sku,
+    string? Gtin,
+    string? Mpn,
+    [property: JsonRequired] bool TrackStock,
+    int? OnShelf,
+    int? SeenOnShelf,
+    string? Reason,
+    int? LowStockThreshold,
+    string? StockStatus,
+    DateOnly? ExpectedOn);
 
 /// <summary>
 /// Цената от „Основни“ (Р201). Дни, не моменти: превръщането е на сървъра

@@ -24,6 +24,15 @@ public static class StockMovementKind
     /// <summary>Отписване: счупено, изгубено, негодно за продажба.</summary>
     public const string Writeoff = "Writeoff";
 
+    /// <summary>
+    /// Начална наличност: с колко бройки се е родил вариантът (Р206). Не е
+    /// история: продукт само с нея може да се изтрие окончателно.
+    /// </summary>
+    public const string Initial = "Initial";
+
+    /// <summary>Получена стока: само тук има доставна цена и доставчик (Р209).</summary>
+    public const string Receipt = "Receipt";
+
     public static readonly string[] Vsichki =
     [
         Order,
@@ -31,6 +40,8 @@ public static class StockMovementKind
         Return,
         Adjustment,
         Writeoff,
+        Initial,
+        Receipt,
     ];
 
     public static bool Poznat(string vid) => Vsichki.Contains(vid, StringComparer.Ordinal);
@@ -52,6 +63,15 @@ public static class StockMovementCodes
     public const string ReasonRequired = "stock.reason_required";
 
     public const string NegativeResult = "stock.negative_result";
+
+    /// <summary>Преброеното е по-малко от запазеното в поръчки (Р205).</summary>
+    public const string BelowReserved = "stock.below_reserved";
+
+    /// <summary>Рафтът вече е друг от онзи, който човекът е видял (Р205).</summary>
+    public const string Changed = "stock.changed";
+
+    /// <summary>Бройките на варианта не се следят (Р207).</summary>
+    public const string NotTracked = "stock.not_tracked";
 }
 
 /// <param name="Vid">Видът на движението; решава знака и дали иска причина.</param>
@@ -85,8 +105,8 @@ public readonly record struct DvizhenieIzhod(
 ///
 /// Книгата е append-only и неин сбор ТРЯБВА да дава наличността на варианта
 /// (Р144, критерий 2). Затова знакът не е по преценка на повикващия, а
-/// свойство на вида: `Order` и `Writeoff` вадят, `Cancel` и `Return` вдигат, а
-/// `Adjustment` е единственият, който може и двете.
+/// свойство на вида: `Order` и `Writeoff` вадят, `Cancel`, `Return`, `Initial` и
+/// `Receipt` вдигат, а `Adjustment` е единственият, който може и двете.
 /// </summary>
 public static class StockMovementRules
 {
@@ -100,13 +120,16 @@ public static class StockMovementRules
         StockMovementKind.Writeoff => -1,
         StockMovementKind.Cancel => 1,
         StockMovementKind.Return => 1,
+        StockMovementKind.Initial => 1,
+        StockMovementKind.Receipt => 1,
         _ => 0,
     };
 
     /// <summary>
     /// Иска ли видът причина.
     ///
-    /// Поръчката, отказът и връщането носят поръчка, която обяснява всичко.
+    /// Поръчката, отказът и връщането носят поръчка, която обяснява всичко, а
+    /// началната наличност и получената стока се обясняват от самия вид.
     /// Корекцията и отписването не носят нищо — и точно те са движенията, за
     /// които някой след месец ще пита „защо“.
     /// </summary>
@@ -147,20 +170,35 @@ public static class StockMovementRules
     }
 
     /// <summary>
-    /// Корекцията е различна: подава се ЖЕЛАНАТА наличност, не промяна.
+    /// Корекцията е различна: подава се ПРЕБРОЕНОТО НА РАФТА, не промяна.
     ///
     /// Човек, който брои склада, знае колко е преброил — не колко е разликата.
     /// Искането на разлика го кара да смята наум, а сгрешеното наум смятане е
     /// точно начинът, по който наличността се разминава.
+    ///
+    /// По същата причина запазеното го вади правилото, не човекът (Р205): на
+    /// рафта има и стока, която вече е продадена, но още не е изпратена. Записано
+    /// като наличност, преброеното би я пуснало за продажба втори път. Навън
+    /// излиза разликата, защото записва се тя, никога готово число.
     /// </summary>
+    /// <param name="nalichnostPredi">Числото за продажба.</param>
+    /// <param name="prebroeno">Колко е преброил човекът на рафта.</param>
+    /// <param name="prichina">Задължителна.</param>
+    /// <param name="zapazeno">Бройките в поръчки, които още не са изпратени.</param>
     public static DvizhenieIzhod SmetniKorekciya(
         int nalichnostPredi,
-        int zhelana,
-        string? prichina)
+        int prebroeno,
+        string? prichina,
+        int zapazeno = 0)
     {
-        if (zhelana < 0)
+        if (prebroeno < 0)
         {
             return Otkaz(StockMovementCodes.NegativeResult, "Наличността не може да е отрицателна.");
+        }
+
+        if (prebroeno < zapazeno)
+        {
+            return Otkaz(StockMovementCodes.BelowReserved, PodZapazenoto(prebroeno, zapazeno));
         }
 
         if (string.IsNullOrWhiteSpace(prichina))
@@ -168,15 +206,20 @@ public static class StockMovementRules
             return Otkaz(StockMovementCodes.ReasonRequired, "Напиши защо променяш наличността.");
         }
 
-        var promyana = zhelana - nalichnostPredi;
+        var promyana = prebroeno - (nalichnostPredi + zapazeno);
 
         if (promyana == 0)
         {
             return Otkaz(StockMovementCodes.ZeroQuantity, "Новата наличност е същата като сегашната.");
         }
 
-        return new DvizhenieIzhod(true, promyana, zhelana, string.Empty, string.Empty);
+        return new DvizhenieIzhod(
+            true, promyana, nalichnostPredi + promyana, string.Empty, string.Empty);
     }
+
+    public static string PodZapazenoto(int prebroeno, int zapazeno) =>
+        $"Преброил си {prebroeno}, а {zapazeno} са запазени в поръчки."
+        + " Провери рафта или откажи поръчка.";
 
     private static DvizhenieIzhod Otkaz(string kod, string saobshtenie) =>
         new(false, 0, 0, kod, saobshtenie);

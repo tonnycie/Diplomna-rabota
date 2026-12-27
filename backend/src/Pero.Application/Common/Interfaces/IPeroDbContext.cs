@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pero.Domain.Audit;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
@@ -154,8 +155,26 @@ public interface IPeroDbContext
     /// <summary>Употребите на купони — append-only (Етап 12, Р133).</summary>
     DbSet<CouponRedemption> CouponRedemptions { get; }
 
-    /// <summary>Книгата на склада (Етап 13, Р144) — append-only.</summary>
+    /// <summary>
+    /// Книгата на склада (Етап 13, Р144) — append-only. Пише в нея само
+    /// `StockLedger` (Р206).
+    /// </summary>
     DbSet<StockMovement> StockMovements { get; }
 
+    /// <summary>Доставчиците (Р209).</summary>
+    DbSet<Supplier> Suppliers { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Отваря транзакция за действие от няколко записа. Без `CommitAsync` всичко
+    /// се връща: `await using` стига, изричен отказ не е нужен.
+    ///
+    /// Нужна е там, където участва `ExecuteUpdateAsync`: той записва веднага и
+    /// не чака `SaveChangesAsync`.
+    /// </summary>
+    Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Отворената транзакция или `null`.</summary>
+    IDbContextTransaction? CurrentTransaction { get; }
 }

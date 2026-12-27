@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pero.Domain.Catalog;
+using Pero.Domain.Stock;
 
 namespace Pero.Infrastructure.Persistence.Configurations;
 
@@ -8,11 +9,25 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
 {
     public void Configure(EntityTypeBuilder<ProductVariant> builder)
     {
-        builder.ToTable("ProductVariants");
+        // Последната преграда (Р206): и заявка, която подмине `StockLedger`, не
+        // може да свали бройките под нулата.
+        builder.ToTable("ProductVariants", tablica => tablica.HasCheckConstraint(
+            "CK_ProductVariants_Stock", "[Stock] >= 0"));
 
         builder.HasKey(variant => variant.Id);
 
-        builder.Property(variant => variant.Sku).HasMaxLength(64);
+        builder.Property(variant => variant.Sku).HasMaxLength(ProductVariant.SkuMaxLength);
+        builder.Property(variant => variant.Gtin).HasMaxLength(Gtin.MaxLength);
+        builder.Property(variant => variant.Mpn).HasMaxLength(ProductVariant.MpnMaxLength);
+
+        // Подразбирането е за редовете отпреди M0021: без него колоната идва с
+        // нули и целият магазин спира да се следи.
+        builder.Property(variant => variant.TrackStock).HasDefaultValue(true);
+
+        builder.Property(variant => variant.StockStatus)
+            .HasConversion<string>()
+            .HasMaxLength(16)
+            .HasDefaultValue(StockStatus.OutOfStock);
 
         // 450 знака е таванът за индексирана колона в SQL Server. Четирите
         // оси на `VariantAxisKey.MaxAxes` дават най-много 263 — таванът на
@@ -31,6 +46,11 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
         builder.HasIndex(variant => variant.Sku)
             .IsUnique()
             .HasFilter("[Sku] IS NOT NULL");
+
+        // Един баркод е една стока (Р210). Филтриран по същата причина.
+        builder.HasIndex(variant => variant.Gtin)
+            .IsUnique()
+            .HasFilter("[Gtin] IS NOT NULL");
 
         // Сърцевината на решение Р39: едно съчетание — един вариант. Два
         // варианта „черен лак + перо F“ биха минали всяка проверка в

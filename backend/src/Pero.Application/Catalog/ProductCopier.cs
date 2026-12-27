@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Application.Stock;
 using Pero.Domain.Catalog;
 
 namespace Pero.Application.Catalog;
@@ -26,12 +27,18 @@ public class ProductCopier
     private static readonly CultureInfo Bg = CultureInfo.GetCultureInfo("bg-BG");
 
     private readonly IPeroDbContext _context;
+    private readonly StockLedger _kniga;
     private readonly IDateTime _chasovnik;
     private readonly ICurrentUser _potrebitel;
 
-    public ProductCopier(IPeroDbContext context, IDateTime chasovnik, ICurrentUser potrebitel)
+    public ProductCopier(
+        IPeroDbContext context,
+        StockLedger kniga,
+        IDateTime chasovnik,
+        ICurrentUser potrebitel)
     {
         _context = context;
+        _kniga = kniga;
         _chasovnik = chasovnik;
         _potrebitel = potrebitel;
     }
@@ -155,14 +162,20 @@ public class ProductCopier
                 Id = id,
                 ProductId = copyId,
 
-                // Номерът е уникален в целия магазин, затова не се копира.
+                // Номерът е уникален в целия магазин, затова не се копира. По
+                // същата причина ги няма и баркодът и номерът от производителя,
+                // а очакваната доставка е на оригинала.
                 Sku = edinstven ? sku : null,
                 AxisKey = star.AxisKey,
                 Price = cena,
                 SalePrice = star.SalePrice,
                 SaleStartsAt = star.SaleStartsAt,
                 SaleEndsAt = star.SaleEndsAt,
-                Stock = edinstven ? stock : star.Stock,
+
+                // Без следене старото число не значи нищо (Р207).
+                Stock = !star.TrackStock ? 0 : edinstven ? stock : star.Stock,
+                TrackStock = star.TrackStock,
+                StockStatus = star.StockStatus,
                 LowStockThreshold = star.LowStockThreshold,
                 ProductImageId = star.ProductImageId is { } snimka
                     && noviSnimki.TryGetValue(snimka, out var nova)
@@ -177,6 +190,7 @@ public class ProductCopier
             };
 
             _context.ProductVariants.Add(variant);
+            _kniga.DobaviNachalo(variant);
 
             foreach (var os in star.Values)
             {

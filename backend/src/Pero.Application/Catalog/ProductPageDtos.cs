@@ -82,7 +82,15 @@ public record ProductVariantView(
 
     // До кога важи промоцията (Р202): само когато важи СЕГА и има край.
     // Насрочената не излиза: кога предстои намаление, не е публично.
-    DateTimeOffset? SaleEndsAt);
+    DateTimeOffset? SaleEndsAt,
+
+    // Таванът за полето „количество“ (Р207). Витрината не го смята от `Stock`:
+    // без следене то е 0, а се продава.
+    int MaxQuantity,
+
+    // За данните към Google (Р210).
+    string? Gtin,
+    string? Mpn);
 
 /// <summary>Ред от таблицата със спецификации.</summary>
 public record ProductSpecRow(string Label, string Value, bool IsHighlight);

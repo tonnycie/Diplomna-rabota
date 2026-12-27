@@ -5,6 +5,7 @@ using Pero.Application.Checkout;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
 using Pero.Application.Email;
+using Pero.Application.Stock;
 using Pero.Domain.Audit;
 using Pero.Domain.Common;
 using Pero.Domain.Orders;
@@ -20,8 +21,8 @@ namespace Pero.Application.Orders;
 /// Количката става поръчка.
 ///
 /// Най-отговорната услуга в магазина: тук наличността се сваля, парите се
-/// искат и документът се ражда. Затова целият метод е ЕДНА транзакция и всеки
-/// отказ се случва ПРЕДИ да е записано каквото и да било.
+/// искат и документът се ражда. Всичко записано е в ЕДНА изрична транзакция:
+/// отказ вътре в нея връща и вече свалените бройки (Р206).
 /// </summary>
 public class OrderService : IOrderService
 {
@@ -29,6 +30,7 @@ public class OrderService : IOrderService
     private readonly ICartService _kolichki;
     private readonly ICouponService _kuponi;
     private readonly IOrderNumbers _nomera;
+    private readonly StockLedger _kniga;
     private readonly IEnumerable<IPaymentProvider> _plashtaniya;
     private readonly IEmailQueue _pisma;
     private readonly IAppUrls _urls;
@@ -40,6 +42,7 @@ public class OrderService : IOrderService
         ICartService kolichki,
         ICouponService kuponi,
         IOrderNumbers nomera,
+        StockLedger kniga,
         IEnumerable<IPaymentProvider> plashtaniya,
         IEmailQueue pisma,
         IAppUrls urls,
@@ -51,6 +54,7 @@ public class OrderService : IOrderService
         _kolichki = kolichki;
         _kuponi = kuponi;
         _nomera = nomera;
+        _kniga = kniga;
         _plashtaniya = plashtaniya;
         _pisma = pisma;
         _dnevnik = dnevnik;
@@ -72,6 +76,24 @@ public class OrderService : IOrderService
             return Result<OrderCreated>.Success(veche);
         }
 
+        var rezultat = await NapraviAsync(owner, request, cancellationToken);
+
+        // Втората от две еднакви заявки често е отказана точно защото първата е
+        // минала: количката вече е празна или последната бройка е взета. Отговорът
+        // тогава е приетата поръчка. Иначе двойно натискане казва „няма наличност“
+        // на човек, който вече я е купил.
+        return !rezultat.Succeeded
+            && await VrashtiSashtataAsync(request.IdempotencyKey, cancellationToken)
+                is { } priemata
+                    ? Result<OrderCreated>.Success(priemata)
+                    : rezultat;
+    }
+
+    private async Task<Result<OrderCreated>> NapraviAsync(
+        CartOwner owner,
+        CreateOrderRequest request,
+        CancellationToken cancellationToken)
+    {
         // --- 1. Количката ----------------------------------------------------
 
         var kolichkaRezultat = await _kolichki.GetAsync(owner, cancellationToken);
@@ -199,7 +221,16 @@ public class OrderService : IOrderService
             metod.LeadTimeDaysMax + kolichka.MaxEngravingExtraDays,
             nastroyki.ChasNaPriklyuchvane);
 
-        // --- 5. Плащането -------------------------------------------------------
+        // --- 5. Наличността, преди парите ---------------------------------------
+
+        var poVariant = Saberi(dostapni);
+
+        if (await NedostigAsync(poVariant, cancellationToken) is { } lipsva)
+        {
+            return Result<OrderCreated>.Failure("order.out_of_stock", lipsva);
+        }
+
+        // --- 6. Плащането -------------------------------------------------------
         //
         // ПРЕДИ транзакцията: доставчикът може да е чужд сървър, а отворена
         // транзакция, която чака мрежа, заключва редове за секунди.
@@ -220,7 +251,11 @@ public class OrderService : IOrderService
                 izhodNaPlashtaneto.Message ?? "Плащането не мина. Опитай с друг начин.");
         }
 
-        // --- 6. Транзакцията ------------------------------------------------------
+        // --- 7. Номерът --------------------------------------------------------------
+        //
+        // Преди транзакцията нарочно: броячът е един ред за цялата година и вътре
+        // в нея би бил заключен до края ѝ. Пропуснат номер при отказ е приемлив,
+        // чакащи една друга поръчки не са.
 
         var sega = _clock.Now;
         var nomer = await _nomera.SledvashtiyatAsync(sega.Year, cancellationToken);
@@ -291,11 +326,22 @@ public class OrderService : IOrderService
             });
         }
 
-        var nedostig = await SvaliNalichnostAsync(dostapni, porachka.Id, sega, cancellationToken);
+        // --- 8. Транзакцията ------------------------------------------------------------
+        //
+        // Бройките, поръчката, движенията, купонът, ключът, количката, писмото и
+        // дневникът: всичко или нищо. Излизане без `CommitAsync` я връща цялата.
 
-        if (nedostig is not null)
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
+        foreach (var red in poVariant)
         {
-            return Result<OrderCreated>.Failure("order.out_of_stock", nedostig);
+            // Между добавянето в количката и натискането на бутона някой друг може
+            // да е купил последната бройка (Р125). Резервация няма (Р97).
+            if (!await _kniga.VzemiZaPorachkaAsync(
+                red.Variant, red.Kolichestvo, porachka.Id, cancellationToken))
+            {
+                return Result<OrderCreated>.Failure("order.out_of_stock", NeStiga(red));
+            }
         }
 
         // Раждането влиза в дневника на състоянията като първи ред (Етап 13).
@@ -337,8 +383,6 @@ public class OrderService : IOrderService
             });
         }
 
-        await _kolichki.ClearAsync(owner, cancellationToken);
-
         // Писмото влиза в опашката В СЪЩАТА транзакция (Р140). Писмо, пратено
         // извън нея, тръгва и при провалена поръчка — а писмо „поръчката ви е
         // приета“ за поръчка, която не съществува, е най-лошото възможно
@@ -361,7 +405,28 @@ public class OrderService : IOrderService
             owner.UserId,
             porachka.Email);
 
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            // Изчистването на количката записва и всичко натрупано дотук.
+            await _kolichki.ClearAsync(owner, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+            await tranzakciya.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Уникалният ключ спира втората от две едновременни заявки (Р137). Първо
+            // се връща всичко, после се пита чия е поръчката: ако няма такава,
+            // грешката е друга и не бива да се крие.
+            await tranzakciya.RollbackAsync(cancellationToken);
+
+            if (await VrashtiSashtataAsync(request.IdempotencyKey, cancellationToken)
+                is { } priemata)
+            {
+                return Result<OrderCreated>.Success(priemata);
+            }
+
+            throw;
+        }
 
         return Result<OrderCreated>.Success(new OrderCreated(
             porachka.Id,
@@ -600,74 +665,50 @@ public class OrderService : IOrderService
                 null);
     }
 
+    private sealed record PoVariant(Guid Variant, int Kolichestvo, string Ime);
+
     /// <summary>
-    /// Сваля наличността и КАЗВА кой ред е виновен при недостиг.
+    /// Редовете, събрани по вариант: една писалка с две различни гравирания са
+    /// два реда, но един запас.
     ///
-    /// `UPDATE … WHERE Stock >= @kolichestvo` с проверка на засегнатите редове
-    /// (Р125): между добавянето в количката и натискането на бутона някой друг
-    /// може да е купил последната бройка. Резервация няма (Р97) и няма да има.
-    ///
-    /// Връща null при успех, или името на реда, който не е стигнал.
-    ///
-    /// Етап 13: всяко сваляне влиза и в книгата на движенията. Редът се ДОБАВЯ
-    /// в контекста (не се записва веднага) — тръгва със `SaveChangesAsync`
-    /// заедно с поръчката, за да няма движение за поръчка, която е пропаднала
-    /// по-нататък. Самата наличност вече е свалена: това е старата сделка
-    /// (Р125), книгата само я описва.
+    /// Редът е един и същ при всяка поръчка. Иначе две поръчки с едни и същи два
+    /// продукта могат да се заключат взаимно и базата да убие едната.
     /// </summary>
-    private async Task<string?> SvaliNalichnostAsync(
-        IReadOnlyList<CartItemView> redove,
-        Guid porachka,
-        DateTimeOffset sega,
+    private static IReadOnlyList<PoVariant> Saberi(IReadOnlyList<CartItemView> redove)
+    {
+        var grupi = redove.ToLookup(red => red.ProductVariantId);
+
+        return [.. StockLedger.Podredi(redove.Select(red => red.ProductVariantId))
+            .Select(variant => new PoVariant(
+                variant,
+                grupi[variant].Sum(red => red.Quantity),
+                grupi[variant].First().ProductName))];
+    }
+
+    /// <summary>
+    /// Кой ред не стига, ПРЕДИ плащането: карта не се таксува за нещо, което го
+    /// няма. Само ранен отказ е; истинската проверка е в самото сваляне.
+    /// </summary>
+    private async Task<string?> NedostigAsync(
+        IReadOnlyList<PoVariant> redove,
         CancellationToken cancellationToken)
     {
-        // Редовете се групират по вариант: една писалка с две различни
-        // гравирания са два реда, но ЕДНА бройка наличност всеки.
-        var poVariant = redove
-            .GroupBy(red => red.ProductVariantId)
-            .Select(grupa => new
-            {
-                Variant = grupa.Key,
-                Kolichestvo = grupa.Sum(red => red.Quantity),
-                Ime = grupa.First().ProductName,
-            });
+        var varianti = redove.Select(red => red.Variant).ToList();
 
-        foreach (var grupa in poVariant)
-        {
-            var zasegnati = await _context.ProductVariants
-                .Where(red => red.Id == grupa.Variant && red.Stock >= grupa.Kolichestvo)
-                .ExecuteUpdateAsync(
-                    red => red.SetProperty(x => x.Stock, x => x.Stock - grupa.Kolichestvo),
-                    cancellationToken);
+        var fakti = await _context.ProductVariants
+            .AsNoTracking()
+            .Where(variant => varianti.Contains(variant.Id))
+            .ToDictionaryAsync(variant => variant.Id, StockFacts.Of, cancellationToken);
 
-            if (zasegnati == 0)
-            {
-                return $"„{grupa.Ime}“ вече не е наличен в това количество.";
-            }
-
-            var sled = await _context.ProductVariants
-                .AsNoTracking()
-                .Where(red => red.Id == grupa.Variant)
-                .Select(red => red.Stock)
-                .FirstAsync(cancellationToken);
-
-            _context.StockMovements.Add(new StockMovement
-            {
-                Id = Guid.CreateVersion7(),
-                ProductVariantId = grupa.Variant,
-                Kind = StockMovementKind.Order,
-                Quantity = -grupa.Kolichestvo,
-                StockAfter = sled,
-                Reason = null,
-                OrderId = porachka,
-                UserId = null,
-                UserEmail = null,
-                CreatedAt = sega,
-            });
-        }
-
-        return null;
+        return redove.FirstOrDefault(red =>
+            !fakti.TryGetValue(red.Variant, out var nalichnost)
+            || !StockAvailability.Stiga(nalichnost, red.Kolichestvo)) is { } lipsva
+                ? NeStiga(lipsva)
+                : null;
     }
+
+    private static string NeStiga(PoVariant red) =>
+        $"„{red.Ime}“ вече не е наличен в това количество.";
 
     /// <summary>
     /// Наложеният платеж НЕ е „чака“ (Р129): нищо не се чака от клиента сега и

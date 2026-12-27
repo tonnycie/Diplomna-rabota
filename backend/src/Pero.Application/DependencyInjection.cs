@@ -58,8 +58,9 @@ public static class DependencyInjection
         services.AddScoped<ICouponService, CouponService>();
         services.AddScoped<ICouponAdminService, CouponAdminService>();
 
-        // Складът (Етап 13). Движенията от поръчка НЕ минават оттук — те се
-        // пишат вътре в транзакцията на поръчката.
+        // Складът (Етап 13). Книгата е без интерфейс нарочно: тя е едно място, не
+        // точка на разширение, и работи вътре в чуждата транзакция (Р206).
+        services.AddScoped<StockLedger>();
         services.AddScoped<IOrderAdminService, OrderAdminService>();
         services.AddScoped<IStockService, StockService>();
 

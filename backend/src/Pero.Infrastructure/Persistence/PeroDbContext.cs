@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Audit;
 using Pero.Domain.Common;
@@ -155,6 +156,14 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     /// <summary>Книгата на склада (Етап 13, Р144) — append-only.</summary>
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+
+    public IDbContextTransaction? CurrentTransaction => Database.CurrentTransaction;
+
+    public Task<IDbContextTransaction> BeginTransactionAsync(
+        CancellationToken cancellationToken = default) =>
+        Database.BeginTransactionAsync(cancellationToken);
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

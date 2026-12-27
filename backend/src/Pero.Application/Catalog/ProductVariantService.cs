@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Application.Stock;
 using Pero.Domain.Catalog;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Catalog;
 
@@ -17,17 +19,20 @@ public class ProductVariantService : IProductVariantService
     private const int MaxNaedno = 48;
 
     private readonly IPeroDbContext _context;
+    private readonly StockLedger _kniga;
     private readonly IDateTime _chasovnik;
     private readonly ICurrentUser _potrebitel;
     private readonly ILogger<ProductVariantService> _logger;
 
     public ProductVariantService(
         IPeroDbContext context,
+        StockLedger kniga,
         IDateTime chasovnik,
         ICurrentUser potrebitel,
         ILogger<ProductVariantService> logger)
     {
         _context = context;
+        _kniga = kniga;
         _chasovnik = chasovnik;
         _potrebitel = potrebitel;
         _logger = logger;
@@ -107,6 +112,7 @@ public class ProductVariantService : IProductVariantService
         };
 
         _context.ProductVariants.Add(variant);
+        _kniga.DobaviNachalo(variant);
 
         foreach (var os in osi)
         {
@@ -145,10 +151,17 @@ public class ProductVariantService : IProductVariantService
         VariantUpdateRequest request,
         CancellationToken cancellationToken = default)
     {
+        // Числото минава през книгата, а тя записва веднага (Р206). Транзакцията
+        // държи двете заедно: отказ заради зает номер не оставя движение.
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
+        // Първо заключването, после четенето: иначе вариантът в паметта е от
+        // преди чужда промяна.
+        var nivo = await _kniga.ZaklyuchiAsync(variantId, cancellationToken);
         var variant = await _context.ProductVariants
             .FirstOrDefaultAsync(red => red.Id == variantId, cancellationToken);
 
-        if (variant is null)
+        if (nivo is null || variant is null)
         {
             return Result<ProductVariantItem>.Failure(
                 "product_variant.not_found", "Няма такъв вариант.");
@@ -192,7 +205,6 @@ public class ProductVariantService : IProductVariantService
 
         variant.Sku = Prazno(request.Sku);
         variant.AxisKey = podpis;
-        variant.Stock = request.Stock;
         variant.LowStockThreshold = request.LowStockThreshold;
         variant.ProductImageId = request.ProductImageId;
         variant.PackSize = request.PackSize;
@@ -236,12 +248,17 @@ public class ProductVariantService : IProductVariantService
             ZapishiCena(variant);
         }
 
+        await _kniga.ZadayZaProdazhbaAsync(nivo, request.Stock, cancellationToken);
+
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
+            await tranzakciya.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException greshka)
         {
+            await tranzakciya.RollbackAsync(cancellationToken);
+
             var otkaz = await DiagnozaAsync(greshka, variant.ProductId, podpis, request.Sku,
                 variantId, cancellationToken);
 
@@ -260,6 +277,10 @@ public class ProductVariantService : IProductVariantService
         Guid variantId,
         CancellationToken cancellationToken = default)
     {
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
+        await _kniga.ZaklyuchiAsync(variantId, cancellationToken);
+
         var variant = await _context.ProductVariants
             .FirstOrDefaultAsync(red => red.Id == variantId, cancellationToken);
 
@@ -283,9 +304,17 @@ public class ProductVariantService : IProductVariantService
                 + " изключи варианта или изтрий продукта.");
         }
 
+        // Заключен е отгоре: поръчка, която идва сега, чака и после не го намира.
+        if (await _kniga.ImaIstoriyaAsync([variantId], cancellationToken))
+        {
+            return Result<bool>.Failure("product_variant.has_history", ImaIstoriyaSaobshtenie);
+        }
+
+        await _kniga.MahniNachalotoAsync([variantId], cancellationToken);
         _context.ProductVariants.Remove(variant);
 
         await _context.SaveChangesAsync(cancellationToken);
+        await tranzakciya.CommitAsync(cancellationToken);
 
         return Result<bool>.Success(true);
     }
@@ -359,7 +388,12 @@ public class ProductVariantService : IProductVariantService
             : null;
 
         var cena = request.Price ?? prazen?.Price ?? 0m;
-        var nalichnost = request.Stock ?? prazen?.Stock ?? 0;
+
+        // Следенето и статусът са от празния вариант: матрицата го разделя, не
+        // прави нов продукт. Без следене старото му число не значи нищо.
+        var sledi = prazen?.TrackStock ?? true;
+        var status = prazen?.StockStatus ?? StockStatus.OutOfStock;
+        var nalichnost = sledi ? request.Stock ?? prazen?.Stock ?? 0 : 0;
         var poziciya = sashtestvuvashti.Count == 0
             ? 0
             : sashtestvuvashti.Max(red => red.SortOrder) + 1;
@@ -391,11 +425,14 @@ public class ProductVariantService : IProductVariantService
                 AxisKey = podpis,
                 Price = cena,
                 Stock = nalichnost,
+                TrackStock = sledi,
+                StockStatus = status,
                 IsActive = true,
                 SortOrder = poziciya++,
             };
 
             _context.ProductVariants.Add(variant);
+            _kniga.DobaviNachalo(variant);
 
             foreach (var os in sachetanie)
             {
@@ -416,8 +453,21 @@ public class ProductVariantService : IProductVariantService
 
         var mahnatPrazen = 0;
 
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
         if (prazen is not null && sazdadeni > 0)
         {
+            await _kniga.ZaklyuchiAsync(prazen.Id, cancellationToken);
+
+            // Отказва се целият пуск. Останал до матрицата, старият вариант би се
+            // продавал като отделен артикул без цвят и без перо.
+            if (await _kniga.ImaIstoriyaAsync([prazen.Id], cancellationToken))
+            {
+                return Result<VariantGenerateResult>.Failure(
+                    "product_variant.has_history", ImaIstoriyaSaobshtenie);
+            }
+
+            await _kniga.MahniNachalotoAsync([prazen.Id], cancellationToken);
             _context.ProductVariants.Remove(prazen);
             mahnatPrazen = 1;
         }
@@ -425,6 +475,7 @@ public class ProductVariantService : IProductVariantService
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
+            await tranzakciya.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException greshka)
         {
@@ -820,13 +871,16 @@ public class ProductVariantService : IProductVariantService
             variant.SalePrice,
             variant.SaleStartsAt,
             variant.SaleEndsAt,
-            variant.Stock,
+            StockAvailability.Pokazano(StockFacts.Of(variant)),
             variant.LowStockThreshold,
             variant.ProductImageId,
             variant.PackSize,
             variant.IsActive,
             variant.SortOrder,
             osi);
+
+    private const string ImaIstoriyaSaobshtenie =
+        "Вариантът има движения в склада. Изключи го, вместо да го триеш.";
 
     private static string ZaetoSachetanieSaobshtenie() =>
         "Вече има вариант с това съчетание. Едно съчетание — един артикул,"

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Pero.Domain.Stock;
 using Pero.IntegrationTests.Infrastructure;
 
 namespace Pero.IntegrationTests.Catalog;
@@ -196,8 +197,14 @@ public class ProductCopyTests
 
         var varianti = (await VariantiteAsync(klient, kopie.Id)).Select(edin => edin.Id).ToArray();
 
-        Assert.Equal(0, await _fabrika.VBazataAsync(baza =>
-            baza.StockMovements.CountAsync(edno => varianti.Contains(edno.ProductVariantId))));
+        // Книгата започва наново: само с колко се е родило копието (Р206), без
+        // движенията на оригинала.
+        Assert.All(
+            await _fabrika.VBazataAsync(baza => baza.StockMovements
+                .Where(edno => varianti.Contains(edno.ProductVariantId))
+                .Select(edno => edno.Kind)
+                .ToListAsync()),
+            vid => Assert.Equal(StockMovementKind.Initial, vid));
     }
 
     [Fact]
