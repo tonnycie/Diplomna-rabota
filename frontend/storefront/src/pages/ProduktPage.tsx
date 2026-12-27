@@ -195,6 +195,10 @@ export function ProduktPage({ adres }: { adres: Adres }) {
           <SvarzaniProdukti zaglavie="Подходящо за" karti={data.fitsWith} />
         )}
 
+        {imaSekciya(data, 'Upsells') && (
+          <SvarzaniProdukti zaglavie="От по-висок клас" karti={data.upsells} />
+        )}
+
         {imaSekciya(data, 'Alternatives') && (
           <SvarzaniProdukti zaglavie="Други от същата категория" karti={data.alternatives} />
         )}

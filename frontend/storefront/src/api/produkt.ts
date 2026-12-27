@@ -154,6 +154,9 @@ export interface ProduktovaStranica {
 
   /** Часът на сървъра, с който е сметната цената. */
   serverNow: string;
+
+  /** „От по-висок клас“: избраното в панела, само публикуваното (Р212). */
+  upsells: Karta[];
 }
 
 const MINUTA = 60_000;

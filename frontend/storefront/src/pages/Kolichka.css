@@ -152,6 +152,37 @@
   gap: 14px;
 }
 
+/* --- „Допълни поръчката“ (Р213) ------------------------------------------ */
+
+.dopalni {
+  min-width: 0;
+}
+
+.dopalni h2 {
+  font-family: var(--font-head);
+  font-size: 24px;
+  font-weight: 400;
+  margin: 8px 0 16px;
+}
+
+/* Лявата колона, под редовете. Обобщението заема и двата реда, иначе картите започват чак
+   под края му; вторият поема остатъка, за да не раздалечава първия. */
+@media (min-width: 901px) {
+  .kol__oformlenie:has(.dopalni) {
+    grid-template-rows: auto 1fr;
+  }
+
+  .dopalni {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .kol__oformlenie:has(.dopalni) .kol__obobshtenie {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
 /* --- Редът --------------------------------------------------------------- */
 
 .kolred {

@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { evro } from '@shared/pari';
 
 import { apiDelete, apiGet, apiPost, apiPut } from './client';
+import type { Karta } from './katalog';
 
 /**
  * Количката (Етап 10).
@@ -89,6 +91,19 @@ export function premahniOtKolichkata(id: string): Promise<Kolichka> {
 
 export function izprazniKolichkata(): Promise<Kolichka> {
   return apiDelete<Kolichka>('/api/cart');
+}
+
+/**
+ * „Допълни поръчката“ (Р213). Сървърът сам знае чия е количката, а продуктите в нея са в
+ * ключа, за да се пита пак, щом те се сменят: само с името махнат ред би оставил старите
+ * предложения.
+ */
+export function usePredlozheniya(produkti: string[]) {
+  return useQuery({
+    queryKey: ['cart', 'suggestions', produkti],
+    queryFn: () => apiGet<Karta[]>('/api/cart/suggestions'),
+    enabled: produkti.length > 0,
+  });
 }
 
 /** Празната количка, за първото рендиране преди отговора. */
