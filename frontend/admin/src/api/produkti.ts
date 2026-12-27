@@ -211,8 +211,8 @@ export type ProductUpdate = Omit<
  * изключват според него, затова е поле, което се избира при въвеждането.
  */
 export const VIDOVE_PRODUKTI = [
-  { kod: 'Instrument', etiket: 'A · Луксозен инструмент с вариации' },
-  { kod: 'InstrumentSimple', etiket: 'B · Достъпен инструмент без вариации' },
+  { kod: 'Instrument', etiket: 'A · Луксозен инструмент' },
+  { kod: 'InstrumentSimple', etiket: 'B · Достъпен инструмент' },
   { kod: 'Consumable', etiket: 'C · Консуматив' },
   { kod: 'GiftSet', etiket: 'D · Комплект' },
   { kod: 'Accessory', etiket: 'E · Аксесоар' },

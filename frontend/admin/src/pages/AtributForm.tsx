@@ -334,7 +334,7 @@ export function AtributForm() {
         id="vid"
         label="Вид на въвеждане"
         required
-        hint="Видът решава останалото: само списък и мостра носят речник от стойности и могат да са ос на вариант."
+        hint="Само списъкът и мострата носят речник от стойности."
         error={poPoleta.inputKind}
       >
         {(rekviziti) => (
@@ -387,24 +387,6 @@ export function AtributForm() {
         <label className="taks-forma__kutiyka">
           <input
             type="checkbox"
-            checked={stoynosti.isVariantAxis}
-            disabled={izbranVid?.os !== true}
-            onChange={(event) => postavi({ isVariantAxis: event.target.checked })}
-          />
-          Ос на вариант — от стойностите му излизат отделни артикули
-        </label>
-
-        <p className="forma__podskazka">
-          {izbranVid?.os === true
-            ? 'Перото и цветът са оси: всяко съчетание е свой артикул със своя цена и наличност.'
-            : `„${izbranVid?.etiket ?? stoynosti.inputKind}“ не може да е ос — ос се прави само от списък или мостра.`}
-        </p>
-      </div>
-
-      <div className="forma__pole">
-        <label className="taks-forma__kutiyka">
-          <input
-            type="checkbox"
             checked={stoynosti.isFilterable}
             onChange={(event) => postavi({ isFilterable: event.target.checked })}
           />
@@ -423,7 +405,7 @@ export function AtributForm() {
         required={trebvaPomosht}
         hint={
           trebvaPomosht
-            ? 'Задължителен за ос и за филтър: купувачът не знае какво е „EF“, докато някой не му каже.'
+            ? 'Задължителен за филтър: купувачът не знае какво е „EF“, докато някой не му каже.'
             : 'По избор. Показва се до полето на продуктовата страница.'
         }
         error={poPoleta.helpText}
@@ -641,7 +623,6 @@ export function AtributForm() {
             ? 'Дебелина на перото, цвят, материал. Стойностите се въвеждат след записа.'
             : [
                 izbranVid?.etiket ?? stoynosti.inputKind,
-                stoynosti.isVariantAxis ? 'ос на вариант' : null,
                 stoynosti.isFilterable ? 'филтър' : null,
                 zapis.data?.groupName ?? null,
               ]

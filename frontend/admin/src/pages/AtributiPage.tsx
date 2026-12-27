@@ -25,8 +25,6 @@ export function AtributiPage() {
 
   const otlozhenoTarsene = useOtlozheno(search);
 
-  // Двете отметки се питат с едно поле: атрибут е или ос, или филтър, или и
-  // двете, а четири падащи списъка в лентата не се четат.
   const { data, isPending, error } = useQuery({
     queryKey: ['atributi', otlozhenoTarsene, vid, rolya, isActive, sort, desc, page],
     queryFn: () =>
@@ -34,7 +32,7 @@ export function AtributiPage() {
         search: otlozhenoTarsene,
         kind: vid,
         groupId: '',
-        isVariantAxis: rolya === 'os' ? 'true' : '',
+        isVariantAxis: '',
         isFilterable: rolya === 'filtar' ? 'true' : '',
         isActive,
         sort,
@@ -94,9 +92,9 @@ export function AtributiPage() {
       header: 'Роля',
       render: (red) => (
         <span className="atr-rolya">
-          {red.isVariantAxis && <span className="atr-znak atr-znak--os">ос</span>}
-          {red.isFilterable && <span className="atr-znak">филтър</span>}
-          {!red.isVariantAxis && !red.isFilterable && (
+          {red.isFilterable ? (
+            <span className="atr-znak">филтър</span>
+          ) : (
             <span style={{ color: 'var(--line)' }}>спецификация</span>
           )}
         </span>
@@ -120,7 +118,7 @@ export function AtributiPage() {
   return (
     <DataTablePage
       title="Атрибути"
-      description="Четвъртата ос: свойството. Перото и цветът правят варианти, останалите са филтри и спецификации."
+      description="Свойствата на продуктите: филтрите в магазина и спецификациите."
       primaryAction={
         <>
           <Link to="/atributi/grupi" className="tabl__vrazka">
@@ -165,7 +163,6 @@ export function AtributiPage() {
             }}
           >
             <option value="">Всички роли</option>
-            <option value="os">Оси на варианти</option>
             <option value="filtar">Филтри</option>
           </select>
 
