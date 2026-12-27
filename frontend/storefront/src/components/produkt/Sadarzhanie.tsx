@@ -1,6 +1,7 @@
 import type { Karta } from '../../api/katalog';
 import type { PravniDanni, SvoystvaGrupa, SvoystvoRed } from '../../api/produkt';
 import { ProduktovaKarta } from '../katalog/ProduktovaKarta';
+import { TekstSPoveche } from './TekstSPoveche';
 
 /**
  * Акцентите (секция 9).
@@ -26,16 +27,21 @@ export function Akcenti({ redove }: { redove: SvoystvoRed[] }) {
   );
 }
 
-/**
- * Разширеното описание (секция 10). HTML-ът е минал през белия списък на
- * Етап 5 (Р46), който преписва наново вместо да маха — затова се вмъква
- * направо.
- */
-export function Opisanie({ html }: { html: string }) {
+interface OpisanieProps {
+  html: string | null;
+  more: string | null;
+}
+
+/** Разширеното описание (секция 10). Без текст няма и заглавие. */
+export function Opisanie({ html, more }: OpisanieProps) {
+  if (!html) {
+    return null;
+  }
+
   return (
     <section className="opisanie" aria-label="Описание">
       <h2>Описание</h2>
-      <div dangerouslySetInnerHTML={{ __html: html }} />
+      <TekstSPoveche html={html} more={more} />
     </section>
   );
 }

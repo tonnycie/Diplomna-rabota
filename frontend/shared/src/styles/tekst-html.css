@@ -1,0 +1,100 @@
+/* Описанията на продукта. Един файл за редактора в панела и за магазина, за да
+   изглежда текстът еднакво на двете места (Р196). */
+
+.tekst-html {
+  color: var(--ink2);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.tekst-html > :first-child {
+  margin-top: 0;
+}
+
+.tekst-html > :last-child {
+  margin-bottom: 0;
+}
+
+.tekst-html p {
+  margin: 0 0 1em;
+}
+
+/* Празният ред, оставен нарочно между два абзаца, се вижда и в магазина. */
+.tekst-html p:empty {
+  min-height: 1lh;
+}
+
+.tekst-html :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.2em 0 0.5em;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.tekst-html :is(h1, h2, h3) {
+  font-family: var(--font-head);
+  font-weight: 400;
+}
+
+.tekst-html :is(h4, h5, h6) {
+  font-family: var(--font-text);
+  font-weight: 700;
+}
+
+.tekst-html h1 {
+  font-size: 26px;
+}
+
+.tekst-html h2 {
+  font-size: 23px;
+}
+
+.tekst-html h3 {
+  font-size: 20px;
+}
+
+.tekst-html h4 {
+  font-size: 17px;
+}
+
+.tekst-html h5 {
+  font-size: 15px;
+}
+
+.tekst-html h6 {
+  font-size: 13px;
+}
+
+.tekst-html :is(ul, ol) {
+  margin: 0 0 1em;
+  padding-left: 1.6em;
+}
+
+.tekst-html li > p {
+  margin: 0;
+}
+
+.tekst-html li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+
+.tekst-html blockquote {
+  margin: 0 0 1em;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--line);
+  font-style: italic;
+}
+
+.tekst-html blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.tekst-html hr {
+  margin: 1.4em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.tekst-html a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

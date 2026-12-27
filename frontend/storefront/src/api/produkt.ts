@@ -104,8 +104,18 @@ export interface ProduktovaStranica {
   seriesName: string | null;
   seriesUrl: string | null;
 
+  /**
+   * Двете описания са HTML. Първото поле е видимата част, празен низ без текст;
+   * `…More` е след „Прочети повече“ (Р197), `null`, когато няма какво да се крие.
+   */
   shortDescription: string | null;
+  shortDescriptionMore: string | null;
+
+  /** Краткото без етикети. Ползва го разметката към Google на сървъра (Р198). */
+  shortDescriptionText: string | null;
+
   description: string | null;
+  descriptionMore: string | null;
 
   breadcrumbs: Troha[];
   gallery: Snimka[];

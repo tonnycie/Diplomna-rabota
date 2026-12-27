@@ -9,6 +9,7 @@ import {
   Specifikacii,
   SvarzaniProdukti,
 } from '../components/produkt/Sadarzhanie';
+import { TekstSPoveche } from '../components/produkt/TekstSPoveche';
 import {
   CenaBlok,
   GraviranePanel,
@@ -123,6 +124,15 @@ export function ProduktPage({ adres }: { adres: Adres }) {
 
             {data.variant !== null && <CenaBlok variant={data.variant} />}
 
+            {/* Краткото описание (Р198). Ключът е като при описанието долу. */}
+            {data.shortDescription && (
+              <TekstSPoveche
+                key={`kratko-${data.id}`}
+                html={data.shortDescription}
+                more={data.shortDescriptionMore}
+              />
+            )}
+
             {imaSekciya(data, 'Variants') && (
               <Variacii stranica={data} onIzbor={izberi} />
             )}
@@ -162,7 +172,9 @@ export function ProduktPage({ adres }: { adres: Adres }) {
 
         {/* ПЛАСТ II — убеждаване. */}
         {imaSekciya(data, 'Highlights') && <Akcenti redove={data.highlights} />}
-        {data.description !== null && <Opisanie html={data.description} />}
+        {/* Ключът е продуктът, не вариантът (Р197): друг цвят не затваря
+            отвореното описание, а друг продукт започва затворен. */}
+        <Opisanie key={data.id} html={data.description} more={data.descriptionMore} />
 
         {/* ПЛАСТ III — проверка. */}
         {data.specs.length > 0 && <Specifikacii grupi={data.specs} />}
