@@ -79,6 +79,8 @@ export interface PagedResult<T> {
   pages: number;
 }
 
+const NYAMA_VRAZKA = 'Няма връзка със сървъра. Провери дали API-то работи.';
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
@@ -119,7 +121,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         // 502/503/504 идват от проксито, не от API-то: сървърът не отговаря.
     let title =
       response.status >= 502 && response.status <= 504
-        ? 'Няма връзка със сървъра. Провери дали API-то работи.'
+        ? NYAMA_VRAZKA
         : `Грешка ${response.status}`;
     let code: string | undefined;
     let errors: Record<string, string[]> | undefined;
@@ -149,6 +151,46 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
+
+export interface ProblemSFayl {
+  /** Файла го няма. При паднала връзка това не се знае. */
+  lipsva: boolean;
+  prichina: string;
+}
+
+/**
+ * Защо публичен файл не се показва. `<img>` казва само, че не е станало, и
+ * причината се пита отделно, без кеша: записаното там може да е отпреди файлът
+ * да изчезне.
+ *
+ * Прекъсната през `signal`, отговаря като при паднала връзка. Който я прекъсва,
+ * вече не чака отговора.
+ */
+export async function zashtoNeSePokazva(
+  path: string,
+  signal: AbortSignal,
+): Promise<ProblemSFayl> {
+  try {
+    const response = await fetch(path, { cache: 'no-store', signal });
+
+    if (response.ok) {
+      // Стига, че го има: оригиналът може да е 15 MB.
+      void response.body?.cancel();
+
+      return { lipsva: false, prichina: 'Браузърът не може да покаже този файл.' };
+    }
+
+    if (response.status === 404) {
+      const problem = (await response.json()) as ProblemDetails;
+
+      return { lipsva: true, prichina: problem.title ?? 'Няма такъв файл.' };
+    }
+  } catch {
+    // Няма отговор, или 404 не е от API-то, а от нещо пред него.
+  }
+
+  return { lipsva: false, prichina: NYAMA_VRAZKA };
+}
 
 interface UploadOptions {
   /** 0–100. Вика се многократно, докато файлът пътува. */

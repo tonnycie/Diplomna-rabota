@@ -201,7 +201,7 @@ export function MediyaPage() {
                   </span>
 
                   <span className="mediya__plochka-ime" title={red.originalFileName}>
-                    {red.originalFileName}
+                    {red.title ?? red.originalFileName}
                   </span>
 
                   <span className="mediya__plochka-red">

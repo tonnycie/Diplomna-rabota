@@ -184,19 +184,6 @@
   border-radius: var(--radius-pill);
 }
 
-.dobavi-snimka__nadpisi {
-  display: grid;
-  justify-items: center;
-}
-
-.dobavi-snimka__nadpisi > span {
-  grid-area: 1 / 1;
-}
-
-.dobavi-snimka__nadpis--skrit {
-  visibility: hidden;
-}
-
 .dobavi-snimka__izchisti {
   align-self: flex-end;
   min-height: 24px;

@@ -1,0 +1,79 @@
+/* Лентата и полето под нея са една рамка, затова тя е на обвивката, а полето
+   вътре е без своя. */
+.pole-tagove {
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--card2);
+  overflow: hidden;
+}
+
+.pole-tagove:has(textarea:focus-visible) {
+  border-color: var(--ink);
+}
+
+.pole-tagove:has([aria-invalid='true']) {
+  border-color: var(--error);
+}
+
+.pole-tagove__lenta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line2);
+}
+
+.pole-tagove__but {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pole-tagove__but:hover {
+  border-color: var(--ink);
+}
+
+/* Отворен етикет: следващото натискане го затваря. */
+.pole-tagove__but--otvoren {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.pole-tagove__but--strong {
+  font-weight: 700;
+}
+
+.pole-tagove__but--em {
+  font-style: italic;
+}
+
+.pole-tagove__but--link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pole-tagove__but--del {
+  text-decoration: line-through;
+}
+
+.pole-tagove__tekst {
+  display: block;
+  width: 100%;
+  min-height: 122px;
+  padding: 10px 12px;
+  border: 0;
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+}

@@ -5,10 +5,9 @@ import { eDokument, PRIETI_FORMATI, PRIETI_TIPOVE, razmerPaleno, TAVAN_BAYTOVE }
 import type { MediaDetail } from '../api/media';
 import { useKachvane } from '../components/KachvaneProvider';
 import type { Kachvane } from '../components/KachvaneProvider';
+import { KopiraneNaVrazkata } from '../components/KopiraneNaVrazkata';
 import { kamFayl } from '../vitrina';
 import './DobaviSnimkaPage.css';
-
-const KOLKO_STOI_KOPIRANO = 2000;
 
 /**
  * Качване на снимки и копиране на връзката към тях (Р185–Р187). Самата опашка
@@ -210,8 +209,10 @@ function RedNaFayl({ red }: { red: Kachvane }) {
           </Link>
 
           <KopiraneNaVrazkata
-            ime={red.ime}
             adres={adres}
+            nadpis="Копиране на връзката"
+            etiket={`Копиране на връзката към ${red.ime}`}
+            saobshtenie={`Връзката към ${red.ime} е копирана.`}
             onUspeh={() => setOtkazi(0)}
             onOtkaz={() => setOtkazi((predi) => predi + 1)}
           />
@@ -236,68 +237,6 @@ function Miniatyura({ fayl }: { fayl: MediaDetail }) {
   const thumb = fayl.renditions.find((versiya) => versiya.variant === 'thumb');
 
   return <img src={thumb?.url ?? fayl.url} alt="" draggable={false} decoding="async" />;
-}
-
-interface KopiraneProps {
-  ime: string;
-  adres: string;
-  onUspeh: () => void;
-  onOtkaz: () => void;
-}
-
-function KopiraneNaVrazkata({ ime, adres, onUspeh, onOtkaz }: KopiraneProps) {
-  // Кое поред копиране е, за да започнат двете секунди отначало при втори
-  // клик. Нула значи, че бутонът е в обичайния си вид.
-  const [kopirano, setKopirano] = useState(0);
-
-  useEffect(() => {
-    if (kopirano === 0) {
-      return;
-    }
-
-    const taymer = setTimeout(() => setKopirano(0), KOLKO_STOI_KOPIRANO);
-
-    return () => clearTimeout(taymer);
-  }, [kopirano]);
-
-  async function kopiray() {
-    try {
-      // На страница по http извън localhost `navigator.clipboard` изобщо го
-      // няма. Това хвърля и стига до същото място като отказа.
-      await navigator.clipboard.writeText(adres);
-
-      setKopirano((predi) => predi + 1);
-      onUspeh();
-    } catch {
-      setKopirano(0);
-      onOtkaz();
-    }
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        className="dobavi-snimka__butone"
-        aria-label={`Копиране на връзката към ${ime}`}
-        onClick={() => void kopiray()}
-      >
-        {/* Двата надписа са един върху друг и по-дългият държи ширината. */}
-        <span className="dobavi-snimka__nadpisi">
-          <span className={kopirano > 0 ? 'dobavi-snimka__nadpis--skrit' : undefined}>
-            Копиране на връзката
-          </span>
-          <span className={kopirano > 0 ? undefined : 'dobavi-snimka__nadpis--skrit'}>
-            Копирано
-          </span>
-        </span>
-      </button>
-
-      <span className="sr" role="status">
-        {kopirano > 0 ? `Връзката към ${ime} е копирана.` : ''}
-      </span>
-    </>
-  );
 }
 
 /** Резервният път, когато клипбордът липсва или откаже. */

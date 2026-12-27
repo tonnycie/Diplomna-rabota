@@ -55,6 +55,15 @@ export interface MediaDetail extends Omit<MediaListItem, 'thumbUrl'> {
   shortDescription: string | null;
   longDescription: string | null;
   uploadedByUserId: string | null;
+
+  /**
+   * Името на първия качил, а без име имейлът му. Null значи, че профилът вече
+   * го няма.
+   */
+  uploadedByName: string | null;
+
+  /** Оригиналът като прикачен файл, с истинското си разширение. */
+  downloadUrl: string;
   updatedAt: string | null;
   renditions: MediaRendition[];
 }
@@ -155,6 +164,50 @@ export function razmerPaleno(baytove: number): string {
   }
 
   return `${FORMAT_RAZMER.format(baytove / (1024 * 1024))} MB`;
+}
+
+const FORMAT_KB = new Intl.NumberFormat('bg-BG', {
+  maximumFractionDigits: 0,
+  useGrouping: false,
+});
+
+const FORMAT_MALKO_KB = new Intl.NumberFormat('bg-BG', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+/**
+ * Винаги в килобайти: „0,3 KB“, „34 KB“, „2458 KB“. За страницата на файла,
+ * където размерът се сравнява с друг; навсякъде другаде е `razmerPaleno`.
+ */
+export function razmerVKb(baytove: number): string {
+  const kb = baytove / 1024;
+
+  // Границата е след закръглянето: 9,96 иначе излиза „10,0 KB“.
+  return `${(kb < 9.95 ? FORMAT_MALKO_KB : FORMAT_KB).format(kb)} KB`;
+}
+
+/** Типът с думата, която човек вижда в края на името на файла. */
+const TIPOVE: Record<string, string> = {
+  'image/png': 'PNG',
+  'image/jpeg': 'JPG',
+  'image/webp': 'WEBP',
+  'image/avif': 'AVIF',
+  'image/gif': 'GIF',
+  'application/pdf': 'PDF',
+};
+
+export function tipNaFayla(contentType: string): string {
+  return TIPOVE[contentType] ?? contentType;
+}
+
+/**
+ * Името без разширението. Маха се само познато: в „26.12.2026_12.21.40_REC“
+ * след последната точка няма разширение. Списъкът е и в `MediaDownloadName` на
+ * сървъра.
+ */
+export function bezRazshirenie(ime: string): string {
+  return ime.replace(/(?<=.)\.(jpe?g|png|webp|avif|gif|hei[cf]|pdf)$/i, '');
 }
 
 /**

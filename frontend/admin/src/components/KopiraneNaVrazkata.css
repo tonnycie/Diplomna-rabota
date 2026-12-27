@@ -1,0 +1,35 @@
+.kopirane__butone {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.kopirane__butone:hover {
+  border-color: var(--ink);
+}
+
+/* Общото правило в base.css закръгля фокуса на 6 px и бутонът сменя формата си,
+   докато е избран. */
+.kopirane__butone:focus-visible {
+  border-radius: var(--radius-pill);
+}
+
+.kopirane__nadpisi {
+  display: grid;
+  justify-items: center;
+}
+
+.kopirane__nadpisi > span {
+  grid-area: 1 / 1;
+}
+
+.kopirane__nadpis--skrit {
+  visibility: hidden;
+}

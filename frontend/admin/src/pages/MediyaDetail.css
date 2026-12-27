@@ -1,119 +1,305 @@
-.mediya-detayl__pregled {
+.mediya-detayl {
+  /* Колоните се пренареждат според мястото на самата страница, не на екрана: при
+     900 px менюто е отворено и мястото е по-малко, отколкото при 860. */
+  container-type: inline-size;
+
+  /* За скрития текст: без нея той се закача за страницата и я удължава. */
+  position: relative;
+}
+
+/* Дълго име или адрес без интервали се пренася, вместо да разтегли страницата. */
+.mediya-detayl p,
+.mediya-detayl a {
+  overflow-wrap: anywhere;
+}
+
+.mediya-detayl__glava {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 15px;
+  margin-bottom: 16px;
+}
+
+.mediya-detayl__zaglavie {
+  font-size: 26px;
+}
+
+/* Трите хапчета са еднакви: „Добавяне на файл“, „Опитай пак“ и копирането. */
+.mediya-detayl__dobavyane,
+.mediya-detayl__opitay {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.mediya-detayl__dobavyane:hover,
+.mediya-detayl__opitay:hover {
+  border-color: var(--ink);
+}
+
+/* Общото правило в base.css закръгля фокуса на 6 px и бутонът сменя формата си,
+   докато е избран. */
+.mediya-detayl__dobavyane:focus-visible,
+.mediya-detayl__opitay:focus-visible,
+.mediya-detayl__obnovi:focus-visible {
+  border-radius: var(--radius-pill);
+}
+
+.mediya-detayl__koloni {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 24px;
+}
+
+.mediya-detayl__sadarzhanie {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* --- Заглавието и връзката --- */
+
+.mediya-detayl__ime {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.mediya-detayl__kadar {
-  display: block;
+/* С двата класа, тук и при другите полета: `.forma__vhod` идва от друг файл и
+   редът на двата файла не е сигурен. */
+.mediya-detayl .mediya-detayl__ime-pole {
+  padding: 10px 14px;
+  background: var(--white);
+  font-size: 20px;
+}
+
+.mediya-detayl__vrazka {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.mediya-detayl__vrazka a,
+.mediya-detayl__otvori,
+.mediya-detayl__chovek,
+.mediya-detayl__svalyane {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.mediya-detayl__vrazka a:hover,
+.mediya-detayl__otvori:hover,
+.mediya-detayl__chovek:hover,
+.mediya-detayl__svalyane:hover {
+  text-decoration-color: currentColor;
+}
+
+/* --- Снимката --- */
+
+.mediya-detayl__ramka {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 240px;
   padding: 12px;
   border: 1px solid var(--line2);
   border-radius: var(--radius);
 
-  /* Крем, не бяло: --bg и --white са едно и също, а снимка с прозрачен или
-     светъл фон би се слял с картона и не се вижда докъде стига. */
+  /* Крем, не бяло: снимка с прозрачен или светъл фон иначе се слива с картона и
+     не се вижда докъде стига. */
   background: var(--cream);
+  text-align: center;
 }
 
-.mediya-detayl__kadar img {
+/* Размерите в самия елемент пазят мястото, докато снимката пътува. Не се
+   уголемява: малка снимка трябва да изглежда малка. */
+.mediya-detayl__snimka {
   display: block;
-  width: 100%;
+  height: auto;
   max-height: 420px;
-
-  /* contain: в библиотеката се проверява коя е снимката и как изглежда
-     цялата, а изрязването маха точно това. */
   object-fit: contain;
 }
 
-/* Документът: същата рамка като на снимката, с надпис и връзка вътре. */
-.mediya-detayl__dokument {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 40px 12px;
-  border: 1px solid var(--line2);
-  border-radius: var(--radius);
-  background: var(--cream);
+.mediya-detayl__ne-se-pokazva {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.mediya-detayl__dokument-vid {
+.mediya-detayl__prichina {
+  /* Мястото е заето и докато причината се пита, за да не подскача бутонът. */
+  min-height: 20px;
+  max-width: 420px;
+  margin: 0;
+  color: var(--error);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.mediya-detayl__dokument {
   color: var(--ink2);
   font-size: 32px;
   font-weight: 600;
   letter-spacing: 0.06em;
 }
 
-.mediya-detayl__dokument a {
-  color: inherit;
+.mediya-detayl__otvori {
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
-.mediya-detayl__pod-kadara {
+/* --- Полетата --- */
+
+.mediya-detayl__alt {
+  width: 100%;
+  max-width: 300px;
+}
+
+.mediya-detayl .mediya-detayl__dva-reda {
+  min-height: 56px;
+  background: var(--white);
+}
+
+.mediya-detayl__dva-reda::placeholder {
+  color: var(--placeholder);
+}
+
+/* --- Картата „Запазване“ --- */
+
+.mediya-detayl__karta {
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mediya-detayl__karta-zaglavie {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line2);
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.mediya-detayl__danni {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  font-size: 13.5px;
+}
+
+.mediya-detayl__danni p {
   margin: 0;
+}
+
+.mediya-detayl__s-ikona {
+  display: flex;
+  gap: 9px;
+}
+
+.mediya-detayl__s-ikona svg {
+  flex: none;
   color: var(--ink2);
+}
+
+.mediya-detayl__s-ikona span {
+  min-width: 0;
+}
+
+.mediya-detayl__adres {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  /* За скрития текст до бутона. */
+  position: relative;
+}
+
+.mediya-detayl .mediya-detayl__adres-pole {
+  padding: 8px 12px;
+  background: var(--card2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.mediya-detayl .mediya-detayl__adres-otkaz {
+  color: var(--error);
   font-size: 12.5px;
 }
 
-.mediya-detayl__tekstovo-pole {
-  /* Текстовото поле наследява .forma__vhod, където височината е за един
-     ред. Описанието е абзац — и ръчното оразмеряване остава на човека. */
-  min-height: 108px;
-  resize: vertical;
-  font-family: var(--font-text);
+.mediya-detayl__adres .kopirane__butone {
+  margin-top: 7px;
+}
+
+.mediya-detayl .mediya-detayl__preduprezhdenie {
+  color: var(--gold-dark);
+  font-size: 12.5px;
   line-height: 1.5;
 }
 
-.mediya-detayl__tablica {
-  width: 100%;
-  border-collapse: collapse;
+.mediya-detayl__deystviya {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line2);
+  background: var(--card2);
+}
+
+.mediya-detayl__uspeh,
+.mediya-detayl__otkaz {
+  margin: 0 0 10px;
+  color: var(--success);
   font-size: 13px;
-}
-
-.mediya-detayl__tablica th,
-.mediya-detayl__tablica td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line2);
-  text-align: left;
-  vertical-align: baseline;
-}
-
-.mediya-detayl__tablica thead th {
-  color: var(--ink2);
-  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  line-height: 1.5;
 }
 
-.mediya-detayl__tablica tbody th {
-  font-weight: 600;
+.mediya-detayl__otkaz {
+  color: var(--error);
 }
 
-.mediya-detayl__tablica td:nth-child(2),
-.mediya-detayl__tablica td:nth-child(3) {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.mediya-detayl__butoni {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-.mediya-detayl__tablica a {
-  color: inherit;
+.mediya-detayl__iztriy {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--error);
+  font-size: 13.5px;
   text-decoration: underline;
-  text-underline-offset: 2px;
-  text-decoration-color: var(--line);
-
-  /* Адресът е дълъг и носи ид: на тесен екран се пренася, вместо да
-     разтегли таблицата извън картата. */
-  overflow-wrap: anywhere;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-.mediya-detayl__tablica a:hover {
-  text-decoration-color: currentColor;
+/* Вдясно и когато е сам на реда си: при редактора няма „Изтриване завинаги“. */
+.mediya-detayl__obnovi {
+  margin-left: auto;
 }
 
-.mediya-detayl__hesh {
-  font-size: 11.5px;
-  overflow-wrap: anywhere;
+@container (width < 720px) {
+  .mediya-detayl__koloni {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mediya-detayl__alt {
+    max-width: none;
+  }
 }
