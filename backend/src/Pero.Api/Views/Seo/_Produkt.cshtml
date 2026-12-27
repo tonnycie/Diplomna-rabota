@@ -300,6 +300,11 @@
         <partial name="_ProduktoviKarti" model="@(("Подходящо за", Model.FitsWith))" />
     }
 
+    @if (Ima(ProductSection.Upsells))
+    {
+        <partial name="_ProduktoviKarti" model="@(("От по-висок клас", Model.Upsells))" />
+    }
+
     @if (Ima(ProductSection.Alternatives))
     {
         <partial name="_ProduktoviKarti" model="@(("Други от същата категория", Model.Alternatives))" />

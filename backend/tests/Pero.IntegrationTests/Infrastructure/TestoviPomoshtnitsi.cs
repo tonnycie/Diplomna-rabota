@@ -555,6 +555,11 @@ public sealed record SavmestimostTyalo(
     SavmestimTyalo[] FitsOn,
     SavmestimTyalo[] Consumables);
 
+/// <summary>„От по-висок клас“ и „Допълващи продукти“ (Р212).</summary>
+public sealed record VrazkiTyalo(
+    SavmestimTyalo[] Upsells,
+    SavmestimTyalo[] Complements);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>

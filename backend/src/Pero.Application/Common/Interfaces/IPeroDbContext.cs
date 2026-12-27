@@ -103,6 +103,9 @@ public interface IPeroDbContext
     /// <summary>Съвместимост: кой консуматив пасва на кой инструмент.</summary>
     DbSet<ProductCompatibility> ProductCompatibility { get; }
 
+    /// <summary>„От по-висок клас“ и „Допълващи продукти“ (Р212).</summary>
+    DbSet<ProductLink> ProductLinks { get; }
+
     /// <summary>Таговете на продукта — третата ос получава употреба.</summary>
     DbSet<ProductTag> ProductTags { get; }
 

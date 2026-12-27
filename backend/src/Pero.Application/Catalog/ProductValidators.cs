@@ -128,7 +128,43 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
 
         When(request => request.Pricing is not null, ProveriCenata);
         When(request => request.Inventory is not null, ProveriInventara);
+        When(request => request.Shipping is not null, ProveriDostavkata);
     }
+
+    /// <summary>
+    /// „Доставка“ (Р214), с плоски имена на полетата както при цената. Втори знак
+    /// след запетаята е отказ, а не закръгляне: колоната би направила 16,55 на 16,6,
+    /// без никой да е питан.
+    /// </summary>
+    private void ProveriDostavkata()
+    {
+        RuleFor(request => request.Shipping!.WeightGrams)
+            .Must(teglo => teglo is not { } gramove
+                || (gramove is >= 1 and <= CatalogLimits.TegloMaksimumGramove
+                    && decimal.Truncate(gramove) == gramove))
+            .WithMessage("Теглото е в грамове, цяло число от 1 до 999 999.")
+            .OverridePropertyName(nameof(ProductShippingRequest.WeightGrams));
+
+        RuleFor(request => request.Shipping!.LengthCm)
+            .Must(VerenRazmer).WithMessage(GreshenRazmer)
+            .OverridePropertyName(nameof(ProductShippingRequest.LengthCm));
+
+        RuleFor(request => request.Shipping!.WidthCm)
+            .Must(VerenRazmer).WithMessage(GreshenRazmer)
+            .OverridePropertyName(nameof(ProductShippingRequest.WidthCm));
+
+        RuleFor(request => request.Shipping!.HeightCm)
+            .Must(VerenRazmer).WithMessage(GreshenRazmer)
+            .OverridePropertyName(nameof(ProductShippingRequest.HeightCm));
+    }
+
+    private const string GreshenRazmer =
+        "Размерът е в сантиметри, от 0,1 до 999,9, с до един знак след запетаята.";
+
+    private static bool VerenRazmer(decimal? razmer) =>
+        razmer is not { } santimetri
+        || (santimetri is >= 0.1m and <= CatalogLimits.RazmerMaksimumSm
+            && decimal.Round(santimetri, 1) == santimetri);
 
     /// <summary>
     /// „Инвентар“ (Р208), с плоски имена на полетата както при цената. Което не

@@ -771,6 +771,28 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductImages", (string)null);
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductLink", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LinkedProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProductId", "LinkedProductId", "Kind");
+
+                    b.HasIndex("LinkedProductId");
+
+                    b.ToTable("ProductLinks", (string)null);
+                });
+
             modelBuilder.Entity("Pero.Domain.Catalog.ProductPriceHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -899,8 +921,16 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasMaxLength(14)
                         .HasColumnType("nvarchar(14)");
 
+                    b.Property<decimal?>("HeightCm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("decimal(6,1)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<decimal?>("LengthCm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("decimal(6,1)");
 
                     b.Property<int?>("LowStockThreshold")
                         .HasColumnType("int");
@@ -957,6 +987,13 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int?>("WeightGrams")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("WidthCm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("decimal(6,1)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Gtin")
@@ -978,7 +1015,11 @@ namespace Pero.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ProductVariants", null, t =>
                         {
+                            t.HasCheckConstraint("CK_ProductVariants_Razmeri", "([LengthCm] IS NULL OR [LengthCm] > 0) AND ([WidthCm] IS NULL OR [WidthCm] > 0) AND ([HeightCm] IS NULL OR [HeightCm] > 0)");
+
                             t.HasCheckConstraint("CK_ProductVariants_Stock", "[Stock] >= 0");
+
+                            t.HasCheckConstraint("CK_ProductVariants_WeightGrams", "[WeightGrams] IS NULL OR [WeightGrams] > 0");
                         });
                 });
 
@@ -2616,6 +2657,25 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductLink", b =>
+                {
+                    b.HasOne("Pero.Domain.Catalog.Product", "LinkedProduct")
+                        .WithMany()
+                        .HasForeignKey("LinkedProductId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Pero.Domain.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LinkedProduct");
 
                     b.Navigation("Product");
                 });

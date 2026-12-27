@@ -108,4 +108,7 @@ public sealed record VitrinaProduktTyalo(
     decimal? MinPrice,
     decimal? MaxPrice,
     bool AnyInStock,
-    DateTimeOffset ServerNow);
+    DateTimeOffset ServerNow,
+
+    // „От по-висок клас“ (Р212).
+    KatalogKartaTyalo[] Upsells);

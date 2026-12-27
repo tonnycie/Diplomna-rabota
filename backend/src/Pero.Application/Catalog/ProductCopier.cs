@@ -13,11 +13,13 @@ public sealed record ProductCopySource(
     IReadOnlyList<ProductImage> Images,
     IReadOnlyList<ProductVariant> Variants,
     IReadOnlyList<ProductAttributeValue> Specs,
-    IReadOnlyList<ProductCompatibility> Compatibility);
+    IReadOnlyList<ProductCompatibility> Compatibility,
+    IReadOnlyList<ProductLink> Links);
 
 /// <summary>
 /// Копирането на онова, което не е във формата за нов продукт (Р180): галерия,
-/// варианти, спецификации, съвместимост и началото на историята на цените.
+/// варианти, спецификации, съвместимост, свързани продукти и началото на историята
+/// на цените.
 ///
 /// Нищо не записва само: добавя към контекста, а записът е един, този на
 /// `ProductService.CreateAsync`. Така половин копие е невъзможно.
@@ -101,8 +103,14 @@ public class ProductCopier
                 || vrazka.CompatibleWithProductId == originalId)
             .ToListAsync(cancellationToken);
 
+        var vrazki = await _context.ProductLinks
+            .AsNoTracking()
+            .Where(vrazka => vrazka.ProductId == originalId
+                || vrazka.LinkedProductId == originalId)
+            .ToListAsync(cancellationToken);
+
         return Result<ProductCopySource>.Success(new ProductCopySource(
-            originalId, snimki, varianti, svoystva, savmestimost));
+            originalId, snimki, varianti, svoystva, savmestimost, vrazki));
     }
 
     /// <summary>
@@ -116,6 +124,7 @@ public class ProductCopier
         DobaviVarianti(original.Variants, copyId, noviSnimki, sku, price, stock);
         DobaviSvoystva(original.Specs, copyId);
         DobaviSavmestimost(original, copyId);
+        DobaviVrazki(original, copyId);
     }
 
     /// <summary>Връща старото ид на реда → новото: вариантите сочат към тези редове.</summary>
@@ -185,6 +194,10 @@ public class ProductCopier
                         ? nova
                         : null,
                 PackSize = star.PackSize,
+                WeightGrams = star.WeightGrams,
+                LengthCm = star.LengthCm,
+                WidthCm = star.WidthCm,
+                HeightCm = star.HeightCm,
                 IsActive = star.IsActive,
 
                 // Позицията, не старото число: при равни числа редът е по
@@ -238,6 +251,26 @@ public class ProductCopier
             {
                 ProductId = pasva ? copyId : vrazka.ProductId,
                 CompatibleWithProductId = pasva ? vrazka.CompatibleWithProductId : copyId,
+                SortOrder = vrazka.SortOrder,
+            });
+        }
+    }
+
+    /// <summary>
+    /// И тук двете посоки (Р212): каквото оригиналът предлага, предлага и копието, а
+    /// който предлага оригинала, предлага и него.
+    /// </summary>
+    private void DobaviVrazki(ProductCopySource original, Guid copyId)
+    {
+        foreach (var vrazka in original.Links)
+        {
+            var predlaga = vrazka.ProductId == original.ProductId;
+
+            _context.ProductLinks.Add(new ProductLink
+            {
+                ProductId = predlaga ? copyId : vrazka.ProductId,
+                LinkedProductId = predlaga ? vrazka.LinkedProductId : copyId,
+                Kind = vrazka.Kind,
                 SortOrder = vrazka.SortOrder,
             });
         }

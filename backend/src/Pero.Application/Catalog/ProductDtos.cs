@@ -97,7 +97,21 @@ public record ProductDetail(
     // `null`, когато вариантите не са точно един (Р208). Продуктът се чете и от
     // редактора, затова тук няма доставна цена и доставчик (Р209).
     ProductInventory? Inventory,
-    ProductStockSummary StockSummary);
+    ProductStockSummary StockSummary,
+
+    // По същото правило като `Inventory` (Р214).
+    ProductShipping? Shipping);
+
+/// <summary>
+/// „Доставка“ на продукт с един вариант (Р214): тегло в грамове, размери в
+/// сантиметри. `null` в поле значи „не е мерено“.
+/// </summary>
+public record ProductShipping(
+    Guid VariantId,
+    int? WeightGrams,
+    decimal? LengthCm,
+    decimal? WidthCm,
+    decimal? HeightCm);
 
 /// <summary>
 /// „Инвентар“ на продукт с един вариант (Р205–Р210). Без следене трите числа са
@@ -239,7 +253,24 @@ public record ProductUpdateRequest(
     ProductPricingRequest? Pricing = null,
 
     // Празно значи „не пипай инвентара“ (Р208).
-    ProductInventoryRequest? Inventory = null) : IGravirane;
+    ProductInventoryRequest? Inventory = null,
+
+    // Празно значи „не пипай доставката“ (Р214).
+    ProductShippingRequest? Shipping = null) : IGravirane;
+
+/// <summary>
+/// Теглото и размерите на единствения вариант (Р214). Тук `null` в поле значи
+/// „изчисти го“.
+/// </summary>
+/// <param name="WeightGrams">
+/// Приема и дробно число, само за да получи то обяснението от валидатора, а не
+/// техническия отказ на JSON четеца. Записва се цяло.
+/// </param>
+public record ProductShippingRequest(
+    decimal? WeightGrams,
+    decimal? LengthCm,
+    decimal? WidthCm,
+    decimal? HeightCm);
 
 /// <summary>Инвентарът на единствения вариант (Р208).</summary>
 /// <param name="TrackStock">

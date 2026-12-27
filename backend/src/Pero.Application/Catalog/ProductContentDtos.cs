@@ -152,3 +152,18 @@ public record ProductCompatibilityResult(
 public record ProductCompatibilityRequest(
     IReadOnlyList<Guid> FitsOn,
     IReadOnlyList<Guid> Consumables);
+
+// --- Свързани продукти ----------------------------------------------------
+
+/// <summary>
+/// „От по-висок клас“ и „Допълващи продукти“ (Р212), всеки в своя ред. Елементът е
+/// същият като при съвместимостта: редът в панела е един и същ.
+/// </summary>
+public record ProductLinksResult(
+    IReadOnlyList<CompatibleProductItem> Upsells,
+    IReadOnlyList<CompatibleProductItem> Complements);
+
+/// <summary>Двата списъка наведнъж. Редът на ид-тата е редът на показване.</summary>
+public record ProductLinksRequest(
+    IReadOnlyList<Guid> Upsells,
+    IReadOnlyList<Guid> Complements);

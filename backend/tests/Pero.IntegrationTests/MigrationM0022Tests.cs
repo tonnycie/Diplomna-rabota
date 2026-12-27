@@ -16,6 +16,13 @@ public class MigrationM0022Tests
     private const string Predi = "M0021_Inventory";
     private const string Tazi = "M0022_SingleVariant";
 
+    /// <summary>
+    /// Сцената се пише и чете през днешния модел, а той знае и колоните от по-новите
+    /// миграции (M0023). Тук те са само за да мине заявката; M0022 не ги гледа.
+    /// </summary>
+    private const string KoloniteSled =
+        "ALTER TABLE ProductVariants ADD WeightGrams int NULL, LengthCm decimal(6,1) NULL, WidthCm decimal(6,1) NULL, HeightCm decimal(6,1) NULL";
+
     [Fact]
     public async Task Ostava_tochno_tozi_koyto_magazinat_pokazva()
     {
@@ -28,6 +35,7 @@ public class MigrationM0022Tests
             var migrator = baza.GetService<IMigrator>();
 
             await migrator.MigrateAsync(Predi);
+            await baza.Database.ExecuteSqlRawAsync(KoloniteSled);
             await SceniteAsync(baza);
 
             var predi = await VsichkiAsync(baza);

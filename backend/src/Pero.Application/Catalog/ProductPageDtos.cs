@@ -200,4 +200,7 @@ public record ProductPage(
 
     // Часът, с който са сметнати цената и краят ѝ (Р202). Екранът мери
     // оставащото спрямо него: часовникът на клиента може да е сгрешен.
-    DateTimeOffset ServerNow);
+    DateTimeOffset ServerNow,
+
+    // „От по-висок клас“ (Р212): избраното на ръка, само публикуваното.
+    IReadOnlyList<CatalogCard> Upsells);

@@ -260,6 +260,16 @@ public class ProductService : IProductService
             .ToListAsync(cancellationToken);
         var (inventar, nalichnost) = await InventarAsync(varianti, cancellationToken);
 
+        // Както при „Инвентар“: само при точно един вариант в употреба (Р214).
+        var dostavka = varianti is [var edinstven]
+            ? new ProductShipping(
+                edinstven.Id,
+                edinstven.WeightGrams,
+                edinstven.LengthCm,
+                edinstven.WidthCm,
+                edinstven.HeightCm)
+            : null;
+
         return Result<ProductDetail>.Success(new ProductDetail(
             produkt.Id,
             produkt.Name,
@@ -294,7 +304,8 @@ public class ProductService : IProductService
             Cenata(varianti),
             _chasovnik.Now,
             inventar,
-            nalichnost));
+            nalichnost,
+            dostavka));
     }
 
     /// <summary>
@@ -620,10 +631,25 @@ public class ProductService : IProductService
             }
         }
 
+        Guid? zaDostavka = null;
+
+        if (request.Shipping is not null)
+        {
+            // Теглото не се мени от поръчки и не иска заключване (Р214).
+            zaDostavka = nivo?.VariantId ?? await EdinstveniyatAsync(id, cancellationToken);
+
+            if (zaDostavka is null)
+            {
+                return Result<ProductDetail>.Failure(
+                    "product.shipping_per_variant",
+                    "Продуктът има варианти. Презареди страницата.");
+            }
+        }
+
         // Четат се след заключването, за да са от сега. Проверките са преди
         // първата промяна и преди пренасочването на адреса: отказ заради цената не
         // бива да остави нищо записано.
-        var varianti = request.Pricing is null && nivo is null
+        var varianti = request.Pricing is null && nivo is null && zaDostavka is null
             ? []
             : await Podredeni(id).ToListAsync(cancellationToken);
 
@@ -698,6 +724,11 @@ public class ProductService : IProductService
             ZadayCenata(varianti, cena);
         }
 
+        if (request.Shipping is { } dostavka)
+        {
+            ZadayDostavkata(varianti.First(variant => variant.Id == zaDostavka), dostavka);
+        }
+
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
@@ -738,6 +769,14 @@ public class ProductService : IProductService
     /// </summary>
     private async Task<StockLevel?> ZaklyuchiEdinstveniyaAsync(
         Guid productId,
+        CancellationToken cancellationToken) =>
+        await EdinstveniyatAsync(productId, cancellationToken) is { } edinstven
+            ? await _kniga.ZaklyuchiAsync(edinstven, cancellationToken)
+            : null;
+
+    /// <summary>Вариантът в употреба, когато е точно един (Р211).</summary>
+    private async Task<Guid?> EdinstveniyatAsync(
+        Guid productId,
         CancellationToken cancellationToken)
     {
         var idta = await _context.ProductVariants
@@ -747,9 +786,16 @@ public class ProductService : IProductService
             .Take(2)
             .ToListAsync(cancellationToken);
 
-        return idta is [var edinstven]
-            ? await _kniga.ZaklyuchiAsync(edinstven, cancellationToken)
-            : null;
+        return idta is [var edinstven] ? edinstven : null;
+    }
+
+    /// <summary>Празното поле значи „не е мерено“, не „не пипай“ (Р214).</summary>
+    private static void ZadayDostavkata(ProductVariant variant, ProductShippingRequest dostavka)
+    {
+        variant.WeightGrams = (int?)dostavka.WeightGrams;
+        variant.LengthCm = dostavka.LengthCm;
+        variant.WidthCm = dostavka.WidthCm;
+        variant.HeightCm = dostavka.HeightCm;
     }
 
     /// <summary>
@@ -974,6 +1020,17 @@ public class ProductService : IProductService
         foreach (var vrazka in obratni)
         {
             _context.ProductCompatibility.Remove(vrazka);
+        }
+
+        // Същото за свързаните продукти (Р212): който е предлагал изтрития, вече не го
+        // предлага. Неговите собствени редове ги отнася каскадата.
+        var predlagatGo = await _context.ProductLinks
+            .Where(vrazka => vrazka.LinkedProductId == id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var vrazka in predlagatGo)
+        {
+            _context.ProductLinks.Remove(vrazka);
         }
 
         await _kniga.MahniNachalotoAsync(varianti, cancellationToken);

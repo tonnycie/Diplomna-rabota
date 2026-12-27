@@ -7,7 +7,8 @@ using Pero.Domain.Common;
 namespace Pero.Api.Controllers;
 
 /// <summary>
-/// Трите списъка на продукта: галерия, спецификации и съвместимост (Етап 5.5).
+/// Списъците на продукта: галерия, спецификации, съвместимост (Етап 5.5) и свързани
+/// продукти (Р212).
 ///
 /// Всеки се чете и записва НАВЕДНЪЖ, с `PUT`. Редакторът влачи миниатюри,
 /// попълва таблица със свойства и закача продукти, после натиска запис —
@@ -61,6 +62,18 @@ public class ProductContentController : ApiControllerBase
         ProductCompatibilityRequest request,
         CancellationToken cancellationToken) =>
         Otgovor(await _sadarzhanie.SetCompatibilityAsync(productId, request, cancellationToken));
+
+    [HttpGet("api/products/{productId:guid}/links")]
+    public async Task<IActionResult> Links(Guid productId, CancellationToken cancellationToken) =>
+        Otgovor(await _sadarzhanie.LinksAsync(productId, cancellationToken));
+
+    [HttpPut("api/products/{productId:guid}/links")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> SetLinks(
+        Guid productId,
+        ProductLinksRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _sadarzhanie.SetLinksAsync(productId, request, cancellationToken));
 
     private IActionResult Otgovor<T>(Result<T> rezultat) => rezultat.Succeeded
         ? Ok(rezultat.Value)

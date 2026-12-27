@@ -101,7 +101,11 @@ public class ProductPageService : IProductPageService
         // една за друга, без нито една грешка.
         var savmestimi = await SavmestimiAsync(produkt.Id, obratno: true, cancellationToken);
         var podhodyashto = await SavmestimiAsync(produkt.Id, obratno: false, cancellationToken);
-        var alternativi = await AlternativiAsync(produkt, cancellationToken);
+        var poVisokKlas = await UpsellsAsync(produkt.Id, cancellationToken);
+
+        // Избраното на ръка вече е по-горе на същата страница (Р212).
+        var alternativi = await AlternativiAsync(
+            produkt, poVisokKlas.Select(karta => karta.Id).ToList(), cancellationToken);
 
         var fakti = new ProductFacts(
             produkt.Kind,
@@ -111,7 +115,8 @@ public class ProductPageService : IProductPageService
             HasAxisHelp: osi.Any(os => !string.IsNullOrWhiteSpace(os.HelpText)),
             savmestimi.Count,
             podhodyashto.Count,
-            alternativi.Count);
+            alternativi.Count,
+            poVisokKlas.Count);
 
         var sekcii = Enum.GetValues<ProductSection>()
             .Where(sekciya => ProductSections.Pokazva(sekciya, fakti))
@@ -193,7 +198,8 @@ public class ProductPageService : IProductPageService
             ceni.Count == 0 ? null : ceni.Max(),
             varianti.Any(red => red.IsActive && StockAvailability.MozheDaSeKupi(red.Nalichnost)),
             produkt.Status == ProductStatus.Draft,
-            sega));
+            sega,
+            poVisokKlas));
     }
 
     /// <inheritdoc />
@@ -210,7 +216,7 @@ public class ProductPageService : IProductPageService
         return produkt is null
             || !ProductStatusRules.IsWithdrawn(produkt.Status, produkt.PublishedAt)
                 ? []
-                : await AlternativiAsync(produkt, cancellationToken);
+                : await AlternativiAsync(produkt, [], cancellationToken);
     }
 
     // --- Вариантите --------------------------------------------------------
@@ -763,6 +769,33 @@ public class ProductPageService : IProductPageService
             .Select(red => obratno ? red.ProductId : red.CompatibleWithProductId)
             .ToListAsync(cancellationToken);
 
+        return await PublikuvaniKartiAsync(idta, cancellationToken);
+    }
+
+    /// <summary>
+    /// „От по-висок клас“ (Р212), в реда от панела. Обратното четене няма смисъл:
+    /// че друг предлага този продукт, не го прави по-добър от него.
+    /// </summary>
+    private async Task<IReadOnlyList<CatalogCard>> UpsellsAsync(
+        Guid produkt,
+        CancellationToken cancellationToken)
+    {
+        var idta = await _context.ProductLinks
+            .AsNoTracking()
+            .Where(red => red.ProductId == produkt && red.Kind == ProductLinkKind.Upsell)
+            .OrderBy(red => red.SortOrder)
+            .ThenBy(red => red.LinkedProduct!.Number)
+            .Select(red => red.LinkedProductId)
+            .ToListAsync(cancellationToken);
+
+        return await PublikuvaniKartiAsync(idta, cancellationToken);
+    }
+
+    /// <summary>Картите на закачените продукти, в подадения ред.</summary>
+    private async Task<IReadOnlyList<CatalogCard>> PublikuvaniKartiAsync(
+        List<Guid> idta,
+        CancellationToken cancellationToken)
+    {
         if (idta.Count == 0)
         {
             return [];
@@ -790,8 +823,13 @@ public class ProductPageService : IProductPageService
     /// знае в деня на пускането, и то върши точно работата на секцията:
     /// „какво, ако не този“.
     /// </summary>
+    /// <param name="vechePokazani">
+    /// Продуктите, които страницата вече показва: един продукт не стои на нея два
+    /// пъти (Р212).
+    /// </param>
     private async Task<IReadOnlyList<CatalogCard>> AlternativiAsync(
         Product produkt,
+        IReadOnlyList<Guid> vechePokazani,
         CancellationToken cancellationToken)
     {
         var kategoriya = produkt.CategoryId;
@@ -805,6 +843,7 @@ public class ProductPageService : IProductPageService
             .AsNoTracking()
             .Where(red =>
                 red.Id != produkt.Id
+                && !vechePokazani.Contains(red.Id)
                 && red.CategoryId == kategoriya
                 && red.Status == ProductStatus.Published)
             .Select(red => new

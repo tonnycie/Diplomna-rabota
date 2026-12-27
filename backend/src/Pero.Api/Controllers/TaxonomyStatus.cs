@@ -38,6 +38,7 @@ internal static class TaxonomyStatus
         "product.sku_taken" => StatusCodes.Status409Conflict,
         "product.gtin_taken" => StatusCodes.Status409Conflict,
         "product.inventory_per_variant" => StatusCodes.Status409Conflict,
+        "product.shipping_per_variant" => StatusCodes.Status409Conflict,
 
         // Наличността от „Инвентар“ (Р208): заявката е вярна, складът вече е друг.
         StockMovementCodes.BelowReserved => StatusCodes.Status409Conflict,

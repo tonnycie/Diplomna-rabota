@@ -120,6 +120,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductCompatibility> ProductCompatibility => Set<ProductCompatibility>();
 
+    public DbSet<ProductLink> ProductLinks => Set<ProductLink>();
+
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
 
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();

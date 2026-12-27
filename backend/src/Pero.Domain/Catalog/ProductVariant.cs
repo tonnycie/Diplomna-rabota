@@ -133,6 +133,20 @@ public class ProductVariant : BaseEntity, IAuditable
     /// </summary>
     public int? PackSize { get; set; }
 
+    /// <summary>
+    /// Теглото с опаковката, в грамове (Р214). На варианта, като цената и
+    /// наличността: „Патрончета, 6 броя“ и „30 броя“ тежат различно. Празно, тук
+    /// и при трите размера, значи „не е мерено“.
+    /// </summary>
+    public int? WeightGrams { get; set; }
+
+    /// <summary>Дължината на опакования артикул в сантиметри, с един знак.</summary>
+    public decimal? LengthCm { get; set; }
+
+    public decimal? WidthCm { get; set; }
+
+    public decimal? HeightCm { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>Редът на бутоните в селектора. EF · F · M, не по азбука.</summary>

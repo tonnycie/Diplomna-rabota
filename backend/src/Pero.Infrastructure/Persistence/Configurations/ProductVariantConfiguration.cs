@@ -9,10 +9,22 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
 {
     public void Configure(EntityTypeBuilder<ProductVariant> builder)
     {
-        // Последната преграда (Р206): и заявка, която подмине `StockLedger`, не
-        // може да свали бройките под нулата.
-        builder.ToTable("ProductVariants", tablica => tablica.HasCheckConstraint(
-            "CK_ProductVariants_Stock", "[Stock] >= 0"));
+        builder.ToTable("ProductVariants", tablica =>
+        {
+            // Последната преграда (Р206): и заявка, която подмине `StockLedger`, не
+            // може да свали бройките под нулата.
+            tablica.HasCheckConstraint("CK_ProductVariants_Stock", "[Stock] >= 0");
+
+            // Немереното е празно, не нула (Р214): нула грама би стигнала до
+            // товарителницата като истинско тегло.
+            tablica.HasCheckConstraint(
+                "CK_ProductVariants_WeightGrams", "[WeightGrams] IS NULL OR [WeightGrams] > 0");
+            tablica.HasCheckConstraint(
+                "CK_ProductVariants_Razmeri",
+                "([LengthCm] IS NULL OR [LengthCm] > 0)"
+                + " AND ([WidthCm] IS NULL OR [WidthCm] > 0)"
+                + " AND ([HeightCm] IS NULL OR [HeightCm] > 0)");
+        });
 
         builder.HasKey(variant => variant.Id);
 
@@ -36,6 +48,11 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
 
         builder.Property(variant => variant.Price).HasPrecision(18, 2);
         builder.Property(variant => variant.SalePrice).HasPrecision(18, 2);
+
+        // Един знак след запетаята, до 99 999,9 (Р214).
+        builder.Property(variant => variant.LengthCm).HasPrecision(6, 1);
+        builder.Property(variant => variant.WidthCm).HasPrecision(6, 1);
+        builder.Property(variant => variant.HeightCm).HasPrecision(6, 1);
 
         // Артикулният номер е видим на страницата и влиза във фийдовете
         // (Етап 21), значи е уникален в целия магазин, не в продукта.
