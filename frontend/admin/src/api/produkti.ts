@@ -98,6 +98,18 @@ export type ProductInventoryUpdate = Omit<
   reason: string | null;
 };
 
+/** „Доставка“ на продукт с един вариант (Р214). `null` в поле значи „не е мерено“. */
+export interface ProductShipping {
+  variantId: string;
+  weightGrams: number | null;
+  lengthCm: number | null;
+  widthCm: number | null;
+  heightCm: number | null;
+}
+
+/** Тук `null` в поле значи „изчисти го“. */
+export type ProductShippingUpdate = Omit<ProductShipping, 'variantId'>;
+
 /** Кутията „Наличност“. При няколко варианта числата са сборът на активните. */
 export interface ProductStockSummary {
   tracked: boolean;
@@ -158,6 +170,9 @@ export interface ProductDetail {
   /** `null`, когато вариантите не са точно един (Р208). */
   inventory: ProductInventory | null;
   stockSummary: ProductStockSummary;
+
+  /** По същото правило като `inventory` (Р214). */
+  shipping: ProductShipping | null;
 }
 
 export interface ProductCreate {
@@ -203,6 +218,9 @@ export type ProductUpdate = Omit<
 
   /** `null` значи „не пипай инвентара“ (Р208). Задължително по същата причина. */
   inventory: ProductInventoryUpdate | null;
+
+  /** `null` значи „не пипай доставката“ (Р214). */
+  shipping: ProductShippingUpdate | null;
 };
 
 /**

@@ -84,6 +84,30 @@
   padding-top: 10px;
 }
 
+/* Мястото на въпросителната е запазено и при полетата без нея: иначе едните са
+   по-тесни от другите. */
+.prod-danni__panel--pomosht .prod-danni__pole {
+  position: relative;
+  padding-right: 38px;
+}
+
+.prod-danni__panel--pomosht .pomosht {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.prod-danni__liniya {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--line2);
+}
+
+.prod-danni__zaklyuchen {
+  max-width: 440px;
+}
+
 .prod-danni__dati {
   display: flex;
   flex-direction: column;

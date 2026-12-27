@@ -1,4 +1,5 @@
-/* Лупичката до състоянията на продуктите и попъпът ѝ (Р175). */
+/* Лупичката до състоянията на продуктите, попъпът ѝ (Р175) и същият попъп като избор
+   (Р215). */
 
 .tars-prod__lupa {
   display: flex;
@@ -19,12 +20,23 @@
   border-color: var(--ink);
 }
 
+/* Бутон, който прилича на поле. */
+.tars-prod__pole {
+  color: var(--placeholder);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tars-prod__pole:hover {
+  border-color: var(--line);
+}
+
 /* Закрепен горе, не в средата: иначе полето подскача нагоре под пръстите,
    щом излязат резултатите и попъпът порасне. */
 .tars-prod {
-  width: min(640px, 92vw);
+  width: min(880px, 94vw);
   max-width: none;
-  max-height: 84vh;
+  max-height: 86vh;
   margin: 8vh auto auto;
   padding: 0;
   border: 1px solid var(--line);
@@ -55,7 +67,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px;
+  padding: 14px 16px;
+}
+
+.tars-prod__zaglavie {
+  margin: 0;
+  padding: 16px 16px 0;
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .tars-prod__gore .forma__vhod {
@@ -84,16 +104,39 @@
   border-top: 1px solid var(--card2);
 }
 
+/* Нулирането е за режима избор: там редът е бутон. */
 .tars-prod__red {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  font-size: 14px;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
 }
 
 .tars-prod__red:hover {
   background: var(--card2);
+}
+
+.tars-prod__red[aria-disabled='true'] {
+  background: none;
+  cursor: default;
+}
+
+.tars-prod__red[aria-disabled='true'] > :not(.tars-prod__chisla),
+.tars-prod__red[aria-disabled='true'] .tars-prod__cena {
+  opacity: 0.55;
+}
+
+.tars-prod__red .prod-plochka {
+  width: 56px;
+  height: 56px;
 }
 
 /* Рамката навътре: списъкът се превърта и реже всичко извън себе си. */
@@ -110,9 +153,9 @@
 
 .tars-prod__drebno {
   display: block;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--ink2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 400;
 }
 
@@ -120,9 +163,14 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
+  gap: 3px;
+  font-size: 13.5px;
   text-align: right;
+}
+
+.tars-prod__dobaveno {
+  color: var(--success);
+  font-weight: 600;
 }
 
 /* И текст, и цвят: само цвят не е достъпен. */
@@ -152,6 +200,6 @@
     flex: 1 0 100%;
     flex-direction: row;
     justify-content: space-between;
-    padding-left: 52px;
+    padding-left: 70px;
   }
 }

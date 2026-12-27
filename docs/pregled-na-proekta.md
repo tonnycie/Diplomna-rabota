@@ -125,9 +125,9 @@
 | HTML5 | в JSX и в Razor изгледите (`.cshtml`) | ✅ |
 | CSS3 | чист CSS с променливи; без Tailwind, SCSS или UI библиотека | ✅ |
 | JavaScript | **TypeScript 7.0.2** навсякъде (`.ts`/`.tsx`), нито един `.js` файл | ⚠️ да се опише в дипломната |
-| Microsoft SQL Server | 48 таблици + схема `hangfire` | ✅ |
+| Microsoft SQL Server | 49 таблици + схема `hangfire` | ✅ |
 | SSMS | за ръчен преглед; схемата се прави само с миграции | ✅ |
-| EF Core Migrations | 22 миграции, `M0001`–`M0022` | ✅ |
+| EF Core Migrations | 23 миграции, `M0001`–`M0023` | ✅ |
 | REST API + JSON | префикс `/api`, camelCase, грешките са `ProblemDetails` | ✅ |
 | HTTPS | API на `https://localhost:7114`; фронтендите в разработка са на `http` | ✅ |
 | Visual Studio / VS Code | решението е `backend/Pero.slnx` (новият формат, не `.sln`) | ✅ |
@@ -392,7 +392,7 @@ D:\Diplomna Kod
 
 ## 8. База данни
 
-### 8.1 Таблиците (48, плюс схема `hangfire`)
+### 8.1 Таблиците (49, плюс схема `hangfire`)
 
 | Група | Таблици |
 | --- | --- |
@@ -401,7 +401,7 @@ D:\Diplomna Kod
 | Медия | `MediaAssets`, `MediaRenditions` |
 | Таксономия | `Categories`, `Brands`, `ProductSeries`, `Tags` |
 | Атрибути | `AttributeGroups`, `Attributes`, `AttributeValues`, `CategoryAttributes` |
-| Продукти | `Products`, `ProductVariants`, `ProductVariantValues`, `ProductImages`, `ProductAttributeValues`, `ProductPriceHistory`, `ProductCompatibility`, `ProductTags` |
+| Продукти | `Products`, `ProductVariants`, `ProductVariantValues`, `ProductImages`, `ProductAttributeValues`, `ProductPriceHistory`, `ProductCompatibility`, `ProductLinks`, `ProductTags` |
 | Количка | `Carts`, `CartItems` |
 | Доставка и плащане | `ShippingMethods`, `PaymentMethods`, `CourierOffices` |
 | Поръчки | `Orders`, `OrderItems`, `OrderStatusHistory`, `OrderNotes`, `OrderNumberSequences`, `IdempotencyKeys`, `Coupons`, `CouponRedemptions`, `Shipments`, `OrderDocuments` |
@@ -427,6 +427,7 @@ D:\Diplomna Kod
 | `M0017_ProductNumber` · `M0018_ShipmentsAndDocuments` · `M0019_ShortDescriptionHtml` · `M0020_PriceHistoryPeriod` | номер на продукта · пратки и документи · краткото описание като HTML · периодът в историята на цените | 14 |
 | `M0021_Inventory` | GTIN, MPN, следене, статус и „Очаква се на“; доставчици; доставна цена; начални редове в книгата (Р205–Р210) | 14 |
 | `M0022_SingleVariant` | само данни: оставя по един включен вариант на продукт, другите изключва (Р211) | 14 |
+| `M0023_ShippingAndLinks` | тегло и размери на варианта (Р214); `ProductLinks` за свързаните продукти (Р212) | 14 |
 
 Етап 6 е без миграция. Миграциите се прилагат сами при пускане на API-то в Development.
 
@@ -482,7 +483,7 @@ D:\Diplomna Kod
 | `GET /api/catalog/product/{slug}` | продуктовата страница с една заявка |
 | `GET /api/catalog/search` · `/suggest` | търсене и подсказки |
 | `GET /api/navigation/menu` · `GET /api/settings/public` | меню и данни за магазина |
-| `GET·DELETE /api/cart` · `POST /api/cart/items` · `PUT·DELETE /api/cart/items/{id}` | количката |
+| `GET·DELETE /api/cart` · `POST /api/cart/items` · `PUT·DELETE /api/cart/items/{id}` · `GET /api/cart/suggestions` | количката и „Допълни поръчката“ |
 | `GET /api/checkout/options` · `/offices` | методи, дати, офиси |
 | `POST /api/orders` · `POST /api/orders/coupon` | поръчка · проба на купон |
 | `GET /api/orders/{номер}` · `/{номер}/faktura` | с токен за гост или с профил |
@@ -506,7 +507,7 @@ D:\Diplomna Kod
 | `/api/categories` (+ `move`, `reorder`, `{id}/attributes`) | Staff | Catalog |
 | `/api/brands`, `/api/brands/{id}/series`, `/api/series/{id}`, `/api/tags` | Staff | Catalog |
 | `/api/attribute-groups`, `/api/attributes`, `/api/attribute-values` | Staff | Catalog |
-| `/api/products` (+ `publish`, `unpublish`, `images`, `specs`, `compatibility`, `variants`, `variants/generate`, `variants/reorder`) | Staff | Catalog |
+| `/api/products` (+ `publish`, `unpublish`, `images`, `specs`, `compatibility`, `links`, `variants`, `variants/generate`, `variants/reorder`) | Staff | Catalog |
 | `/api/variants/{id}` (+ `price-history`) | Staff | Catalog |
 | `/api/media` | Staff | Staff; изтриване — Catalog |
 | `/api/redirects` | Staff | Catalog |
@@ -583,7 +584,7 @@ D:\Diplomna Kod
 | --- | --- | --- |
 | Табло (**заглушка**) | `/` | всички |
 | Продукти, Категории, Марки, Тагове, Атрибути | `/produkti`, `/kategorii`, `/marki`, `/tagove`, `/atributi` | всички четат, редакторът не пише |
-| Продукт: „Редактиране на продукт“ и „Добавяне на нов продукт“ (работят заглавието, постоянната връзка, двете описания, „Обновяване“, Р196–Р199, „Основни“ в „Данни за продукт“: една цена за целия продукт и „Дата за разпродажба“, Р201, Р202, Р204, „Инвентар“ и кутията „Наличност“, Р205–Р211; другите секции и табове са само вид, Р194, а нов продукт още не се записва; старата форма е в кода, без маршрут) | `/produkti/<ид>`, `/produkti/nov`, `/produkti/nov/kopie/<ид>` | всички отварят `/produkti/<ид>`, редакторът няма достъп до другите два |
+| Продукт: „Редактиране на продукт“ и „Добавяне на нов продукт“ (работят заглавието, постоянната връзка, двете описания, „Обновяване“, Р196–Р199, „Основни“ в „Данни за продукт“: една цена за целия продукт и „Дата за разпродажба“, Р201, Р202, Р204, „Инвентар“ и кутията „Наличност“, Р205–Р211, „Доставка“, Р214, и „Свързани продукти“, Р212, Р215; „Атрибути“, „Разширени“, „Често купувани“ и другите секции са само вид, Р194, а нов продукт още не се записва; старата форма е в кода, без маршрут) | `/produkti/<ид>`, `/produkti/nov`, `/produkti/nov/kopie/<ид>` | всички отварят `/produkti/<ид>`, редакторът няма достъп до другите два |
 | Файлове: „Добави снимка“, „Библиотека“ (Р185) и „Редактиране на информация за файл“ (Р188) | `/mediya/dobavi`, `/mediya`, `/mediya/<ид>` | всички качват и редактират, редакторът не трие |
 | Поръчки, Склад, Купони | `/porachki`, `/sklad` (`?q=` попълва търсенето, `&dvizheniya=<вариант>` отваря книгата му), `/kuponi` | администратор, управител |
 | Клиенти (**заглушка**) | `/klienti` | администратор, управител |

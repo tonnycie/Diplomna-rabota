@@ -9,19 +9,22 @@ import { Ikona } from '../components/Ikona';
 import { NEPALNA_DATA, VhodSData } from '../components/VhodSData';
 import type { VhodSDataProps } from '../components/VhodSData';
 import { denZaHora } from '../denZaHora';
+import type { DostavkaVPoleta } from '../dostavkaVPole';
 import { useSega } from '../hooks/useSega';
 import type { InventarVPoleta } from '../inventarVPole';
+import { ProduktDostavka } from './ProduktDostavka';
 import { ProduktInventar } from './ProduktInventar';
 import { ProduktSekciya } from './ProduktSekciya';
+import { ProduktSvarzani } from './ProduktSvarzani';
 import '../components/templates/FormPage.css';
 import './ProduktDanni.css';
 
-/** Двата таба, които работят. */
-export type TabNaDannite = 'osnovni' | 'inventar';
+/** Табовете, които работят. */
+export type TabNaDannite = 'osnovni' | 'inventar' | 'dostavka' | 'svarzani';
 
 /**
  * Кое поле в кой таб е. Отказът отваря таба му: поле, което не се вижда, не може да
- * вземе и фокуса.
+ * вземе и фокуса. „Свързани продукти“ се записва сам и показва отказа си на място.
  */
 export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
   osnovni: ['price', 'salePrice', 'saleFrom', 'saleTo'],
@@ -35,6 +38,8 @@ export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
     'stockStatus',
     'expectedOn',
   ],
+  dostavka: ['weightGrams', 'lengthCm', 'widthCm', 'heightCm'],
+  svarzani: [],
 };
 
 const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
@@ -47,12 +52,14 @@ const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
   },
   { id: 'inventar', label: 'Инвентар', path: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8' },
   {
+    id: 'dostavka',
     label: 'Доставка',
     path:
       'M3 6.5h11V16H3zM14 10h3.8l3.2 3v3h-7M8.8 17.2a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0z'
       + 'M18.8 17.2a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0z',
   },
   {
+    id: 'svarzani',
     label: 'Свързани продукти',
     path:
       'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'
@@ -68,7 +75,7 @@ const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
   { label: 'Често купувани', path: 'M5 8h14l1 12H4zM9 8V6.5a3 3 0 0 1 6 0V8' },
 ];
 
-type PoletaNaDannite = CeniVPoleta & InventarVPoleta;
+type PoletaNaDannite = CeniVPoleta & InventarVPoleta & DostavkaVPoleta;
 
 type PoleSData = 'saleFrom' | 'saleTo' | 'expectedOn';
 
@@ -90,10 +97,10 @@ interface ProduktDanniProps {
 
 /**
  * „Данни за продукт“. Работят „Основни“, с една цена за целия продукт (Р204) и периода
- * на промоцията (Р201), и „Инвентар“ (Р205–Р210). Другите пет таба са `inert`, докато не
- * проработят (Р194).
+ * на промоцията (Р201), „Инвентар“ (Р205–Р210), „Доставка“ (Р214) и „Свързани продукти“
+ * (Р212). Другите три таба са `inert`, докато не проработят (Р194).
  *
- * И двата панела стоят в страницата, а неизбраният е скрит: махнат, той би загубил
+ * Панелите стоят в страницата, а неизбраните са скрити: махнат, панелът би загубил
  * наполовина написана дата, която знае само полето.
  */
 export function ProduktDanni({
@@ -163,7 +170,7 @@ export function ProduktDanni({
         </div>
 
         <div
-          className="prod-danni__panel prod-inventar"
+          className="prod-danni__panel prod-danni__panel--pomosht"
           role="tabpanel"
           id="panel-inventar"
           aria-labelledby="tab-inventar"
@@ -178,6 +185,32 @@ export function ProduktDanni({
             onChange={onChange}
             expectedOnField={poleSData('expectedOn')}
           />
+        </div>
+
+        <div
+          className="prod-danni__panel prod-danni__panel--pomosht prod-dostavka"
+          role="tabpanel"
+          id="panel-dostavka"
+          aria-labelledby="tab-dostavka"
+          hidden={tab !== 'dostavka'}
+        >
+          <ProduktDostavka
+            product={product}
+            values={values}
+            errors={errors}
+            editable={editable}
+            onChange={onChange}
+          />
+        </div>
+
+        <div
+          className="prod-danni__panel prod-danni__panel--pomosht"
+          role="tabpanel"
+          id="panel-svarzani"
+          aria-labelledby="tab-svarzani"
+          hidden={tab !== 'svarzani'}
+        >
+          <ProduktSvarzani product={product} active={tab === 'svarzani'} editable={editable} />
         </div>
       </div>
     </ProduktSekciya>

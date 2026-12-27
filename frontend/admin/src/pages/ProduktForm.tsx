@@ -186,6 +186,7 @@ function kamZayavka(stoynosti: Stoynosti): ProductUpdate {
     tagIds: stoynosti.tagIds,
     pricing: null,
     inventory: null,
+    shipping: null,
   };
 }
 

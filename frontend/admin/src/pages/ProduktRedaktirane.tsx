@@ -14,6 +14,8 @@ import type { CeniVPoleta } from '../cenaVPole';
 import { PazachNaPromenite } from '../components/PazachNaPromenite';
 import { NEPALNA_DATA } from '../components/VhodSData';
 import { VizualenRedaktor } from '../components/VizualenRedaktor';
+import { dostavkaOtZapisa, dostavkaZaZapis, greshkiVDostavkata } from '../dostavkaVPole';
+import type { DostavkaVPoleta } from '../dostavkaVPole';
 import { obnoviProduktite } from '../hooks/useVrashtane';
 import { inventarOtZapisa, inventarZaZapis, otCyalo } from '../inventarVPole';
 import type { InventarVPoleta } from '../inventarVPole';
@@ -32,7 +34,7 @@ import './ProduktRedaktirane.css';
  * Полетата, които страницата вече променя. Всяко друго се връща непроменено (Р199).
  * Имената са като тези на грешките от сървъра: по тях отказът намира полето си.
  */
-interface Stoynosti extends CeniVPoleta, InventarVPoleta {
+interface Stoynosti extends CeniVPoleta, InventarVPoleta, DostavkaVPoleta {
   name: string;
   description: string;
   shortDescription: string;
@@ -48,6 +50,7 @@ function otZapisa(produkt: ProductDetail | null): Stoynosti {
     saleFrom: produkt?.pricing?.saleFrom ?? '',
     saleTo: produkt?.pricing?.saleTo ?? '',
     ...inventarOtZapisa(produkt?.inventory ?? null),
+    ...dostavkaOtZapisa(produkt?.shipping ?? null),
   };
 }
 
@@ -69,7 +72,10 @@ interface Forma {
  * количеството вече е точно преброеното. Скритото се връща, каквото е записано, иначе
  * държи страницата „променена“, без да се вижда с какво.
  */
-function bezSkriti(osnova: Stoynosti, stoynosti: Stoynosti): Stoynosti {
+function bezSkriti(produkt: ProductDetail, osnova: Stoynosti, napisani: Stoynosti): Stoynosti {
+  // Вече с няколко варианта: „Доставка“ показва само защо е заключена (Р214).
+  const stoynosti = produkt.shipping ? napisani : { ...napisani, ...dostavkaOtZapisa(null) };
+
   if (!stoynosti.trackStock) {
     return {
       ...stoynosti,
@@ -91,8 +97,8 @@ function bezSkriti(osnova: Stoynosti, stoynosti: Stoynosti): Stoynosti {
  * страницата още не показва, се връща, каквото е дошло. Списъкът е изписан, за да спре
  * билдът, ако `ProductUpdate` получи ново поле.
  *
- * Само цената и инвентарът са наопаки: непипнати, те не се пращат (Р201, Р208). Докато
- * страницата стои отворена, колега може да ги е сменил.
+ * Само цената, инвентарът и доставката са наопаки: непипнати, те не се пращат (Р201, Р208,
+ * Р214). Докато страницата стои отворена, колега може да ги е сменил.
  */
 function kamZayavka(
   produkt: ProductDetail,
@@ -127,19 +133,20 @@ function kamZayavka(
     sortOrder: produkt.sortOrder,
     pricing: produkt.pricing && cenaZaZapis(osnova, stoynosti),
     inventory: produkt.inventory && inventarZaZapis(osnova, stoynosti, vidyano),
+    shipping: produkt.shipping && dostavkaZaZapis(osnova, stoynosti),
   };
 }
 
 /**
  * Двете неща, които сървърът не може да види: нечетимото число и непълната дата. И
- * двете биха стигнали до него като празни, а празно „От“ значи „от сега“ (Р201) и
- * празно количество значи „не го пипай“ (Р208).
+ * двете биха стигнали до него като празни, а празно „От“ значи „от сега“ (Р201),
+ * празно количество значи „не го пипай“ (Р208), а празно тегло „изчисти го“ (Р214).
  */
 function nechetimi(
   { osnova, stoynosti }: Forma,
   stranitsa: HTMLElement,
 ): Record<string, string> {
-  const greshki: Record<string, string> = {};
+  const greshki = greshkiVDostavkata(stoynosti);
 
   for (const pole of ['price', 'salePrice'] as const) {
     if (otPole(stoynosti[pole]) === undefined) {
@@ -193,9 +200,9 @@ interface ProduktRedaktiraneProps {
 
 /**
  * „Редактиране на продукт“. Работят заглавието, постоянната връзка, двете описания,
- * цената (Р201) и инвентарът (Р205–Р210) в „Данни за продукт“ и кутията „Наличност“;
- * другите секции са само вид (Р194) и проработват една по една, всяка със своя задача,
- * от старата форма в `ProduktForm.tsx`.
+ * цената (Р201), инвентарът (Р205–Р210), доставката (Р214) и свързаните продукти (Р212) в
+ * „Данни за продукт“ и кутията „Наличност“; другите секции са само вид (Р194) и проработват
+ * една по една, всяка със своя задача, от старата форма в `ProduktForm.tsx`.
  */
 export function ProduktRedaktirane({ isNew = false }: ProduktRedaktiraneProps) {
   const { id, originalId } = useParams();
@@ -288,6 +295,7 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
 
     setForma((predishna) => {
       const sleti = bezSkriti(
+        zapisat,
         novi,
         sley(izprateni ?? predishna.osnova, predishna.stoynosti, novi),
       );
@@ -339,11 +347,11 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
   /**
    * Спрян или отказан запис. Бутонът е горе вдясно, а полето може да е извън екрана,
    * затова освен съобщението до бутона и фокусът отива в първото поле с грешка. Ако то
-   * е в другия таб на „Данни за продукт“, първо се отваря табът.
+   * е в друг таб на „Данни за продукт“, първо се отваря той.
    */
   function pokazhi(greshki: Record<string, string>, saobshtenie: string) {
     const sGreshka = (koy: TabNaDannite) => POLETA_NA_TABA[koy].some((pole) => pole in greshki);
-    const drugiyat = tab === 'osnovni' ? 'inventar' : 'osnovni';
+    const drug = (Object.keys(POLETA_NA_TABA) as TabNaDannite[]).find(sGreshka);
 
     // `flushSync`, защото датите може да са затворени, а табът скрит: полето трябва
     // вече да се вижда.
@@ -351,8 +359,8 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
       setPoPoleta(greshki);
       setProblem(saobshtenie);
 
-      if (!sGreshka(tab) && sGreshka(drugiyat)) {
-        setTab(drugiyat);
+      if (drug && !sGreshka(tab)) {
+        setTab(drug);
       }
     });
 

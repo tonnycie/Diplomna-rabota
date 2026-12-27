@@ -281,7 +281,7 @@ interface PoleSTekstProps {
   children?: ReactNode;
 }
 
-function PoleSTekst({
+export function PoleSTekst({
   label,
   value,
   error,
