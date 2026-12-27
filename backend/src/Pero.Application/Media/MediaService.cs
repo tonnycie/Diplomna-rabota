@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Domain.Common;
+using Pero.Domain.Identity;
 using Pero.Domain.Media;
 
 namespace Pero.Application.Media;
@@ -114,7 +116,7 @@ public class MediaService : IMediaService
 
         return zapis is null
             ? Result<MediaDetail>.Failure("media.not_found", "Няма такъв файл.")
-            : Result<MediaDetail>.Success(Detail(zapis));
+            : Result<MediaDetail>.Success(await DetailAsync(zapis, cancellationToken));
     }
 
     public async Task<Result<MediaUploadResult>> UploadAsync(
@@ -179,8 +181,8 @@ public class MediaService : IMediaService
         if (veche is not null)
         {
             // Решение Р16.
-            return Result<MediaUploadResult>.Success(
-                new MediaUploadResult(Detail(veche), AlreadyExisted: true));
+            return Result<MediaUploadResult>.Success(new MediaUploadResult(
+                await DetailAsync(veche, cancellationToken), AlreadyExisted: true));
         }
 
         if (tipNaDokument is not null)
@@ -245,12 +247,17 @@ public class MediaService : IMediaService
         zapis.AltText = Prazno(request.AltText);
         zapis.Title = Prazno(request.Title);
         zapis.ShortDescription = Prazno(request.ShortDescription);
-        zapis.LongDescription = Prazno(request.LongDescription);
+
+        // Описанието е HTML и се чисти тук, а не при показване: иначе всяко ново
+        // място, което го показва, трябва да се сети само (Р190).
+        zapis.LongDescription = Prazno(
+            HtmlSanitizer.CleanFileDescription(request.LongDescription));
+
         zapis.UpdatedAt = _clock.Now;
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        return Result<MediaDetail>.Success(Detail(zapis));
+        return Result<MediaDetail>.Success(await DetailAsync(zapis, cancellationToken));
     }
 
     public async Task<Result<bool>> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -260,6 +267,16 @@ public class MediaService : IMediaService
         if (zapis is null)
         {
             return Result<bool>.Failure("media.not_found", "Няма такъв файл.");
+        }
+
+        // Р189: отказ с причина. Местата нямат чужд ключ към библиотеката и без
+        // тази проверка остават да сочат към нищо (Д28).
+        var (mesta, obshto) = await MediaUsageLookup.NameriAsync(
+            _context, id, cancellationToken);
+
+        if (obshto > 0)
+        {
+            return Result<bool>.Failure("media.in_use", MediaUsage.Otkaz(mesta, obshto));
         }
 
         var patishta = zapis.Renditions
@@ -349,6 +366,7 @@ public class MediaService : IMediaService
             _storage.OpenRead(pat),
             tip,
             zapis.OriginalFileName,
+            MediaDownloadName.Za(zapis.OriginalFileName, pat),
             etag,
             zapis.UpdatedAt ?? zapis.CreatedAt));
     }
@@ -370,32 +388,22 @@ public class MediaService : IMediaService
         var id = Guid.CreateVersion7();
         var zapisani = new List<string>();
 
+        var zapis = new MediaAsset
+        {
+            Id = id,
+            OriginalFileName = BezopasnoIme(upload.FileName),
+            Sha256 = hesh,
+            UploadedByUserId = _currentUser.UserId,
+            CreatedAt = _clock.Now,
+        };
+
         try
         {
-            var zapis = new MediaAsset
-            {
-                Id = id,
-                OriginalFileName = BezopasnoIme(upload.FileName),
-                Sha256 = hesh,
-                UploadedByUserId = _currentUser.UserId,
-                CreatedAt = _clock.Now,
-            };
-
             await dobaviFaylovete(zapis, zapisani);
 
             _context.MediaAssets.Add(zapis);
 
             await _context.SaveChangesAsync(cancellationToken);
-
-            _logger.LogInformation(
-                "Качен файл {Id}: {Ime}, {Baytove} байта, {Versii} версии.",
-                id,
-                zapis.OriginalFileName,
-                zapis.SizeBytes,
-                zapis.Renditions.Count);
-
-            return Result<MediaUploadResult>.Success(
-                new MediaUploadResult(Detail(zapis), AlreadyExisted: false));
         }
         catch
         {
@@ -409,6 +417,18 @@ public class MediaService : IMediaService
 
             throw;
         }
+
+        _logger.LogInformation(
+            "Качен файл {Id}: {Ime}, {Baytove} байта, {Versii} версии.",
+            id,
+            zapis.OriginalFileName,
+            zapis.SizeBytes,
+            zapis.Renditions.Count);
+
+        // Извън `try` нарочно: името се чете с нова заявка, а провал тук би
+        // изтрил файловете на вече записан ред.
+        return Result<MediaUploadResult>.Success(new MediaUploadResult(
+            await DetailAsync(zapis, cancellationToken), AlreadyExisted: false));
     }
 
     private async Task DobaviSnimkataAsync(
@@ -615,7 +635,36 @@ public class MediaService : IMediaService
     // същите, а преписан адрес се разминава при първата промяна.
     private static string Adres(Guid id, string? variant) => MediaUrls.Za(id, variant);
 
-    private static MediaDetail Detail(MediaAsset zapis) => new(
+    /// <summary>
+    /// Името на качилия, а ако не си го е попълнил, имейлът му. Null, когато
+    /// профилът вече го няма: ид-то в записа е без чужд ключ и го преживява.
+    /// </summary>
+    private async Task<string?> KoyEKachilAsync(
+        Guid? potrebitel,
+        CancellationToken cancellationToken)
+    {
+        if (potrebitel is not { } id)
+        {
+            return null;
+        }
+
+        var chovek = await _context.Users
+            .AsNoTracking()
+            .Where(red => red.Id == id)
+            .Select(red => new { red.FirstName, red.LastName, red.Email })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return chovek is null
+            ? null
+            : Prazno(AppUser.BuildFullName(chovek.FirstName, chovek.LastName)) ?? chovek.Email;
+    }
+
+    private async Task<MediaDetail> DetailAsync(
+        MediaAsset zapis,
+        CancellationToken cancellationToken) =>
+        Detail(zapis, await KoyEKachilAsync(zapis.UploadedByUserId, cancellationToken));
+
+    private static MediaDetail Detail(MediaAsset zapis, string? koyEKachil) => new(
         zapis.Id,
         zapis.Kind.ToString(),
         zapis.OriginalFileName,
@@ -641,5 +690,7 @@ public class MediaService : IMediaService
                 versiya.Format,
                 versiya.SizeBytes,
                 Adres(zapis.Id, versiya.Variant)))
-            .ToList());
+            .ToList(),
+        koyEKachil,
+        MediaUrls.ZaSvalyane(zapis.Id));
 }

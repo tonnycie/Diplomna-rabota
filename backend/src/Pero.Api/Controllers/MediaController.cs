@@ -106,6 +106,9 @@ public class MediaController : ApiControllerBase
     {
         "media.not_found" => StatusCodes.Status404NotFound,
 
+        // 409: файлът го има, но нещо в магазина сочи към него (Р189).
+        "media.in_use" => StatusCodes.Status409Conflict,
+
         // 413: заявката е валидна, но е прекалено голяма. Отделен код от 400,
         // защото панелът казва различно нещо — „намали файла“, не „поправи
         // полето“.

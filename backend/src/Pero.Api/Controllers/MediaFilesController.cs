@@ -28,7 +28,18 @@ public class MediaFilesController : ApiControllerBase
 
     [HttpGet("{id:guid}")]
     public Task<IActionResult> Original(Guid id, CancellationToken cancellationToken) =>
-        Day(id, variant: null, cancellationToken);
+        Day(id, variant: null, katoPrikachen: false, cancellationToken);
+
+    /// <summary>
+    /// Същият оригинал, но за сваляне: `attachment` и име с истинското
+    /// разширение. Публично е, защото и самият оригинал е такъв.
+    ///
+    /// Постоянният отрязък е с предимство пред `{variant}` по-долу. Версия с име
+    /// „download“ няма и не бива да се появява в `MediaVariants`.
+    /// </summary>
+    [HttpGet("{id:guid}/download")]
+    public Task<IActionResult> Download(Guid id, CancellationToken cancellationToken) =>
+        Day(id, variant: null, katoPrikachen: true, cancellationToken);
 
     /// <summary>
     /// Версия по име. Без ограничение с регулярен израз на маршрута нарочно:
@@ -42,11 +53,12 @@ public class MediaFilesController : ApiControllerBase
         Guid id,
         string variant,
         CancellationToken cancellationToken) =>
-        Day(id, variant, cancellationToken);
+        Day(id, variant, katoPrikachen: false, cancellationToken);
 
     private async Task<IActionResult> Day(
         Guid id,
         string? variant,
+        bool katoPrikachen,
         CancellationToken cancellationToken)
     {
         var rezultat = await _media.OpenAsync(id, variant, cancellationToken);
@@ -67,16 +79,15 @@ public class MediaFilesController : ApiControllerBase
         // промъкнат с подпис на снимка, би се изпълнил в домейна на сайта.
         Response.Headers["X-Content-Type-Options"] = "nosniff";
 
-        if (fayl.Kind == MediaKind.Document)
+        if (katoPrikachen)
+        {
+            Razpolozhi("attachment", fayl.DownloadName);
+        }
+        else if (fayl.Kind == MediaKind.Document)
         {
             // Документът се отваря в раздела, а името му се вижда при запазване
-            // (Р183). `SetHttpFileName` праща и `filename*`: без него името с
-            // кирилица пристига като въпросителни.
-            var razpolozhenie = new ContentDispositionHeaderValue("inline");
-
-            razpolozhenie.SetHttpFileName(fayl.FileName);
-
-            Response.Headers.ContentDisposition = razpolozhenie.ToString();
+            // (Р183).
+            Razpolozhi("inline", fayl.FileName);
         }
 
         return File(
@@ -85,5 +96,18 @@ public class MediaFilesController : ApiControllerBase
             lastModified: fayl.LastModified,
             entityTag: new EntityTagHeaderValue(fayl.ETag),
             enableRangeProcessing: true);
+    }
+
+    /// <summary>
+    /// `SetHttpFileName` праща и `filename*`: без него името с кирилица пристига
+    /// като въпросителни.
+    /// </summary>
+    private void Razpolozhi(string vid, string ime)
+    {
+        var razpolozhenie = new ContentDispositionHeaderValue(vid);
+
+        razpolozhenie.SetHttpFileName(ime);
+
+        Response.Headers.ContentDisposition = razpolozhenie.ToString();
     }
 }

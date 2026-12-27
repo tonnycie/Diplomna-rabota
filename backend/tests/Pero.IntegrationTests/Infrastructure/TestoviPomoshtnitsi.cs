@@ -113,7 +113,9 @@ public sealed record MediaDetailTyalo(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     string Url,
-    MediaVersiyaTyalo[] Renditions);
+    MediaVersiyaTyalo[] Renditions,
+    string? UploadedByName,
+    string DownloadUrl);
 
 /// <summary>
 /// Отговорът на качване. `AlreadyExisted` различава новия запис от върнатия
