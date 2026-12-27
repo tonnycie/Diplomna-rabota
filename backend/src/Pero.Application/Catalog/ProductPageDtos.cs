@@ -78,7 +78,11 @@ public record ProductVariantView(
     decimal? UnitPrice,
     int? PackSize,
 
-    IReadOnlyDictionary<string, string> Axes);
+    IReadOnlyDictionary<string, string> Axes,
+
+    // До кога важи промоцията (Р202): само когато важи СЕГА и има край.
+    // Насрочената не излиза: кога предстои намаление, не е публично.
+    DateTimeOffset? SaleEndsAt);
 
 /// <summary>Ред от таблицата със спецификации.</summary>
 public record ProductSpecRow(string Label, string Value, bool IsHighlight);
@@ -184,4 +188,8 @@ public record ProductPage(
     // факта „публикуван“ — тук полето е, за да може витрината да каже на
     // редактора, че гледа чернова. Не се ползва за SEO: две места, които
     // решават едно и също, се разминават.
-    bool IsDraft);
+    bool IsDraft,
+
+    // Часът, с който са сметнати цената и краят ѝ (Р202). Екранът мери
+    // оставащото спрямо него: часовникът на клиента може да е сгрешен.
+    DateTimeOffset ServerNow);

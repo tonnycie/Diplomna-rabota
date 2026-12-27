@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Pero.IntegrationTests.Infrastructure;
 
@@ -416,6 +417,8 @@ public class ProductCopyTests
             chasti.Add(await klient.GetStringAsync($"/api/products/{produkt}{chast}"));
         }
 
-        return string.Join('\n', chasti);
+        // Часът на сървъра (Р202) е различен при всяко четене и не е данни на
+        // оригинала.
+        return Regex.Replace(string.Join('\n', chasti), "\"serverNow\":\"[^\"]*\"", string.Empty);
     }
 }

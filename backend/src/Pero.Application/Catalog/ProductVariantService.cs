@@ -118,7 +118,7 @@ public class ProductVariantService : IProductVariantService
             });
         }
 
-        ZapishiCena(id, request.Price, request.SalePrice);
+        ZapishiCena(variant);
 
         try
         {
@@ -190,17 +190,8 @@ public class ProductVariantService : IProductVariantService
                 "product.image_not_found", ChuzhdaSnimkaSaobshtenie());
         }
 
-        // Историята се пише само при ПРОМЯНА на цена: инак всяко записване на
-        // наличност би сложило ред и правилото за 30 дни би гледало в шум.
-        var cenataSeSmenya = variant.Price != request.Price
-            || variant.SalePrice != request.SalePrice;
-
         variant.Sku = Prazno(request.Sku);
         variant.AxisKey = podpis;
-        variant.Price = request.Price;
-        variant.SalePrice = request.SalePrice;
-        variant.SaleStartsAt = request.SaleStartsAt;
-        variant.SaleEndsAt = request.SaleEndsAt;
         variant.Stock = request.Stock;
         variant.LowStockThreshold = request.LowStockThreshold;
         variant.ProductImageId = request.ProductImageId;
@@ -234,9 +225,15 @@ public class ProductVariantService : IProductVariantService
             }
         }
 
-        if (cenataSeSmenya)
+        // Историята се пише само при ПРОМЯНА на цената или на периода ѝ (Р203):
+        // инак всяко записване на наличност би сложило ред и правилото за 30
+        // дни би гледало в шум.
+        if (variant.SetPricing(
+            request.Price,
+            request.SalePrice,
+            new SalePeriod(request.SaleStartsAt, request.SaleEndsAt)))
         {
-            ZapishiCena(variantId, request.Price, request.SalePrice);
+            ZapishiCena(variant);
         }
 
         try
@@ -386,7 +383,7 @@ public class ProductVariantService : IProductVariantService
 
             var id = Guid.CreateVersion7();
 
-            _context.ProductVariants.Add(new ProductVariant
+            var variant = new ProductVariant
             {
                 Id = id,
                 ProductId = productId,
@@ -396,7 +393,9 @@ public class ProductVariantService : IProductVariantService
                 Stock = nalichnost,
                 IsActive = true,
                 SortOrder = poziciya++,
-            });
+            };
+
+            _context.ProductVariants.Add(variant);
 
             foreach (var os in sachetanie)
             {
@@ -408,7 +407,7 @@ public class ProductVariantService : IProductVariantService
                 });
             }
 
-            ZapishiCena(id, cena, null);
+            ZapishiCena(variant);
 
             zaeti.Add(podpis);
             sazdadeni++;
@@ -496,7 +495,12 @@ public class ProductVariantService : IProductVariantService
             .Where(red => red.ProductVariantId == variantId)
             .OrderByDescending(red => red.ChangedAt)
             .Select(red => new VariantPriceHistoryItem(
-                red.ChangedAt, red.Price, red.SalePrice, red.ChangedByUserId))
+                red.ChangedAt,
+                red.Price,
+                red.SalePrice,
+                red.ChangedByUserId,
+                red.SaleStartsAt,
+                red.SaleEndsAt))
             .ToListAsync(cancellationToken);
 
         return Result<IReadOnlyList<VariantPriceHistoryItem>>.Success(redove);
@@ -537,21 +541,14 @@ public class ProductVariantService : IProductVariantService
         return rezultat;
     }
 
-    private void ZapishiCena(Guid variantId, decimal cena, decimal? promociya)
+    private void ZapishiCena(ProductVariant variant)
     {
         // Append-only ред при всяка промяна на цена (Р45). Пише се от Етап 5,
         // чете се от Етап 8: зачертаната цена се показва само когато
         // редовната е най-ниската от последните 30 дни. Наваксване няма —
         // цената от миналия месец не може да се възстанови после.
-        _context.ProductPriceHistory.Add(new ProductPriceHistory
-        {
-            Id = Guid.CreateVersion7(),
-            ProductVariantId = variantId,
-            Price = cena,
-            SalePrice = promociya,
-            ChangedAt = _chasovnik.Now,
-            ChangedByUserId = _potrebitel.UserId,
-        });
+        _context.ProductPriceHistory.Add(
+            ProductPriceHistory.Of(variant, _chasovnik.Now, _potrebitel.UserId));
     }
 
     /// <summary>

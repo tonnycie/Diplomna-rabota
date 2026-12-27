@@ -790,9 +790,15 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductVariantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("SaleEndsAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<decimal?>("SalePrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset?>("SaleStartsAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
 

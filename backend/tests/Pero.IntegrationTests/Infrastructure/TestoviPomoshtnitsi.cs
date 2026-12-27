@@ -427,7 +427,20 @@ public sealed record ProduktDetailTyalo(
     int SortOrder,
     ProduktLipsaTyalo[] PublishGaps,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+
+    // `null`, когато вариантите не са точно един (Р201).
+    ProduktCenaTyalo? Pricing,
+    DateTimeOffset ServerNow);
+
+/// <summary>Цената на единствения вариант: датите за човека, моментите за броенето.</summary>
+public sealed record ProduktCenaTyalo(
+    decimal Price,
+    decimal? SalePrice,
+    DateOnly? SaleFrom,
+    DateOnly? SaleTo,
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt);
 
 /// <summary>Стойността на вариант по една ос.</summary>
 public sealed record VariantOsTyalo(
@@ -472,7 +485,9 @@ public sealed record IstoriyaTyalo(
     DateTimeOffset ChangedAt,
     decimal Price,
     decimal? SalePrice,
-    Guid? ChangedByUserId);
+    Guid? ChangedByUserId,
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt);
 
 /// <summary>Един ред от галерията на продукта.</summary>
 public sealed record SnimkaTyalo(

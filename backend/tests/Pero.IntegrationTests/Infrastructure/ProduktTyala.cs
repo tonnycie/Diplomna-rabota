@@ -49,7 +49,10 @@ public sealed record ProduktVariantTyalo(
     Guid? ImageId,
     decimal? UnitPrice,
     int? PackSize,
-    Dictionary<string, string> Axes);
+    Dictionary<string, string> Axes,
+
+    // Само при действаща промоция с край (Р202).
+    DateTimeOffset? SaleEndsAt);
 
 public sealed record VitrinaSvoystvoTyalo(string Label, string Value, bool IsHighlight);
 
@@ -104,4 +107,5 @@ public sealed record VitrinaProduktTyalo(
     string[] Sections,
     decimal? MinPrice,
     decimal? MaxPrice,
-    bool AnyInStock);
+    bool AnyInStock,
+    DateTimeOffset ServerNow);

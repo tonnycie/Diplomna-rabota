@@ -124,7 +124,66 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
             .When(request => request.SortOrder != null);
 
         ProductCreateRequestValidator.ProveriGravirane(this);
+
+        When(request => request.Pricing is not null, ProveriCenata);
     }
+
+    /// <summary>
+    /// Цената от „Основни“ (Р201). Имената на грешките са без „Pricing.“: панелът
+    /// прави малка само първата буква и иначе полето не би се намерило.
+    ///
+    /// Всяко правило спира на първата си грешка: под полето има място за една.
+    /// </summary>
+    private void ProveriCenata()
+    {
+        RuleFor(request => request.Pricing!.Price)
+            .Cascade(CascadeMode.Stop)
+            .Must(cena => cena > 0m)
+            .WithMessage("Въведи редовна цена, по-голяма от нула.")
+            .Must(SDveCifri).WithMessage(MnogoCifri)
+            .OverridePropertyName(nameof(ProductPricingRequest.Price));
+
+        RuleFor(request => request.Pricing!.SalePrice)
+            .Cascade(CascadeMode.Stop)
+            .Must((request, promo) => promo is not null
+                || request.Pricing is { SaleFrom: null, SaleTo: null })
+            .WithMessage("Въведи промоционална цена или изчисти датите.")
+            .Must(promo => promo is null or > 0m)
+            .WithMessage("Промоционалната цена трябва да е по-голяма от нула.")
+            .Must(SDveCifri).WithMessage(MnogoCifri)
+
+            // Без редовна цена няма с какво да се сравни: отказът е при нея.
+            .Must((request, promo) => promo is null
+                || request.Pricing!.Price is not > 0m
+                || promo < request.Pricing.Price)
+            .WithMessage("Промоционалната цена трябва да е по-ниска от редовната.")
+            .OverridePropertyName(nameof(ProductPricingRequest.SalePrice));
+
+        RuleFor(request => request.Pricing!.SaleFrom)
+            .Must(VerniyatVek).WithMessage(GreshnaGodina)
+            .OverridePropertyName(nameof(ProductPricingRequest.SaleFrom));
+
+        RuleFor(request => request.Pricing!.SaleTo)
+            .Cascade(CascadeMode.Stop)
+            .Must(VerniyatVek).WithMessage(GreshnaGodina)
+            .Must((request, kray) => !VerniyatVek(request.Pricing!.SaleFrom)
+                || kray is null
+                || request.Pricing.SaleFrom is not { } nachalo
+                || kray >= nachalo)
+            .WithMessage("Краят е преди началото.")
+            .OverridePropertyName(nameof(ProductPricingRequest.SaleTo));
+    }
+
+    private const string MnogoCifri = "Цената е с най-много две цифри след запетаята.";
+
+    private const string GreshnaGodina = "Провери годината.";
+
+    /// <summary>Базата пази стотинки: третата цифра би се закръглила мълчаливо.</summary>
+    private static bool SDveCifri(decimal? cena) =>
+        cena is not { } suma || decimal.Round(suma, 2) == suma;
+
+    /// <summary>„27“ в полето за година пристига като 0027.</summary>
+    private static bool VerniyatVek(DateOnly? data) => data is null or { Year: >= 2020 and <= 2100 };
 }
 
 public class ProductTrashRequestValidator : AbstractValidator<ProductTrashRequest>

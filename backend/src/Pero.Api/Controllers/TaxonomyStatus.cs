@@ -40,6 +40,10 @@ internal static class TaxonomyStatus
         "product.trashed" => StatusCodes.Status409Conflict,
         "product.not_trashed" => StatusCodes.Status409Conflict,
 
+        // Колега е добавил вариант, докато страницата е стояла отворена (Р201).
+        // „product.sale_end_passed“ остава 400: датата е грешна сама по себе си.
+        "product.pricing_per_variant" => StatusCodes.Status409Conflict,
+
         // „media.not_found“ нарочно остава 400: не липсва ресурсът на този
         // адрес, а стойност в тялото сочи към снимка, която я няма.
         _ => StatusCodes.Status400BadRequest,

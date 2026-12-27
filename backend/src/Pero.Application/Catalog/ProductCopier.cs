@@ -150,7 +150,7 @@ public class ProductCopier
             var id = Guid.CreateVersion7();
             var cena = edinstven ? price : star.Price;
 
-            _context.ProductVariants.Add(new ProductVariant
+            var variant = new ProductVariant
             {
                 Id = id,
                 ProductId = copyId,
@@ -174,7 +174,9 @@ public class ProductCopier
                 // Позицията, не старото число: при равни числа редът е по
                 // номера, а копието номера няма.
                 SortOrder = poziciya,
-            });
+            };
+
+            _context.ProductVariants.Add(variant);
 
             foreach (var os in star.Values)
             {
@@ -187,15 +189,8 @@ public class ProductCopier
             }
 
             // Историята започва от днес (Р45): старите цени са на оригинала.
-            _context.ProductPriceHistory.Add(new ProductPriceHistory
-            {
-                Id = Guid.CreateVersion7(),
-                ProductVariantId = id,
-                Price = cena,
-                SalePrice = star.SalePrice,
-                ChangedAt = _chasovnik.Now,
-                ChangedByUserId = _potrebitel.UserId,
-            });
+            _context.ProductPriceHistory.Add(
+                ProductPriceHistory.Of(variant, _chasovnik.Now, _potrebitel.UserId));
         }
     }
 

@@ -439,6 +439,11 @@ public static class DemoKatalogSeeder
 
         context.ProductVariants.Add(variant);
 
+        // Първият ред в историята, както при продукт от панела (Р203): без него
+        // намаление на демо продукт излиза без зачертана цена.
+        context.ProductPriceHistory.Add(
+            ProductPriceHistory.Of(variant, DateTimeOffset.UtcNow, changedByUserId: null));
+
         foreach (var (os, stoynost) in osi)
         {
             context.ProductVariantValues.Add(new ProductVariantValue

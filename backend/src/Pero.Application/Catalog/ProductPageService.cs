@@ -125,6 +125,10 @@ public class ProductPageService : IProductPageService
         var opisanie = ReadMore.Split(produkt.Description);
         var ceni = varianti.Where(red => red.IsActive).Select(red => red.Price).ToList();
 
+        // Един час за целия отговор: взет два пъти, той би дал в секундата на
+        // края стара цена с вече минал край.
+        var sega = DateTimeOffset.UtcNow;
+
         return Result<ProductPage>.Success(new ProductPage(
             produkt.Id,
             produkt.Name,
@@ -151,7 +155,7 @@ public class ProductPageService : IProductPageService
             aktivna,
 
             izglednaOs,
-            await IzgledNaVariantaAsync(izbran, cancellationToken),
+            await IzgledNaVariantaAsync(izbran, sega, cancellationToken),
             fakti.HasVariantAxes,
 
             akcenti,
@@ -187,7 +191,8 @@ public class ProductPageService : IProductPageService
             ceni.Count == 0 ? null : ceni.Min(),
             ceni.Count == 0 ? null : ceni.Max(),
             varianti.Any(red => red.IsActive && red.Stock > 0),
-            produkt.Status == ProductStatus.Draft));
+            produkt.Status == ProductStatus.Draft,
+            sega));
     }
 
     /// <inheritdoc />
@@ -514,10 +519,13 @@ public class ProductPageService : IProductPageService
     /// <summary>
     /// Изгледът на избрания вариант, със зачертаната цена по правилото за 30
     /// дни (Р78). Историята се чете само за ТОЗИ вариант: цената е негова
-    /// (Р40), значи и правилото е негово.
+    /// (Р40), значи и правилото е негово. Редовете ѝ казват какво е записано, а
+    /// правилото пита какво е важало: превръща ги <see cref="PriceTimeline"/>
+    /// (Р203).
     /// </summary>
     private async Task<ProductVariantView?> IzgledNaVariantaAsync(
         VariantRed? variant,
+        DateTimeOffset sega,
         CancellationToken cancellationToken)
     {
         if (variant is null)
@@ -525,21 +533,17 @@ public class ProductPageService : IProductPageService
             return null;
         }
 
-        var sega = DateTimeOffset.UtcNow;
         var tekushta = TekushtaCena(variant, sega);
 
         var istoriya = await _context.ProductPriceHistory
             .AsNoTracking()
             .Where(red => red.ProductVariantId == variant.Id)
-            .OrderBy(red => red.ChangedAt)
-            .Select(red => new { red.ChangedAt, red.Price, red.SalePrice })
+            .Select(red => new PriceRecord(
+                red.ChangedAt, red.Price, red.SalePrice, red.SaleStartsAt, red.SaleEndsAt))
             .ToListAsync(cancellationToken);
 
-        var tochki = istoriya
-            .Select(red => new PricePoint(red.ChangedAt, red.SalePrice ?? red.Price))
-            .ToList();
-
-        var zachertana = ReferencePrice.Zachertana(tochki, sega, tekushta);
+        var zachertana = ReferencePrice.Zachertana(
+            PriceTimeline.Build(istoriya, sega), sega, tekushta);
 
         return new ProductVariantView(
             variant.Id,
@@ -555,7 +559,9 @@ public class ProductPageService : IProductPageService
             variant.ImageId,
             CenaZaEdinica(tekushta, variant.PackSize),
             variant.PackSize,
-            variant.AxisLabels);
+            variant.AxisLabels,
+            VariantPrice.ActiveUntil(
+                variant.SalePrice, variant.SaleStartsAt, variant.SaleEndsAt, sega));
     }
 
     /// <summary>

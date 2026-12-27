@@ -79,7 +79,27 @@ public record ProductDetail(
     IReadOnlyList<ProductPublishGapDto> PublishGaps,
 
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+
+    // Цената на единствения вариант (Р201). `null`, когато вариантите не са
+    // точно един: тогава всеки е със своя цена.
+    ProductPricing? Pricing,
+
+    // Часът на сървъра: екранът смята оставащото време спрямо него, а не спрямо
+    // часовника на машината (Р202).
+    DateTimeOffset ServerNow);
+
+/// <summary>
+/// Цената на продукт с един вариант. Датите са за полетата в панела, по
+/// български ден; моментите са за броенето (Р202).
+/// </summary>
+public record ProductPricing(
+    decimal Price,
+    decimal? SalePrice,
+    DateOnly? SaleFrom,
+    DateOnly? SaleTo,
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt);
 
 /// <summary>
 /// Резултатът от опит за публикуване.
@@ -164,7 +184,22 @@ public record ProductUpdateRequest(
     decimal? EngravingPrice,
     int? EngravingExtraDays,
     IReadOnlyList<Guid>? TagIds,
-    int? SortOrder) : IGravirane;
+    int? SortOrder,
+
+    // Празно значи „не пипай цената“ (Р201): страница, отворена от сутринта, не
+    // бива да върне старата.
+    ProductPricingRequest? Pricing = null) : IGravirane;
+
+/// <summary>
+/// Цената от „Основни“ (Р201). Дни, не моменти: превръщането е на сървъра
+/// (Р202). `Price` е незадължителна само тук, за да получи празното поле свой
+/// отказ, а не технически.
+/// </summary>
+public record ProductPricingRequest(
+    decimal? Price,
+    decimal? SalePrice,
+    DateOnly? SaleFrom,
+    DateOnly? SaleTo);
 
 /// <summary>
 /// Броячите над таблицата с продукти (Р173, Р176, Р178): по един за всяко

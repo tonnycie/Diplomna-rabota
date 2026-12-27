@@ -104,4 +104,24 @@ public class ProductVariant : BaseEntity, IAuditable
     public ICollection<ProductVariantValue> Values { get; set; } = new List<ProductVariantValue>();
 
     public string AuditEntityType => AuditType;
+
+    /// <summary>
+    /// Сменя цената и периода ѝ заедно и казва дали нещо е различно. По отговора
+    /// се решава има ли нов ред в историята: пише се и когато се сменят само
+    /// датите, защото и те решават коя цена важи (Р203).
+    /// </summary>
+    public bool SetPricing(decimal price, decimal? salePrice, SalePeriod period)
+    {
+        var smenena = Price != price
+            || SalePrice != salePrice
+            || SaleStartsAt != period.StartsAt
+            || SaleEndsAt != period.EndsAt;
+
+        Price = price;
+        SalePrice = salePrice;
+        SaleStartsAt = period.StartsAt;
+        SaleEndsAt = period.EndsAt;
+
+        return smenena;
+    }
 }

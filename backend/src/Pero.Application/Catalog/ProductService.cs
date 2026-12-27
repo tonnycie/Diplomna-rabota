@@ -241,6 +241,7 @@ public class ProductService : IProductService
             .ToListAsync(cancellationToken);
 
         var lipsi = await LipsiAsync(produkt, cancellationToken);
+        var cena = await CenataAsync(id, cancellationToken);
 
         return Result<ProductDetail>.Success(new ProductDetail(
             produkt.Id,
@@ -272,8 +273,36 @@ public class ProductService : IProductService
             produkt.SortOrder,
             lipsi,
             produkt.CreatedAt,
-            produkt.UpdatedAt));
+            produkt.UpdatedAt,
+            cena,
+            _chasovnik.Now));
     }
+
+    /// <summary>
+    /// Цената, когато продуктът има точно един вариант (Р201). Броят се и
+    /// изключените: включен отново, вариантът пак е със своя цена.
+    /// </summary>
+    private async Task<ProductPricing?> CenataAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var varianti = await _context.ProductVariants
+            .AsNoTracking()
+            .Where(variant => variant.ProductId == id)
+            .Take(2)
+            .ToListAsync(cancellationToken);
+
+        return varianti is [var edinstven]
+            ? new ProductPricing(
+                edinstven.Price,
+                edinstven.SalePrice,
+                Den(edinstven.SaleStartsAt),
+                Den(edinstven.SaleEndsAt),
+                edinstven.SaleStartsAt,
+                edinstven.SaleEndsAt)
+            : null;
+    }
+
+    private static DateOnly? Den(DateTimeOffset? moment) =>
+        moment is { } izvesten ? ShopTime.DateOf(izvesten) : null;
 
     public async Task<Result<ProductDetail>> CreateAsync(
         ProductCreateRequest request,
@@ -404,11 +433,9 @@ public class ProductService : IProductService
     /// </summary>
     private void DobaviParviyaVariant(Guid productId, string? sku, decimal cena, int nalichnost)
     {
-        var variant = Guid.CreateVersion7();
-
-        _context.ProductVariants.Add(new ProductVariant
+        var variant = new ProductVariant
         {
-            Id = variant,
+            Id = Guid.CreateVersion7(),
             ProductId = productId,
             Sku = sku,
             AxisKey = string.Empty,
@@ -416,22 +443,17 @@ public class ProductService : IProductService
             Stock = nalichnost,
             IsActive = true,
             SortOrder = 0,
-        });
+        };
+
+        _context.ProductVariants.Add(variant);
 
         // Първият ред в историята на цените (Р45). Пише се ТУК, а не при
         // първата промяна: иначе продукт, на който цената никога не е
         // пипана, стига до Етап 8 с празна история и правилото „най-ниската
         // от последните 30 дни“ няма с какво да сравни. Историята започва от
         // деня, в който цената е станала цена.
-        _context.ProductPriceHistory.Add(new ProductPriceHistory
-        {
-            Id = Guid.CreateVersion7(),
-            ProductVariantId = variant,
-            Price = cena,
-            SalePrice = null,
-            ChangedAt = _chasovnik.Now,
-            ChangedByUserId = _potrebitel.UserId,
-        });
+        _context.ProductPriceHistory.Add(
+            ProductPriceHistory.Of(variant, _chasovnik.Now, _potrebitel.UserId));
     }
 
     public async Task<Result<ProductDetail>> UpdateAsync(
@@ -456,6 +478,20 @@ public class ProductService : IProductService
         if (prechka is not null)
         {
             return Result<ProductDetail>.Failure(prechka.Value.Kod, prechka.Value.Greshka);
+        }
+
+        // Преди първата промяна и преди пренасочването на адреса: отказ заради
+        // цената не бива да остави нищо записано.
+        var varianti = request.Pricing is null
+            ? []
+            : await _context.ProductVariants
+                .Where(variant => variant.ProductId == id)
+                .Take(2)
+                .ToListAsync(cancellationToken);
+
+        if (request.Pricing is { } iskana && ProveriCenata(varianti, iskana) is { } otkaz)
+        {
+            return Result<ProductDetail>.Failure(otkaz.Kod, otkaz.Greshka);
         }
 
         var starSlug = produkt.Slug;
@@ -509,6 +545,11 @@ public class ProductService : IProductService
             await ZadayTagoveAsync(id, request.TagIds, cancellationToken);
         }
 
+        if (request.Pricing is { } cena)
+        {
+            ZadayCenata(varianti[0], cena);
+        }
+
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
@@ -526,6 +567,47 @@ public class ProductService : IProductService
         }
 
         return await GetAsync(id, cancellationToken);
+    }
+
+    private (string Kod, string Greshka)? ProveriCenata(
+        List<ProductVariant> varianti, ProductPricingRequest cena)
+    {
+        if (varianti is not [var variant])
+        {
+            return ("product.pricing_per_variant",
+                "Продуктът има варианти и всеки е със своя цена. Презареди страницата.");
+        }
+
+        // Само при промяна по промоцията: редовната цена на продукт с изтекла
+        // промоция трябва да може да се сменя, без първо да се чистят датите.
+        var promociyataSeSmenya = cena.SalePrice != variant.SalePrice
+            || cena.SaleFrom != Den(variant.SaleStartsAt)
+            || cena.SaleTo != Den(variant.SaleEndsAt);
+
+        return promociyataSeSmenya && cena.SaleTo < ShopTime.DateOf(_chasovnik.Now)
+            ? ("product.sale_end_passed",
+                "Крайната дата вече е минала. Смени я или изчисти двете дати.")
+            : null;
+    }
+
+    /// <summary>
+    /// Сменя само цената и периода ѝ (Р201). Наличността не се пипа: тя се мени
+    /// от поръчките, докато страницата стои отворена.
+    /// </summary>
+    private void ZadayCenata(ProductVariant variant, ProductPricingRequest cena)
+    {
+        var sega = _chasovnik.Now;
+        var zapisan = new SalePeriod(variant.SaleStartsAt, variant.SaleEndsAt);
+
+        var period = cena.SalePrice is null
+            ? default
+            : SalePeriod.FromDates(cena.SaleFrom, cena.SaleTo, zapisan, sega);
+
+        if (variant.SetPricing(cena.Price!.Value, cena.SalePrice, period))
+        {
+            _context.ProductPriceHistory.Add(
+                ProductPriceHistory.Of(variant, sega, _potrebitel.UserId));
+        }
     }
 
     public async Task<Result<ProductDeleteResult>> DeleteAsync(
