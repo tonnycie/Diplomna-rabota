@@ -22,6 +22,7 @@ import { obnoviProduktite } from '../hooks/useVrashtane';
 import '../components/templates/FormPage.css';
 import './TaksonomiyaForma.css';
 import './Porachki.css';
+import '../components/SkladProzorec.css';
 
 const GOLEMINA = 50;
 
@@ -77,7 +78,7 @@ export function SkladPage() {
       key: 'product',
       header: 'Продукт',
       render: (red) => (
-        <div>
+        <div className="por-sp__produkt">
           <div>{red.productName}</div>
           {red.variantLabel !== null && <div className="por-sp__drebno">{red.variantLabel}</div>}
         </div>
@@ -176,18 +177,18 @@ export function SkladPage() {
 
       <DataTablePage
         title="Склад"
-        description="Бройките за продажба по вариант. Всяко число тук може да бъде обяснено с ред от книгата на движенията — затова корекцията иска причина."
+        description="Бройките за продажба. Всяко число тук може да бъде обяснено с ред от книгата на движенията — затова корекцията иска причина."
         filters={
           <select
             className="por-sp__filtar"
-            aria-label="Кои варианти да се показват"
+            aria-label="Кои продукти да се показват"
             value={filtar}
             onChange={(sabitie) => {
               setFiltar(sabitie.target.value as '' | 'low' | 'out');
               setStranica(1);
             }}
           >
-            <option value="">Всички варианти</option>
+            <option value="">Всички продукти</option>
             <option value="low">Под прага</option>
             <option value="out">Изчерпани</option>
           </select>
@@ -207,7 +208,7 @@ export function SkladPage() {
         total={data?.total ?? 0}
         onPageChange={setStranica}
         emptyTitle={
-          error ? 'Складът не се зареди' : isPending ? 'Зареждане…' : 'Няма такива варианти'
+          error ? 'Складът не се зареди' : isPending ? 'Зареждане…' : 'Няма такива продукти'
         }
         emptyHint={
           error
@@ -343,7 +344,12 @@ function DvizhenieDialog({
   const imeto = imeNaReda(red);
 
   return (
-    <dialog className="taks-forma__dialog" ref={dialogRef} onClose={onOtkaz} aria-label={imeto}>
+    <dialog
+      className="taks-forma__dialog sklad-proz"
+      ref={dialogRef}
+      onClose={onOtkaz}
+      aria-label={imeto}
+    >
       <div>
         <h2 className="forma__zaglavie">
           {vid === 'korekciya' ? 'Корекция на наличността' : 'Отписване'}
@@ -356,35 +362,37 @@ function DvizhenieDialog({
             : `За продажба: ${red.stock} бр.`}
         </p>
 
-        <label className="forma__pole">
-          <span className="forma__etiket">
-            {vid === 'korekciya' ? 'Преброена наличност' : 'Колко бройки се отписват'}
-          </span>
-          <input
-            type="number"
-            className="forma__vhod"
-            min={vid === 'korekciya' ? 0 : 1}
-            value={chislo}
-            onChange={(sabitie) => setChislo(Number(sabitie.target.value))}
-          />
-        </label>
+        <div className="sklad-proz__poleta">
+          <label className="forma__pole">
+            <span className="forma__etiket">
+              {vid === 'korekciya' ? 'Преброена наличност' : 'Колко бройки се отписват'}
+            </span>
+            <input
+              type="number"
+              className="forma__vhod"
+              min={vid === 'korekciya' ? 0 : 1}
+              value={chislo}
+              onChange={(sabitie) => setChislo(Number(sabitie.target.value))}
+            />
+          </label>
 
-        <label className="forma__pole">
-          <span className="forma__etiket">Причина</span>
-          <input
-            type="text"
-            className="forma__vhod"
-            value={prichina}
-            placeholder={
-              vid === 'korekciya' ? 'Преброено в склада' : 'Повредена опаковка'
-            }
-            onChange={(sabitie) => setPrichina(sabitie.target.value)}
-          />
-          <span className="forma__pomosht">
-            Причината влиза в книгата завинаги — пиши я така, както ще я четеш
-            след година.
-          </span>
-        </label>
+          <label className="forma__pole">
+            <span className="forma__etiket">Причина</span>
+            <input
+              type="text"
+              className="forma__vhod"
+              value={prichina}
+              placeholder={
+                vid === 'korekciya' ? 'Преброено в склада' : 'Повредена опаковка'
+              }
+              onChange={(sabitie) => setPrichina(sabitie.target.value)}
+            />
+            <span className="forma__podskazka">
+              Причината влиза в книгата завинаги — пиши я така, както ще я четеш
+              след година.
+            </span>
+          </label>
+        </div>
 
         <div className="por-deyst">
           <button
@@ -431,7 +439,7 @@ function IstoriyaDialog({ red, onZatvori }: { red: StockRow; onZatvori: () => vo
 
   return (
     <dialog
-      className="taks-forma__dialog"
+      className="taks-forma__dialog sklad-proz"
       ref={dialogRef}
       onClose={onZatvori}
       aria-label={`Движения — ${imeto}`}
@@ -449,7 +457,7 @@ function IstoriyaDialog({ red, onZatvori }: { red: StockRow; onZatvori: () => vo
         )}
 
         {data !== undefined && data.length === 0 && (
-          <p className="por-sp__drebno">Няма движения по този вариант.</p>
+          <p className="por-sp__drebno">Няма движения по този продукт.</p>
         )}
 
         {data !== undefined && data.length > 0 && (

@@ -13,6 +13,7 @@ import { otCyalo } from '../inventarVPole';
 // Диалогът и бутоните са общите за панела, както при `Vapros`.
 import './templates/FormPage.css';
 import '../pages/TaksonomiyaForma.css';
+import './SkladProzorec.css';
 import './PoluchenaStoka.css';
 
 /** Стойността на „Нов доставчик…“ в менюто. Празното е „Без доставчик“. */
@@ -149,7 +150,7 @@ export function PoluchenaStoka({
   return (
     <dialog
       ref={dialog}
-      className="taks-forma__dialog poluchena"
+      className="taks-forma__dialog sklad-proz poluchena"
       aria-label="Получена стока"
       onCancel={(event) => {
         // Затворен по средата, диалогът би отнесъл и отговора.
@@ -171,7 +172,7 @@ export function PoluchenaStoka({
           dobavi();
         }}
       >
-        <div className="poluchena__poleta">
+        <div className="sklad-proz__poleta">
           <div className="forma__dve">
             <Pole label="Колко бройки дойдоха" error={poPoleta['quantity']}>
               {(poleto) => (
