@@ -1,5 +1,6 @@
 import { evro } from '@shared/pari';
 
+import type { CenaZaZapis } from '../cenaVPole';
 import { api } from './client';
 import type { PagedResult } from './client';
 
@@ -48,6 +49,19 @@ export interface ProductPublishGap {
   message: string;
 }
 
+/**
+ * Цената на единствения вариант (Р201). Датите са по български ден, за полетата;
+ * моментите са за оставащото време (Р202).
+ */
+export interface ProductPricing {
+  price: number;
+  salePrice: number | null;
+  saleFrom: string | null;
+  saleTo: string | null;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+}
+
 export interface ProductDetail {
   id: string;
   name: string;
@@ -86,6 +100,12 @@ export interface ProductDetail {
 
   createdAt: string;
   updatedAt: string | null;
+
+  /** `null`, когато вариантите не са точно един: всеки е със своя цена. */
+  pricing: ProductPricing | null;
+
+  /** Часът на сървъра. Оставащото време се мери спрямо него. */
+  serverNow: string;
 }
 
 export interface ProductCreate {
@@ -119,12 +139,15 @@ export interface ProductCreate {
   copyFromId?: string;
 }
 
-/** Без полетата на първия вариант: той се променя през екрана „Варианти“. */
+/** Без полетата на първия вариант. От тях се променя само цената, през `pricing`. */
 export type ProductUpdate = Omit<
   ProductCreate,
   'sku' | 'price' | 'stock' | 'copyFromId'
 > & {
   sortOrder?: number | null;
+
+  /** `null` значи „не пипай цената“ (Р201). Задължително, за да не се забрави. */
+  pricing: CenaZaZapis | null;
 };
 
 /**

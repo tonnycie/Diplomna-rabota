@@ -68,7 +68,6 @@
   padding-top: 10px;
 }
 
-.prod-danni__pole > input,
 .prod-danni__pole > div {
   flex: 1 1 180px;
   max-width: 300px;
@@ -76,6 +75,56 @@
 
 .prod-danni__pole .prod-strana__vrazka {
   margin-top: 6px;
+}
+
+/* Надписът на групата с двете дати. Като етикет изглежда, но не е: етикет без
+   свое поле не води никъде. */
+.prod-danni__nadpis {
+  flex: 0 0 180px;
+  padding-top: 10px;
+}
+
+.prod-danni__dati {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prod-danni__data {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+}
+
+.prod-danni__data > .forma__greshka {
+  grid-column: 2;
+  margin-top: 6px;
+}
+
+.prod-danni__panel .forma__greshka,
+.prod-danni__panel .forma__podskazka {
+  line-height: 1.5;
+}
+
+.prod-danni__pole .forma__vhod + .forma__greshka {
+  margin-top: 6px;
+}
+
+.prod-danni__pole .prod-strana__vrazka ~ .forma__podskazka {
+  margin-top: 6px;
+}
+
+.prod-danni__sastoyanie {
+  margin: 6px 0 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.prod-danni__sastoyanie--vazhi {
+  color: var(--success);
+  font-weight: 600;
 }
 
 @container (width < 520px) {

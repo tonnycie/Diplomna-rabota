@@ -1,25 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { otmestvane } from '@shared/ostavashto';
 
+import { ApiError } from '../api/client';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { redaktirayProdukt, vzemiProdukt } from '../api/produkti';
 import type { ProductDetail, ProductUpdate } from '../api/produkti';
 import { ROLES, useAuth } from '../auth/AuthProvider';
+import { cenaZaZapis, kamPole, otPole } from '../cenaVPole';
+import type { CeniVPoleta } from '../cenaVPole';
 import { PazachNaPromenite } from '../components/PazachNaPromenite';
 import { VizualenRedaktor } from '../components/VizualenRedaktor';
 import { obnoviProduktite } from '../hooks/useVrashtane';
 import { imaPromeni, sley } from '../slivaneNaForma';
 import { imaStranicaVMagazina, kamProdukt } from '../vitrina';
-import { ProduktDanni } from './ProduktDanni';
+import { NEPALNA_DATA, ProduktDanni } from './ProduktDanni';
 import { ProduktRedaktiraneLenta } from './ProduktRedaktiraneLenta';
 import { ProduktSekciya } from './ProduktSekciya';
 import '../components/templates/FormPage.css';
 import './TaksonomiyaForma.css';
 import './ProduktRedaktirane.css';
 
-/** Полетата, които страницата вече променя. Всяко друго се връща непроменено (Р199). */
-interface Stoynosti {
+/**
+ * Полетата, които страницата вече променя. Всяко друго се връща непроменено (Р199).
+ * Имената са като тези на грешките от сървъра: по тях отказът намира полето си.
+ */
+interface Stoynosti extends CeniVPoleta {
   name: string;
   description: string;
   shortDescription: string;
@@ -30,6 +38,10 @@ function otZapisa(produkt: ProductDetail | null): Stoynosti {
     name: produkt?.name ?? '',
     description: produkt?.description ?? '',
     shortDescription: produkt?.shortDescription ?? '',
+    price: kamPole(produkt?.pricing?.price ?? null),
+    salePrice: kamPole(produkt?.pricing?.salePrice ?? null),
+    saleFrom: produkt?.pricing?.saleFrom ?? '',
+    saleTo: produkt?.pricing?.saleTo ?? '',
   };
 }
 
@@ -37,11 +49,17 @@ function otZapisa(produkt: ProductDetail | null): Stoynosti {
  * Записът презаписва целия продукт: пропуснато поле се изчиства. Затова всичко, което
  * страницата още не показва, се връща, каквото е дошло. Списъкът е изписан, за да спре
  * билдът, ако `ProductUpdate` получи ново поле.
+ *
+ * Само цената е наопаки: непипната, тя не се праща (Р201). Докато страницата стои
+ * отворена, колега може да я е сменил.
  */
 function kamZayavka(
   produkt: ProductDetail,
-  { name, description, shortDescription }: Stoynosti,
+  osnova: Stoynosti,
+  stoynosti: Stoynosti,
 ): ProductUpdate {
+  const { name, description, shortDescription } = stoynosti;
+
   return {
     name,
     slug: produkt.slug,
@@ -64,7 +82,30 @@ function kamZayavka(
     engravingExtraDays: produkt.engravingExtraDays,
     tagIds: produkt.tagIds,
     sortOrder: produkt.sortOrder,
+    pricing: produkt.pricing && cenaZaZapis(osnova, stoynosti),
   };
+}
+
+/**
+ * Двете неща, които сървърът не може да види: нечетимото число и непълната дата. И
+ * двете биха стигнали до него като празни, а празно „От“ значи „от сега“ (Р201).
+ */
+function nechetimi(stoynosti: Stoynosti, stranitsa: HTMLElement): Record<string, string> {
+  const greshki: Record<string, string> = {};
+
+  for (const pole of ['price', 'salePrice'] as const) {
+    if (otPole(stoynosti[pole]) === undefined) {
+      greshki[pole] = 'Напиши число, например 65.45.';
+    }
+  }
+
+  for (const pole of stranitsa.querySelectorAll<HTMLInputElement>('input[type="date"]')) {
+    if (pole.validity.badInput) {
+      greshki[pole.name] = NEPALNA_DATA;
+    }
+  }
+
+  return greshki;
 }
 
 interface ProduktRedaktiraneProps {
@@ -73,9 +114,9 @@ interface ProduktRedaktiraneProps {
 }
 
 /**
- * „Редактиране на продукт“. Работят заглавието, постоянната връзка и двете описания;
- * другите секции са само вид (Р194) и проработват една по една, всяка със своя
- * задача, от старата форма в `ProduktForm.tsx`.
+ * „Редактиране на продукт“. Работят заглавието, постоянната връзка, двете описания и
+ * цената в „Данни за продукт“ (Р201); другите секции са само вид (Р194) и проработват
+ * една по една, всяка със своя задача, от старата форма в `ProduktForm.tsx`.
  */
 export function ProduktRedaktirane({ isNew = false }: ProduktRedaktiraneProps) {
   const { id, originalId } = useParams();
@@ -83,7 +124,7 @@ export function ProduktRedaktirane({ isNew = false }: ProduktRedaktiraneProps) {
   // Друг продукт е друга форма: без ключовете написаното за единия би се сляло със
   // записа на другия.
   return isNew || !id ? (
-    <Stranica key={originalId ?? 'nov'} produkt={null} />
+    <Stranica key={originalId ?? 'nov'} produkt={null} clockOffset={0} />
   ) : (
     <SProcheten key={id} id={id} />
   );
@@ -113,10 +154,21 @@ function SProcheten({ id }: { id: string }) {
     );
   }
 
-  return <Stranica produkt={zapis.data} />;
+  return (
+    <Stranica
+      produkt={zapis.data}
+      clockOffset={otmestvane(zapis.data.serverNow, zapis.dataUpdatedAt)}
+    />
+  );
 }
 
-function Stranica({ produkt }: { produkt: ProductDetail | null }) {
+interface StranicaProps {
+  produkt: ProductDetail | null;
+  /** С колко часовникът на сървъра е пред този на машината, в ms. */
+  clockOffset: number;
+}
+
+function Stranica({ produkt, clockOffset }: StranicaProps) {
   const kesh = useQueryClient();
   const { hasRole } = useAuth();
   const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
@@ -130,6 +182,8 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
   });
   const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
+
+  const strana = useRef<HTMLDivElement>(null);
 
   // `isPending` идва с едно рисуване по-късно и двоен клик го изпреварва.
   const patuva = useRef(false);
@@ -166,6 +220,29 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
       Object.fromEntries(Object.entries(predishni).filter(([pole]) => !(pole in promyana))));
   }
 
+  function smeniGreshkata(pole: string, greshka: string | null) {
+    setPoPoleta(({ [pole]: _stara, ...drugi }) =>
+      greshka ? { ...drugi, [pole]: greshka } : drugi);
+  }
+
+  /**
+   * Спрян или отказан запис. Бутонът е горе вдясно, а полето може да е извън екрана,
+   * затова освен съобщението до бутона и фокусът отива в първото поле с грешка.
+   */
+  function pokazhi(greshki: Record<string, string>, saobshtenie: string) {
+    // `flushSync`, защото датите може да са затворени: полето трябва вече да го има.
+    flushSync(() => {
+      setPoPoleta(greshki);
+      setProblem(saobshtenie);
+    });
+
+    strana.current
+      ?.querySelector<HTMLElement>(
+        '[aria-invalid="true"], [data-greshka] :is([contenteditable="true"], textarea)',
+      )
+      ?.focus();
+  }
+
   function pokazhiOtkaza(greshka: unknown) {
     const greshki = greshkiPoPoleta(greshka);
 
@@ -174,24 +251,33 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
       .filter(([pole]) => !(pole in stoynosti))
       .map(([, prichina]) => prichina);
 
-    setPoPoleta(greshki);
-    setProblem(
-      [
-        opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'),
-        ...drugi,
-      ].join(' '),
+    const obshto = opishiGreshka(
+      greshka,
+      'Продуктът го няма — някой го е изтрил междувременно.',
     );
+
+    // Отказ без поле, защото зависи и от записаното. Човекът пак трябва да види коя
+    // дата да смени.
+    if (greshka instanceof ApiError && greshka.code === 'product.sale_end_passed') {
+      greshki['saleTo'] = obshto;
+    }
+
+    pokazhi(greshki, [obshto, ...drugi].join(' '));
   }
 
   const obnovi = useMutation({
-    mutationFn: ({ zapis, izprateni }: { zapis: ProductDetail; izprateni: Stoynosti }) =>
-      redaktirayProdukt(zapis.id, kamZayavka(zapis, izprateni)),
+    mutationFn: ({ id, telo }: { id: string; telo: ProductUpdate; izprateni: Stoynosti }) =>
+      redaktirayProdukt(id, telo),
 
     // Без мрежа иначе заявката чака мълчаливо и бутонът стои на „Записва…“.
     networkMode: 'always',
     onSuccess: async (rezultat, { izprateni }) => {
       setPoPoleta({});
       priemi(rezultat, izprateni);
+
+      // След приемането: така ефектът горе вижда вече приетия запис. Часът на сървъра
+      // идва със записа и редът под датите е верен веднага.
+      kesh.setQueryData(['produkt', rezultat.id], rezultat);
 
       await obnoviProduktite(kesh, [rezultat.id]);
     },
@@ -202,17 +288,29 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
   });
 
   function zapishi(zapis: ProductDetail) {
-    if (patuva.current) {
+    if (patuva.current || !strana.current) {
+      return;
+    }
+
+    const greshki = nechetimi(stoynosti, strana.current);
+
+    if (Object.keys(greshki).length > 0) {
+      pokazhi(greshki, 'Провери полетата в „Данни за продукт“.');
+
       return;
     }
 
     patuva.current = true;
     setProblem(null);
-    obnovi.mutate({ zapis, izprateni: stoynosti });
+    obnovi.mutate({
+      id: zapis.id,
+      telo: kamZayavka(zapis, osnova, stoynosti),
+      izprateni: stoynosti,
+    });
   }
 
   return (
-    <div className="prod-strana">
+    <div className="prod-strana" ref={strana}>
       <PazachNaPromenite dirty={promeneno} />
 
       <header className="prod-strana__glava">
@@ -258,7 +356,7 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
           </div>
 
           <ProduktSekciya title="Описание на продукта" active>
-            <div className="prod-strana__telo">
+            <div className="prod-strana__telo" data-greshka={poPoleta['description']}>
               <VizualenRedaktor
                 label="Описание на продукта"
                 value={stoynosti.description}
@@ -272,7 +370,7 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
           </ProduktSekciya>
 
           <ProduktSekciya title="Кратко описание на продукта" active>
-            <div className="prod-strana__telo">
+            <div className="prod-strana__telo" data-greshka={poPoleta['shortDescription']}>
               <VizualenRedaktor
                 label="Кратко описание на продукта"
                 value={stoynosti.shortDescription}
@@ -288,7 +386,16 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
               вижда. */}
           <ProduktSekciya title="SEO" />
 
-          <ProduktDanni />
+          <ProduktDanni
+            product={produkt}
+            clockOffset={clockOffset}
+            values={stoynosti}
+            saved={osnova}
+            errors={poPoleta}
+            editable={mozheDaPishe}
+            onChange={postavi}
+            onErrorChange={smeniGreshkata}
+          />
         </div>
 
         <ProduktRedaktiraneLenta
@@ -298,6 +405,9 @@ function Stranica({ produkt }: { produkt: ProductDetail | null }) {
                 type="button"
                 className="forma__but forma__but--glaven"
                 disabled={!produkt || !promeneno || obnovi.isPending}
+                // Както при „Отказ“ под датите: инак съобщението за непълна дата избутва
+                // бутона изпод мишката и кликът се губи.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => produkt && zapishi(produkt)}
               >
                 {obnovi.isPending ? 'Записва…' : 'Обновяване'}
