@@ -342,8 +342,9 @@ SEO, много-към-много с продукт — и се различав
 | `CategoryId` | `uniqueidentifier` | `Restrict` |
 | `BrandId` | `uniqueidentifier` | `Restrict` |
 | `ProductSeriesId` | `uniqueidentifier?` | `Restrict` |
-| `ShortDescription` | `nvarchar(600)` | двата реда до цената |
-| `Description` | `nvarchar(max)` | минава през белия списък при запис |
+| `ShortDescription` | `nvarchar(max)` | под цената; HTML през същия бял списък като `Description` (Р198) |
+| `ShortDescriptionText` | `nvarchar(2000)` | видимият му текст, за търсенето и за разметката към Google; двете се сменят само заедно |
+| `Description` | `nvarchar(max)` | минава през белия списък при запис; `<!--more-->` е „Прочети повече“ (Р197) |
 | `MetaTitle`, `MetaDescription` | `nvarchar(200)?`, `nvarchar(400)?` | |
 | `ManufacturerName` | `nvarchar(200)` | GPSR, чл. 19 |
 | `ManufacturerAddress` | `nvarchar(300)` | GPSR, чл. 19 |
@@ -359,6 +360,10 @@ SEO, много-към-много с продукт — и се различав
 | `CreatedAt`, `UpdatedAt` | `datetimeoffset` | |
 
 `Kind` и `Status` като низове, по същата причина като `InputKind` и `TagKind`.
+
+До `M0019_ShortDescriptionHtml` краткото описание беше чист текст до 600 знака.
+Миграцията го пази в `ShortDescriptionText` и го превръща в `<p>…</p>`. Обратната
+посока връща текста без форматирането, отрязан на 600.
 
 `ProductNumbers` е без кеш (`NO CACHE`): с него рестарт на SQL Server прескача
 десетки номера. Продуктите отпреди `M0017` са номерирани по `CreatedAt`, после по

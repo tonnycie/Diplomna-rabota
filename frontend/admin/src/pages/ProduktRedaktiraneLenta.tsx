@@ -1,11 +1,23 @@
+import type { ReactNode } from 'react';
+
 import { Ikona } from '../components/Ikona';
 import { ProduktSekciya } from './ProduktSekciya';
 
-/** Осемте секции вдясно, в реда от образеца на собственика (Р194). */
-export function ProduktRedaktiraneLenta() {
+interface ProduktRedaktiraneLentaProps {
+  /** Бутонът „Обновяване“; без право на запис го няма. */
+  update: ReactNode;
+  /** Съобщенията под него. */
+  notes: ReactNode;
+}
+
+/**
+ * Осемте секции вдясно, в реда от образеца на собственика (Р194). От тях работи само
+ * „Обновяване“ (Р199).
+ */
+export function ProduktRedaktiraneLenta(props: ProduktRedaktiraneLentaProps) {
   return (
     <aside className="prod-strana__dyasno">
-      <Publikuvane />
+      <Publikuvane {...props} />
       <Izobrazhenie />
       <Galeriya />
       <Galeriya360 />
@@ -44,10 +56,10 @@ const REDOVE_ZA_PUBLIKUVANE = [
   },
 ];
 
-function Publikuvane() {
+function Publikuvane({ update, notes }: ProduktRedaktiraneLentaProps) {
   return (
-    <ProduktSekciya title="Публикуване">
-      <div className="prod-strana__telo">
+    <ProduktSekciya title="Публикуване" active>
+      <div className="prod-strana__telo" inert>
         {REDOVE_ZA_PUBLIKUVANE.map(({ label, value, path }) => (
           <p key={label} className="prod-strana__s-ikona">
             <Ikona path={path} />
@@ -61,27 +73,27 @@ function Publikuvane() {
         ))}
       </div>
 
-      <p className="prod-strana__seo">
+      <p className="prod-strana__seo" inert>
         <Ikona path="M4 20v-7M9.5 20V9M15 20v-6M20.5 20V5" />
         SEO: — / 100
       </p>
 
       <div className="prod-strana__deystviya">
-        <button type="button" className="prod-strana__vrazka">
+        <button type="button" className="prod-strana__vrazka" inert>
           Копиране като нова чернова
         </button>
-        <button type="button" className="prod-strana__vrazka prod-strana__vrazka--opasno">
+        <button type="button" className="prod-strana__vrazka prod-strana__vrazka--opasno" inert>
           Преместване в кошчето
         </button>
 
         <div className="prod-strana__butoni">
-          <button type="button" className="forma__but">
+          <button type="button" className="forma__but" inert>
             Преглед
           </button>
-          <button type="button" className="forma__but forma__but--glaven">
-            Обновяване
-          </button>
+          {update}
         </div>
+
+        {notes}
       </div>
     </ProduktSekciya>
   );

@@ -121,6 +121,10 @@
 
 .prod-strana__link {
   overflow-wrap: anywhere;
+}
+
+/* Без страница в магазина адресът е текст и не бива да прилича на връзка. */
+a.prod-strana__link {
   text-decoration: underline;
   text-decoration-color: var(--line);
   text-underline-offset: 3px;
@@ -128,9 +132,10 @@
 
 /* --- Секцията --- */
 
+/* `clip`, а не `hidden`: иначе лентата на редактора вътре не може да се залепи за екрана. */
 .prod-strana__sekciya {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--line2);
   border-radius: var(--radius);
   background: var(--white);
@@ -210,6 +215,11 @@
   gap: 8px;
   align-self: flex-end;
   margin-top: 8px;
+}
+
+/* Празният не заема място, но остава за екранния четец. */
+.prod-strana__uspeh:empty {
+  position: absolute;
 }
 
 /* --- Снимките --- */

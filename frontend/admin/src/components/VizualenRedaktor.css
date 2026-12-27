@@ -51,32 +51,45 @@
   font-weight: 600;
 }
 
+/* `clip`, а не `hidden`: реже ъглите по същия начин, но не спира залепената лента. */
 .viz-redaktor__ramka {
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--line2);
   border-radius: var(--radius);
 }
 
+/* Залепена за горния край на екрана, докато се превърта покрай дълъг текст. */
 .viz-redaktor__lenta {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
+  align-items: center;
+  padding: 8px 4px;
   border-bottom: 1px solid var(--line2);
   background: var(--card2);
 }
 
+/* Всички бутони са на един ред. Свиват се до 24 px, а на по-тесен екран се превърта
+   самият ред, както менютата на „Продукти“. „На цял екран“ е извън него и се вижда
+   винаги. Полето от 5 px и същото назад пазят рамката на фокуса да не се реже. */
 .viz-redaktor__red {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1;
   align-items: center;
-  gap: 2px;
+  min-width: 0;
+  margin: -5px 0 -5px -4px;
+  padding: 5px 0 5px 4px;
+  overflow-x: auto;
+  scroll-padding-inline: 5px;
+  scrollbar-width: thin;
 }
 
 .viz-redaktor__stil {
+  flex: none;
   height: 30px;
-  margin-right: 4px;
-  padding: 0 8px;
+  margin-right: 2px;
+  padding: 0 2px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--white);
@@ -87,9 +100,10 @@
 
 .viz-redaktor__but {
   display: inline-flex;
+  flex: 0 1 32px;
   align-items: center;
   justify-content: center;
-  width: 30px;
+  min-width: 24px;
   height: 30px;
   padding: 0;
   border: 1px solid transparent;
@@ -104,36 +118,115 @@
   background: var(--white);
 }
 
-/* Няма какво да се отмени или повтори. */
-.viz-redaktor__but--bled {
+.viz-redaktor__but:disabled {
   color: var(--line);
-}
-
-.viz-redaktor__but--shirok {
-  width: 42px;
+  cursor: default;
 }
 
 .viz-redaktor__but--kray {
+  flex-shrink: 0;
+  flex-basis: 28px;
   margin-left: auto;
 }
 
+.viz-redaktor__but--shirok {
+  flex-basis: 42px;
+  min-width: 30px;
+}
+
+/* Чертата под буквата показва цвета под курсора. */
+.viz-redaktor__cvyat {
+  display: inline-flex;
+  border-bottom: 3px solid;
+  line-height: 0;
+}
+
+/* Страницата знае за залепената лента: курсорът, преместен със стрелките, спира под нея,
+   а не зад нея. */
+html:has(.viz-redaktor) {
+  scroll-padding-top: 56px;
+}
+
+/* --- Полето --- */
+
+/* Без цвят и шрифт: те идват от `tekst-html.css`, общ с магазина. Зададени и
+   тук, печели редът, в който файловете са се заредили. */
 .viz-redaktor__pole {
   display: block;
   width: 100%;
   min-height: 150px;
+  max-height: 420px;
   padding: 12px 14px;
+  overflow-y: auto;
   border: 0;
   background: var(--white);
-  color: var(--ink);
-  font-family: var(--font-text);
-  font-size: 14px;
-  line-height: 1.6;
   outline: none;
   resize: vertical;
 }
 
 .viz-redaktor--visok .viz-redaktor__pole {
   min-height: 320px;
+  max-height: 640px;
+}
+
+.viz-redaktor__pole--kod {
+  height: 320px;
+  color: var(--ink);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Фокусът е по рамката, не по полето. С двата класа: правилото в `base.css`
+   важи и за него, а редът на файловете не е сигурен. */
+.viz-redaktor .viz-redaktor__pole:focus-visible {
+  outline: none;
+  border-radius: 0;
+}
+
+.viz-redaktor__ramka:has(.viz-redaktor__pole:focus-visible) {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+/* Маркерът „Прочети повече“ (Р197). */
+.viz-redaktor__pole [data-poveche] {
+  position: relative;
+  height: 0;
+  margin: 1em 0;
+  border-top: 2px dashed var(--line);
+}
+
+.viz-redaktor__pole [data-poveche]::after {
+  content: 'Прочети повече';
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  padding: 0 10px;
+  background: var(--white);
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 20px;
+  translate: -50% 0;
+}
+
+/* Избрани са самият маркер или линията. */
+.viz-redaktor__pole .ProseMirror-selectednode {
+  outline: 2px solid var(--ink);
+  outline-offset: 6px;
+}
+
+/* --- Под полето --- */
+
+.viz-redaktor__pat {
+  min-height: 27px;
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line2);
+  background: var(--white);
+  color: var(--ink2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .viz-redaktor__dolu {
@@ -146,4 +239,205 @@
   background: var(--card2);
   color: var(--ink2);
   font-size: 12px;
+}
+
+/* --- Прозорците --- */
+
+.viz-redaktor__palitra {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: 0 8px 24px rgb(20 20 19 / 12%);
+  font-size: 13px;
+}
+
+/* Над връзка в текста: адресът ѝ и бутоните за нея. */
+.viz-redaktor__vrazka {
+  position: fixed;
+  inset: auto;
+  max-width: min(440px, calc(100vw - 12px));
+  margin: 0;
+  padding: 5px 6px 5px 11px;
+  overflow: visible;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--white);
+  box-shadow: 0 6px 18px rgb(20 20 19 / 14%);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Не направо: зададен на самото прозорче, `display` го показва и затворено. */
+.viz-redaktor__vrazka:popover-open {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.viz-redaktor__vrazka .viz-redaktor__but {
+  flex: none;
+  width: 30px;
+}
+
+.viz-redaktor__vrazka-adres {
+  min-width: 0;
+  margin-right: 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+a.viz-redaktor__vrazka-adres {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.viz-redaktor__nov-adres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: min(420px, calc(100vw - 32px));
+  gap: 6px;
+  padding: 3px 2px 3px 0;
+}
+
+.viz-redaktor__nov-adres .forma__vhod {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+  padding: 7px 10px;
+}
+
+.viz-redaktor__nov-adres .forma__but {
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+.viz-redaktor__nov-adres .forma__greshka {
+  flex: 1 1 100%;
+}
+
+.viz-redaktor__cvetove {
+  display: flex;
+  gap: 8px;
+}
+
+.viz-redaktor__cvetove button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.viz-redaktor__cvetove button[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.viz-redaktor__drug {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+
+.viz-redaktor__drug input {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  vertical-align: middle;
+}
+
+.viz-redaktor__dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.viz-redaktor__dialog h2 {
+  margin-bottom: 14px;
+}
+
+.viz-redaktor__dialog .forma__dialog-butoni {
+  margin-top: 16px;
+}
+
+/* С двата класа: `.forma__dialog p` иначе я прави сива. */
+.viz-redaktor__dialog .forma__greshka {
+  margin: 0;
+  color: var(--error);
+  font-size: 12.5px;
+}
+
+.viz-redaktor__forma {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.viz-redaktor__znatsi {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 4px;
+}
+
+.viz-redaktor__znatsi button {
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--white);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.viz-redaktor__znatsi button:hover {
+  background: var(--cream);
+}
+
+/* --- На цял екран --- */
+
+.viz-redaktor--tsyal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  background: var(--card2);
+}
+
+/* В по-стари браузъри `container-type` хваща `position: fixed` вътре в себе си и
+   целият екран би бил голям колкото страницата. */
+.prod-strana:has(.viz-redaktor--tsyal) {
+  container-type: normal;
+}
+
+/* Там се превърта само полето и лентата няма къде да отиде. */
+.viz-redaktor--tsyal .viz-redaktor__lenta {
+  position: static;
+}
+
+.viz-redaktor--tsyal .viz-redaktor__ramka {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.viz-redaktor--tsyal .viz-redaktor__ramka > div:has(> .viz-redaktor__pole) {
+  flex: 1;
+  min-height: 0;
+}
+
+.viz-redaktor--tsyal .viz-redaktor__pole {
+  height: 100%;
+  max-height: none;
 }
