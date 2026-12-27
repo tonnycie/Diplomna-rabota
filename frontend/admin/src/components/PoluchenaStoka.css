@@ -1,0 +1,20 @@
+.poluchena__poleta {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.poluchena .forma__dve {
+  align-items: end;
+}
+
+/* Подравнени отдолу са само докато няма отказ: иначе съобщението под едното поле
+   избутва другото. */
+.poluchena .forma__dve:has(.forma__greshka) {
+  align-items: start;
+}
+
+.poluchena .forma__podskazka {
+  line-height: 1.5;
+}

@@ -11,8 +11,8 @@ interface UseVrashtaneOptions {
 
 /**
  * Обновява всичко, което показва тези продукти, след път до кошчето или
- * обратно и след запис от формата. Местата са четири, а `staleTime` е 30
- * секунди и забравено място би показвало старото.
+ * обратно, след запис от формата и след движение в склада. Местата са няколко, а
+ * `staleTime` е 30 секунди и забравено място би показвало старото.
  */
 export function obnoviProduktite(kesh: QueryClient, ids: string[]) {
   return Promise.all(
@@ -20,6 +20,7 @@ export function obnoviProduktite(kesh: QueryClient, ids: string[]) {
       ['produkti'],
       ...ids.map((id) => ['produkt', id]),
       ['sklad'],
+      ['dvizheniya'],
       ['produkti-za-savmestimost'],
     ].map((queryKey) => kesh.invalidateQueries({ queryKey })),
   );

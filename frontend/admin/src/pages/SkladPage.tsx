@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { evro } from '@shared/pari';
 
 import { opishiGreshka } from '../api/greshki';
 import { kogaTochno } from '../api/porachki';
@@ -7,12 +9,15 @@ import {
   IMENA_NA_DVIZHENIYA,
   korigiray,
   otpishi,
+  sasZnak,
   vzemiDvizheniya,
   vzemiSklada,
 } from '../api/sklad';
 import type { StockRow } from '../api/sklad';
+import { PoluchenaStoka } from '../components/PoluchenaStoka';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
+import { obnoviProduktite } from '../hooks/useVrashtane';
 
 import '../components/templates/FormPage.css';
 import './TaksonomiyaForma.css';
@@ -23,14 +28,19 @@ const GOLEMINA = 50;
 export function SkladPage() {
   const opashka = useQueryClient();
 
-  const [tarsene, setTarsene] = useState('');
-  const [igla, setIgla] = useState('');
+  // Адресът само отваря екрана: `q` попълва търсенето, а `dvizheniya` показва книгата на
+  // един вариант. Оттам нататък екранът си е свой.
+  const [adres] = useSearchParams();
+  const [tarsene, setTarsene] = useState(() => adres.get('q') ?? '');
+  const [igla, setIgla] = useState(() => tarsene.trim());
+  const [chaka, setChaka] = useState(() => adres.get('dvizheniya'));
   const [filtar, setFiltar] = useState<'' | 'low' | 'out'>('');
   const [stranica, setStranica] = useState(1);
   const [problem, setProblem] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ red: StockRow; vid: 'korekciya' | 'otpisvane' } | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<{
+    red: StockRow;
+    vid: 'korekciya' | 'otpisvane' | 'dostavka';
+  } | null>(null);
   const [istoriya, setIstoriya] = useState<StockRow | null>(null);
 
   useEffect(() => {
@@ -42,7 +52,7 @@ export function SkladPage() {
     return () => window.clearTimeout(chasovnik);
   }, [tarsene]);
 
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error, isPlaceholderData } = useQuery({
     queryKey: ['sklad', igla, filtar, stranica],
     queryFn: () =>
       vzemiSklada({
@@ -54,6 +64,13 @@ export function SkladPage() {
       }),
     placeholderData: keepPreviousData,
   });
+
+  // Веднъж, при първия прочетен списък. Вариант, който не е в него (в кошчето или при
+  // изчерпаните продукти), просто не се отваря.
+  if (chaka !== null && data && !isPlaceholderData) {
+    setChaka(null);
+    setIstoriya(data.items.find((red) => red.productVariantId === chaka) ?? null);
+  }
 
   const columns: TableColumn<StockRow>[] = [
     {
@@ -73,9 +90,19 @@ export function SkladPage() {
     },
     {
       key: 'stock',
-      header: 'Наличност',
+      header: 'За продажба',
       align: 'right',
-      render: (red) => <strong>{red.stock}</strong>,
+      render: (red) =>
+        red.trackStock ? (
+          <>
+            <strong>{red.stock}</strong>
+            {red.reserved !== null && red.reserved > 0 && (
+              <div className="por-sp__drebno">+{red.reserved} запазени</div>
+            )}
+          </>
+        ) : (
+          <span className="por-sp__drebno">не се следи</span>
+        ),
     },
     {
       key: 'threshold',
@@ -83,9 +110,9 @@ export function SkladPage() {
       align: 'right',
       render: (red) =>
         red.lowStockThreshold === null ? (
-          // Вариант без праг НЕ се следи (Р150) — и това се казва, вместо да
-          // се показва нула, която изглежда като праг.
-          <span className="por-sp__drebno">не се следи</span>
+          // Казва се с думи, вместо да се показва нула, която изглежда като
+          // праг. „Не се следи“ вече значи друго: че бройките не се броят (Р207).
+          <span className="por-sp__drebno">без праг</span>
         ) : (
           red.lowStockThreshold
         ),
@@ -100,21 +127,33 @@ export function SkladPage() {
       header: '',
       align: 'right',
       render: (red) => (
-        <>
+        <div className="por-sp__deystviya">
+          {/* Без следене сървърът отказва и трите. Движенията остават: те обясняват
+              какво е било. */}
           <button
             type="button"
             className="forma__but forma__but--tih"
+            disabled={!red.trackStock}
+            onClick={() => setDialog({ red, vid: 'dostavka' })}
+          >
+            Получена стока
+          </button>
+          <button
+            type="button"
+            className="forma__but forma__but--tih"
+            disabled={!red.trackStock}
             onClick={() => setDialog({ red, vid: 'korekciya' })}
           >
             Коригирай
-          </button>{' '}
+          </button>
           <button
             type="button"
             className="forma__but forma__but--tih"
+            disabled={!red.trackStock}
             onClick={() => setDialog({ red, vid: 'otpisvane' })}
           >
             Отпиши
-          </button>{' '}
+          </button>
           <button
             type="button"
             className="forma__but forma__but--tih"
@@ -122,7 +161,7 @@ export function SkladPage() {
           >
             Движения
           </button>
-        </>
+        </div>
       ),
     },
   ];
@@ -137,7 +176,7 @@ export function SkladPage() {
 
       <DataTablePage
         title="Склад"
-        description="Наличността по вариант. Всяко число тук може да бъде обяснено с ред от книгата на движенията — затова корекцията иска причина."
+        description="Бройките за продажба по вариант. Всяко число тук може да бъде обяснено с ред от книгата на движенията — затова корекцията иска причина."
         filters={
           <select
             className="por-sp__filtar"
@@ -177,7 +216,17 @@ export function SkladPage() {
         }
       />
 
-      {dialog !== null && (
+      {dialog?.vid === 'dostavka' && (
+        <PoluchenaStoka
+          productId={dialog.red.productId}
+          variantId={dialog.red.productVariantId}
+          title={imeNaReda(dialog.red)}
+          onShelf={dialog.red.onShelf ?? 0}
+          onClose={() => setDialog(null)}
+        />
+      )}
+
+      {dialog !== null && dialog.vid !== 'dostavka' && (
         <DvizhenieDialog
           red={dialog.red}
           vid={dialog.vid}
@@ -185,9 +234,10 @@ export function SkladPage() {
           onGotovo={() => {
             setDialog(null);
             setProblem(null);
-            void opashka.invalidateQueries({ queryKey: ['sklad'] });
           }}
           onProblem={setProblem}
+          // И при отказ: „наличността се промени“ значи, че редът на екрана е стар.
+          onSettled={() => void obnoviProduktite(opashka, [dialog.red.productId])}
         />
       )}
 
@@ -196,6 +246,12 @@ export function SkladPage() {
       )}
     </>
   );
+}
+
+function imeNaReda(red: StockRow): string {
+  return red.variantLabel === null
+    ? red.productName
+    : `${red.productName} · ${red.variantLabel}`;
 }
 
 /**
@@ -234,9 +290,9 @@ function SkladZnak({ red }: { red: StockRow }) {
 /**
  * Диалогът за ръчно движение.
  *
- * Корекцията иска ЖЕЛАНАТА наличност (Р144): човек, който брои склада, знае
- * колко е преброил, не колко е разликата. Отписването иска брой — то е друг
- * въпрос: „стоката я няма“, не „сбъркали сме броенето“.
+ * Корекцията иска ПРЕБРОЕНОТО на рафта (Р205): човек, който брои склада, знае
+ * колко е преброил, не колко е разликата и не колко от него е обещано. Отписването
+ * иска брой — то е друг въпрос: „стоката я няма“, не „сбъркали сме броенето“.
  *
  * И двете искат ПРИЧИНА. Причина, която не е задължителна, не се попълва — а
  * корекция без причина е загадка след месец.
@@ -247,26 +303,32 @@ function DvizhenieDialog({
   onOtkaz,
   onGotovo,
   onProblem,
+  onSettled,
 }: {
   red: StockRow;
   vid: 'korekciya' | 'otpisvane';
   onOtkaz: () => void;
   onGotovo: () => void;
   onProblem: (tekst: string) => void;
+  onSettled: () => void;
 }) {
-  const [chislo, setChislo] = useState(vid === 'korekciya' ? red.stock : 1);
+  // Числото от отварянето на диалога: списъкът отзад се опреснява сам, докато човекът
+  // брои.
+  const [naRafta] = useState(red.onShelf);
+  const [chislo, setChislo] = useState(vid === 'korekciya' ? (naRafta ?? 0) : 1);
   const [prichina, setPrichina] = useState('');
 
   const zapis = useMutation({
     mutationFn: () =>
       vid === 'korekciya'
-        ? korigiray(red.productVariantId, chislo, prichina.trim())
+        ? korigiray(red.productVariantId, chislo, prichina.trim(), naRafta)
         : otpishi(red.productVariantId, chislo, prichina.trim()),
     onSuccess: onGotovo,
     onError: (greshka) => {
       onProblem(opishiGreshka(greshka));
       onOtkaz();
     },
+    onSettled,
   });
 
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -278,8 +340,7 @@ function DvizhenieDialog({
     dialogRef.current?.showModal();
   }, []);
 
-  const imeto =
-    red.variantLabel === null ? red.productName : `${red.productName} · ${red.variantLabel}`;
+  const imeto = imeNaReda(red);
 
   return (
     <dialog className="taks-forma__dialog" ref={dialogRef} onClose={onOtkaz} aria-label={imeto}>
@@ -289,7 +350,10 @@ function DvizhenieDialog({
         </h2>
 
         <p className="forma__opisanie">
-          {imeto} — сега {red.stock} бр.
+          {imeto}.{' '}
+          {vid === 'korekciya'
+            ? raftat(naRafta, red.reserved)
+            : `За продажба: ${red.stock} бр.`}
         </p>
 
         <label className="forma__pole">
@@ -341,6 +405,15 @@ function DvizhenieDialog({
   );
 }
 
+/** Какво трябва да намери човекът на рафта, преди да започне да брои. */
+function raftat(onShelf: number | null, reserved: number | null): string {
+  const chakat = reserved
+    ? `, от тях ${reserved} ${reserved === 1 ? 'чака' : 'чакат'} изпращане`
+    : '';
+
+  return `На рафта трябва да има ${onShelf}${chakat}.`;
+}
+
 /** Историята на ЕДИН вариант — книгата, прочетена отзад напред. */
 function IstoriyaDialog({ red, onZatvori }: { red: StockRow; onZatvori: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -354,8 +427,7 @@ function IstoriyaDialog({ red, onZatvori }: { red: StockRow; onZatvori: () => vo
     queryFn: () => vzemiDvizheniya(red.productVariantId),
   });
 
-  const imeto =
-    red.variantLabel === null ? red.productName : `${red.productName} · ${red.variantLabel}`;
+  const imeto = imeNaReda(red);
 
   return (
     <dialog
@@ -387,7 +459,7 @@ function IstoriyaDialog({ red, onZatvori }: { red: StockRow; onZatvori: () => vo
                 <th>Какво</th>
                 <th>Защо</th>
                 <th className="por-det__dyasno">Промяна</th>
-                <th className="por-det__dyasno">След</th>
+                <th className="por-det__dyasno">За продажба</th>
               </tr>
             </thead>
             <tbody>
@@ -399,6 +471,16 @@ function IstoriyaDialog({ red, onZatvori }: { red: StockRow; onZatvori: () => vo
                   </td>
                   <td>
                     {dvizhenie.orderNumber !== null && <div>{dvizhenie.orderNumber}</div>}
+                    {(dvizhenie.supplierName !== null || dvizhenie.unitCost !== null) && (
+                      <div>
+                        {[
+                          dvizhenie.supplierName,
+                          dvizhenie.unitCost === null ? null : `${evro(dvizhenie.unitCost)} за брой`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    )}
                     {dvizhenie.reason !== null && (
                       <div className="por-sp__drebno">{dvizhenie.reason}</div>
                     )}
@@ -407,7 +489,7 @@ function IstoriyaDialog({ red, onZatvori }: { red: StockRow; onZatvori: () => vo
                     )}
                   </td>
                   <td className="por-det__dyasno">
-                    {dvizhenie.quantity > 0 ? `+${dvizhenie.quantity}` : dvizhenie.quantity}
+                    {sasZnak(dvizhenie.quantity)}
                   </td>
                   <td className="por-det__dyasno">{dvizhenie.stockAfter}</td>
                 </tr>

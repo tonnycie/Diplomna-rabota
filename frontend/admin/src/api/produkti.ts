@@ -41,6 +41,9 @@ export interface ProductListItem {
 
   /** Поредният номер. На екрана е „ID“; ключът и адресите са с `id` (Р177). */
   number: number;
+
+  /** `false`: бройките не се следят и `totalStock` не значи нищо (Р207). */
+  tracksStock: boolean;
 }
 
 /** Една липса за публикуване: полето и обяснението. */
@@ -63,6 +66,48 @@ export interface ProductPricing {
 
   /** Вариантите сега са с различни цени и записът ще ги изравни. */
   priceVaries: boolean;
+}
+
+/**
+ * „Инвентар“ на продукт с един вариант (Р205–Р210). Без следене трите числа са `null`:
+ * старото не значи нищо.
+ */
+export interface ProductInventory {
+  variantId: string;
+  sku: string | null;
+  gtin: string | null;
+  mpn: string | null;
+  trackStock: boolean;
+  onShelf: number | null;
+  reserved: number | null;
+  forSale: number | null;
+  lowStockThreshold: number | null;
+
+  /** `InStock` или `OutOfStock`; решава само без следене. */
+  stockStatus: string;
+  expectedOn: string | null;
+}
+
+/** Каквото се праща. Непипаното количество е `null`, а не записаното число. */
+export type ProductInventoryUpdate = Omit<
+  ProductInventory,
+  'variantId' | 'reserved' | 'forSale'
+> & {
+  /** Рафтът, който е стоял на екрана, когато човекът е започнал да го сменя. */
+  seenOnShelf: number | null;
+  reason: string | null;
+};
+
+/** Кутията „Наличност“. При няколко варианта числата са сборът на активните. */
+export interface ProductStockSummary {
+  tracked: boolean;
+  state: 'InStock' | 'Low' | 'OutOfStock';
+  variantCount: number;
+  forSale: number | null;
+  reserved: number | null;
+  onShelf: number | null;
+  soldLast30Days: number;
+  expectedOn: string | null;
 }
 
 export interface ProductDetail {
@@ -109,6 +154,10 @@ export interface ProductDetail {
 
   /** Часът на сървъра. Оставащото време се мери спрямо него. */
   serverNow: string;
+
+  /** `null`, когато вариантите не са точно един (Р208). */
+  inventory: ProductInventory | null;
+  stockSummary: ProductStockSummary;
 }
 
 export interface ProductCreate {
@@ -151,6 +200,9 @@ export type ProductUpdate = Omit<
 
   /** `null` значи „не пипай цената“ (Р201). Задължително, за да не се забрави. */
   pricing: CenaZaZapis | null;
+
+  /** `null` значи „не пипай инвентара“ (Р208). Задължително по същата причина. */
+  inventory: ProductInventoryUpdate | null;
 };
 
 /**

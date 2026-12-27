@@ -185,6 +185,7 @@ function kamZayavka(stoynosti: Stoynosti): ProductUpdate {
     engravingExtraDays: chislo(stoynosti.engravingExtraDays),
     tagIds: stoynosti.tagIds,
     pricing: null,
+    inventory: null,
   };
 }
 

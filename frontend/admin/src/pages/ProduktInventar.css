@@ -1,0 +1,90 @@
+/* Мястото на въпросителната е запазено и при полетата без нея: иначе едните са
+   по-тесни от другите. */
+.prod-inventar .prod-danni__pole {
+  position: relative;
+  padding-right: 38px;
+}
+
+.prod-inventar .pomosht {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.prod-danni__liniya {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--line2);
+}
+
+/* С два класа: отметката има и общ отстъп от `.prod-strana__otmetka`, а кой от двата файла
+   е последен, решава билдът. */
+.prod-danni__pole .prod-danni__otmetka {
+  padding-top: 10px;
+}
+
+.prod-danni__pole .forma__vhod + .forma__podskazka {
+  margin-top: 6px;
+}
+
+.prod-danni__panel .prod-strana__vrazka:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.prod-danni__zaklyuchen {
+  max-width: 440px;
+}
+
+.prod-danni__panel > .prod-strana__link {
+  align-self: flex-start;
+  font-size: 13.5px;
+}
+
+.prod-dvizh {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.prod-dvizh__zaglavie {
+  margin: 0;
+  font-weight: 700;
+}
+
+.prod-dvizh__tablica {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.prod-dvizh__tablica th {
+  padding: 0 0 6px;
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.prod-dvizh__tablica td {
+  padding: 8px 0;
+  border-top: 1px solid var(--line2);
+  vertical-align: top;
+}
+
+.prod-dvizh__tablica .prod-dvizh__chislo {
+  padding-left: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.prod-dvizh__drebno {
+  display: block;
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

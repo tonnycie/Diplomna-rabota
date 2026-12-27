@@ -8,16 +8,19 @@ interface ProduktRedaktiraneLentaProps {
   update: ReactNode;
   /** Съобщенията под него. */
   notes: ReactNode;
+  /** Кутията „Наличност“; при нов продукт я няма. */
+  stock: ReactNode;
 }
 
 /**
- * Осемте секции вдясно, в реда от образеца на собственика (Р194). От тях работи само
- * „Обновяване“ (Р199).
+ * Осемте секции вдясно, в реда от образеца на собственика (Р194), и „Наличност“ след
+ * първата (И5). Работят само „Обновяване“ (Р199) и „Наличност“.
  */
-export function ProduktRedaktiraneLenta(props: ProduktRedaktiraneLentaProps) {
+export function ProduktRedaktiraneLenta({ stock, ...publikuvane }: ProduktRedaktiraneLentaProps) {
   return (
     <aside className="prod-strana__dyasno">
-      <Publikuvane {...props} />
+      <Publikuvane {...publikuvane} />
+      {stock}
       <Izobrazhenie />
       <Galeriya />
       <Galeriya360 />
@@ -56,7 +59,7 @@ const REDOVE_ZA_PUBLIKUVANE = [
   },
 ];
 
-function Publikuvane({ update, notes }: ProduktRedaktiraneLentaProps) {
+function Publikuvane({ update, notes }: Omit<ProduktRedaktiraneLentaProps, 'stock'>) {
   return (
     <ProduktSekciya title="Публикуване" active>
       <div className="prod-strana__telo" inert>

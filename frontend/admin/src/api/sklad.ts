@@ -7,6 +7,8 @@ export const VIDOVE_DVIZHENIYA = {
   vrashtane: 'Return',
   korekciya: 'Adjustment',
   otpisvane: 'Writeoff',
+  nachalna: 'Initial',
+  poluchena: 'Receipt',
 } as const;
 
 /**
@@ -22,7 +24,14 @@ export const IMENA_NA_DVIZHENIYA: Record<string, string> = {
   [VIDOVE_DVIZHENIYA.vrashtane]: 'връщане',
   [VIDOVE_DVIZHENIYA.korekciya]: 'корекция',
   [VIDOVE_DVIZHENIYA.otpisvane]: 'отписване',
+  [VIDOVE_DVIZHENIYA.nachalna]: 'начална наличност',
+  [VIDOVE_DVIZHENIYA.poluchena]: 'получена стока',
 };
+
+/** „−3“ и „+10“: с истински минус, не с тире. */
+export function sasZnak(quantity: number): string {
+  return quantity > 0 ? `+${quantity}` : `−${Math.abs(quantity)}`;
+}
 
 export interface StockRow {
   productVariantId: string;
@@ -31,6 +40,8 @@ export interface StockRow {
   productSlug: string;
   variantLabel: string | null;
   sku: string | null;
+
+  /** За продажба. 0, когато бройките не се следят. */
   stock: number;
   lowStockThreshold: number | null;
   isActive: boolean;
@@ -42,6 +53,15 @@ export interface StockRow {
 
   /** Колко дълбоко е под прага — сървърът го смята, за да подрежда еднакво. */
   speshnost: number;
+
+  /** Запазени в поръчки, които още не са изпратени. `null` без следене (Р205). */
+  reserved: number | null;
+
+  /** За продажба плюс запазените. `null` без следене. */
+  onShelf: number | null;
+
+  trackStock: boolean;
+  stockStatus: string;
 }
 
 export interface StockPage {
@@ -64,6 +84,23 @@ export interface StockMovementRow {
   orderNumber: string | null;
   userEmail: string | null;
   createdAt: string;
+
+  /** Само при получена стока (Р209). За брой, в евро, без ДДС. */
+  unitCost: number | null;
+  supplierName: string | null;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+}
+
+export interface StockReceipt {
+  quantity: number;
+  unitCost: number | null;
+  supplierId: string | null;
+  newSupplierName: string | null;
+  note: string | null;
 }
 
 export interface LowStockRow {
@@ -99,9 +136,26 @@ export function vzemiDvizheniya(variant: string): Promise<StockMovementRow[]> {
   return api.get<StockMovementRow[]>(`/api/stock/${variant}/movements`);
 }
 
-/** Подава се ЖЕЛАНАТА наличност, не промяната (Р144). */
-export function korigiray(variant: string, newStock: number, reason: string) {
-  return api.post<StockRow>(`/api/stock/${variant}/adjust`, { newStock, reason });
+/**
+ * Подава се ПРЕБРОЕНОТО на рафта, не промяната и не числото за продажба (Р205).
+ * `seenOnShelf` е рафтът, който е стоял на екрана: ако вече е друг, сървърът отказва.
+ */
+export function korigiray(
+  variant: string,
+  newStock: number,
+  reason: string,
+  seenOnShelf: number | null,
+) {
+  return api.post<StockRow>(`/api/stock/${variant}/adjust`, { newStock, reason, seenOnShelf });
+}
+
+/** Получена стока: бройките се добавят (Р209). */
+export function poluchi(variant: string, dostavka: StockReceipt) {
+  return api.post<StockRow>(`/api/stock/${variant}/receive`, dostavka);
+}
+
+export function vzemiDostavchicite(): Promise<Supplier[]> {
+  return api.get<Supplier[]>('/api/suppliers');
 }
 
 export function otpishi(variant: string, quantity: number, reason: string) {

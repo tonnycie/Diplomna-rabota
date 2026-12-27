@@ -221,9 +221,14 @@ function Red({ red, list }: { red: ProductListItem; list: string }) {
       </span>
 
       <span className="tars-prod__chisla">
-        <span className={red.totalStock > 0 ? undefined : 'tars-prod__izcherpan'}>
-          {red.totalStock > 0 ? `В наличност: ${red.totalStock}` : 'Изчерпан'}
-        </span>
+        {red.tracksStock ? (
+          <span className={red.totalStock > 0 ? undefined : 'tars-prod__izcherpan'}>
+            {red.totalStock > 0 ? `В наличност: ${red.totalStock}` : 'Изчерпан'}
+          </span>
+        ) : (
+          // Без следене нулата не значи „изчерпан“ (Р207).
+          <span>не се следи</span>
+        )}
         <span className="tars-prod__cena">{cenoviObhvat(red)}</span>
       </span>
     </Link>

@@ -49,6 +49,18 @@
   color: var(--ink2);
 }
 
+/* „Склад“: четирите действия са два по два. На един ред те изкарват последните извън
+   таблицата. */
+.por-sp__deystviya {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: end;
+}
+
+.por-sp__deystviya .forma__but {
+  padding: 6px 8px;
+}
+
 .por-sp__filtar {
   height: 36px;
   padding: 0 10px;

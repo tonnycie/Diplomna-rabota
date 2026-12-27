@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import type { FocusEvent, Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { opishiOstavashto, ostavashto } from '@shared/ostavashto';
 
@@ -7,21 +6,46 @@ import type { ProductDetail, ProductPricing } from '../api/produkti';
 import { cenataESmenena } from '../cenaVPole';
 import type { CeniVPoleta } from '../cenaVPole';
 import { Ikona } from '../components/Ikona';
+import { NEPALNA_DATA, VhodSData } from '../components/VhodSData';
+import type { VhodSDataProps } from '../components/VhodSData';
+import { denZaHora } from '../denZaHora';
 import { useSega } from '../hooks/useSega';
+import type { InventarVPoleta } from '../inventarVPole';
+import { ProduktInventar } from './ProduktInventar';
 import { ProduktSekciya } from './ProduktSekciya';
 import '../components/templates/FormPage.css';
 import './ProduktDanni.css';
 
-const IZBRAN_TAB = 'Основни';
+/** Двата таба, които работят. */
+export type TabNaDannite = 'osnovni' | 'inventar';
 
-const TABOVE = [
+/**
+ * Кое поле в кой таб е. Отказът отваря таба му: поле, което не се вижда, не може да
+ * вземе и фокуса.
+ */
+export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
+  osnovni: ['price', 'salePrice', 'saleFrom', 'saleTo'],
+  inventar: [
+    'sku',
+    'gtin',
+    'mpn',
+    'onShelf',
+    'reason',
+    'lowStockThreshold',
+    'stockStatus',
+    'expectedOn',
+  ],
+};
+
+const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
   {
-    label: IZBRAN_TAB,
+    id: 'osnovni',
+    label: 'Основни',
     path:
       'M20 7.5a4.5 4.5 0 0 1-6 4.2l-6.5 6.5a2 2 0 0 1-2.8-2.8L11.2 9a4.5 4.5 0 0 1 5.3-5.8L13.8 6'
       + 'l.6 2.6 2.6.6z',
   },
-  { label: 'Инвентар', path: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8' },
+  { id: 'inventar', label: 'Инвентар', path: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8' },
   {
     label: 'Доставка',
     path:
@@ -44,31 +68,60 @@ const TABOVE = [
   { label: 'Често купувани', path: 'M5 8h14l1 12H4zM9 8V6.5a3 3 0 0 1 6 0V8' },
 ];
 
-/** Непълната дата стига до формата като празна: само самото поле знае, че в него има нещо. */
-export const NEPALNA_DATA = 'Датата не е пълна.';
+type PoletaNaDannite = CeniVPoleta & InventarVPoleta;
 
-type PoleSData = 'saleFrom' | 'saleTo';
+type PoleSData = 'saleFrom' | 'saleTo' | 'expectedOn';
 
 interface ProduktDanniProps {
   /** Прочетеният продукт; `null` при нов. */
   product: ProductDetail | null;
   /** С колко часовникът на сървъра е пред този на машината, в ms. */
   clockOffset: number;
-  values: CeniVPoleta;
-  saved: CeniVPoleta;
+  tab: TabNaDannite;
+  onTabChange: (tab: TabNaDannite) => void;
+  values: PoletaNaDannite;
+  saved: PoletaNaDannite;
   errors: Record<string, string>;
   editable: boolean;
-  onChange: (promyana: Partial<CeniVPoleta>) => void;
+  onChange: (promyana: Partial<PoletaNaDannite>) => void;
   /** Слага или маха грешката на едно поле, без да сменя стойността му. */
   onErrorChange: (pole: PoleSData, greshka: string | null) => void;
 }
 
 /**
- * „Данни за продукт“. Работи само „Основни“: една цена за целия продукт (Р204) и
- * периодът на промоцията (Р201). Другите шест таба са `inert`, докато не проработят
- * (Р194).
+ * „Данни за продукт“. Работят „Основни“, с една цена за целия продукт (Р204) и периода
+ * на промоцията (Р201), и „Инвентар“ (Р205–Р210). Другите пет таба са `inert`, докато не
+ * проработят (Р194).
+ *
+ * И двата панела стоят в страницата, а неизбраният е скрит: махнат, той би загубил
+ * наполовина написана дата, която знае само полето.
  */
-export function ProduktDanni({ product, ...poleta }: ProduktDanniProps) {
+export function ProduktDanni({
+  product,
+  tab,
+  onTabChange,
+  onErrorChange,
+  ...poleta
+}: ProduktDanniProps) {
+  const { values, errors, editable, onChange } = poleta;
+
+  function poleSData(pole: PoleSData): Omit<VhodSDataProps, 'id'> {
+    return {
+      name: pole,
+      value: values[pole],
+      error: errors[pole],
+      editable,
+      onChange: (data) => onChange({ [pole]: data }),
+      onLeave: (nepalna) => {
+        if (nepalna) {
+          onErrorChange(pole, NEPALNA_DATA);
+        } else if (errors[pole] === NEPALNA_DATA) {
+          onErrorChange(pole, null);
+        }
+      },
+    };
+  }
+
   return (
     <ProduktSekciya
       title="Данни за продукт"
@@ -80,15 +133,18 @@ export function ProduktDanni({ product, ...poleta }: ProduktDanniProps) {
       active
     >
       <div className="prod-danni">
-        <div className="prod-danni__tabove">
-          {TABOVE.map(({ label, path }) => (
+        <div className="prod-danni__tabove" role="tablist" aria-label="Данни за продукт">
+          {TABOVE.map(({ id, label, path }) => (
             <button
               key={label}
               type="button"
-              className={
-                label === IZBRAN_TAB ? 'prod-danni__tab prod-danni__tab--akt' : 'prod-danni__tab'
-              }
-              inert={label !== IZBRAN_TAB}
+              role="tab"
+              id={id && `tab-${id}`}
+              aria-selected={id === tab}
+              aria-controls={id && `panel-${id}`}
+              className={id === tab ? 'prod-danni__tab prod-danni__tab--akt' : 'prod-danni__tab'}
+              inert={!id}
+              onClick={() => id && onTabChange(id)}
             >
               <Ikona path={path} size={16} />
               {label}
@@ -96,17 +152,43 @@ export function ProduktDanni({ product, ...poleta }: ProduktDanniProps) {
           ))}
         </div>
 
-        <div className="prod-danni__panel">
-          <Osnovni pricing={product?.pricing ?? null} {...poleta} />
+        <div
+          className="prod-danni__panel"
+          role="tabpanel"
+          id="panel-osnovni"
+          aria-labelledby="tab-osnovni"
+          hidden={tab !== 'osnovni'}
+        >
+          <Osnovni pricing={product?.pricing ?? null} dateField={poleSData} {...poleta} />
+        </div>
+
+        <div
+          className="prod-danni__panel prod-inventar"
+          role="tabpanel"
+          id="panel-inventar"
+          aria-labelledby="tab-inventar"
+          hidden={tab !== 'inventar'}
+        >
+          <ProduktInventar
+            product={product}
+            values={values}
+            saved={poleta.saved}
+            errors={errors}
+            editable={editable}
+            onChange={onChange}
+            expectedOnField={poleSData('expectedOn')}
+          />
         </div>
       </div>
     </ProduktSekciya>
   );
 }
 
-interface OsnovniProps extends Omit<ProduktDanniProps, 'product'> {
+interface OsnovniProps
+  extends Omit<ProduktDanniProps, 'product' | 'tab' | 'onTabChange' | 'onErrorChange'> {
   /** Записаното; `null` при нов продукт. */
   pricing: ProductPricing | null;
+  dateField: (pole: PoleSData) => Omit<VhodSDataProps, 'id'>;
 }
 
 function Osnovni({
@@ -117,7 +199,7 @@ function Osnovni({
   errors,
   editable,
   onChange,
-  onErrorChange,
+  dateField,
 }: OsnovniProps) {
   // Записаният период се вижда веднага: иначе човек сменя цената, без да знае, че е
   // само до някоя дата.
@@ -153,23 +235,6 @@ function Osnovni({
   const sastoyanie = pricing && !smenena && (
     <Sastoyanie pricing={pricing} clockOffset={clockOffset} />
   );
-
-  function poleSData(pole: PoleSData) {
-    return {
-      name: pole,
-      value: values[pole],
-      error: errors[pole],
-      editable,
-      onChange: (data: string) => onChange({ [pole]: data }),
-      onLeave: (nepalna: boolean) => {
-        if (nepalna) {
-          onErrorChange(pole, NEPALNA_DATA);
-        } else if (errors[pole] === NEPALNA_DATA) {
-          onErrorChange(pole, null);
-        }
-      },
-    };
-  }
 
   return (
     <>
@@ -222,8 +287,8 @@ function Osnovni({
           </span>
           <div>
             <div className="prod-danni__dati">
-              <PoleSDatata id="razprodazhba-ot" label="От" ref={ot} {...poleSData('saleFrom')} />
-              <PoleSDatata id="razprodazhba-do" label="До" {...poleSData('saleTo')} />
+              <PoleSDatata id="razprodazhba-ot" label="От" ref={ot} {...dateField('saleFrom')} />
+              <PoleSDatata id="razprodazhba-do" label="До" {...dateField('saleTo')} />
             </div>
 
             {editable && (
@@ -289,59 +354,17 @@ function PoleSCena({ id, value, error, editable, onChange }: PoleProps) {
   );
 }
 
-interface PoleSDatataProps extends PoleProps {
+interface PoleSDatataProps extends VhodSDataProps {
   label: string;
-  name: PoleSData;
-  ref?: Ref<HTMLInputElement>;
-  /** При излизане: останала ли е датата непълна. */
-  onLeave: (nepalna: boolean) => void;
 }
 
-function PoleSDatata({
-  id,
-  label,
-  name,
-  value,
-  error,
-  editable,
-  ref,
-  onChange,
-  onLeave,
-}: PoleSDatataProps) {
+function PoleSDatata({ label, ...vhod }: PoleSDatataProps) {
   return (
     <div className="prod-danni__data">
-      <label htmlFor={id}>{label}</label>
-      <input
-        ref={ref}
-        id={id}
-        name={name}
-        className="forma__vhod"
-        type="date"
-        min="2020-01-01"
-        // Без таван Chrome приема година с пет цифри, а такава дата сървърът не може
-        // да прочете.
-        max="2100-12-31"
-        readOnly={!editable}
-        value={value}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-greshka` : undefined}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={(event: FocusEvent<HTMLInputElement>) =>
-          onLeave(event.target.validity.badInput)
-        }
-      />
-      {error && (
-        <p className="forma__greshka" id={`${id}-greshka`}>
-          {error}
-        </p>
-      )}
+      <label htmlFor={vhod.id}>{label}</label>
+      <VhodSData {...vhod} />
     </div>
   );
-}
-
-/** „2026-12-31“ → „31.12.2026 г.“. Без `Date`: той е полунощ по UTC и на запад от нас сменя деня. */
-function denZaHora(data: string | null): string {
-  return data ? `${data.split('-').reverse().join('.')} г.` : '';
 }
 
 /**
