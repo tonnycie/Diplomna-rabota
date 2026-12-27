@@ -57,6 +57,7 @@ export interface Variant {
   referencePrice: number | null;
   referencePriceBgn: number | null;
   discountPercent: number | null;
+  /** Бройките за текста „Последни бройки“. 0 и когато не се следят (Р207). */
   stock: number;
   inStock: boolean;
   lowStock: boolean;
@@ -70,6 +71,9 @@ export interface Variant {
    * Още не се показва.
    */
   saleEndsAt: string | null;
+
+  /** Колко най-много може да се вземе наведнъж (Р207). 0, когато не се продава. */
+  maxQuantity: number;
 }
 
 export interface SvoystvoRed {

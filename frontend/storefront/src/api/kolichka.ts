@@ -38,8 +38,10 @@ export interface RedVKolichkata {
   engravingPrice: number | null;
   engravingExtraDays: number;
   available: boolean;
+  /** 0 и когато бройките не се следят. Колко може да се вземе, казва `maxQuantity`. */
   stock: number;
   warning: PreduprezhdenieNaReda;
+  maxQuantity: number;
 }
 
 export interface LentaBezplatnaDostavka {
@@ -120,9 +122,9 @@ export function tekstNaPreduprezhdenie(red: RedVKolichkata): string | null {
     case 'Izcherpan':
       return 'Изчерпан е. Премахни го, за да продължиш.';
     case 'NedostatachnaNalichnost':
-      return red.stock === 1
+      return red.maxQuantity === 1
         ? 'Остава само 1 брой. Намали количеството.'
-        : `Остават само ${red.stock} броя. Намали количеството.`;
+        : `Остават само ${red.maxQuantity} броя. Намали количеството.`;
     case 'PromenenaCena':
       return `Цената се промени от ${evro(red.priceAtAdd)} на ${evro(red.unitPrice)}.`;
     default:
