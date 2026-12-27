@@ -85,6 +85,10 @@ public class CatalogCards
                 snimka.ProductId,
                 snimka.MediaAssetId,
                 snimka.AltText,
+                OtBibliotekata = _context.MediaAssets
+                    .Where(fayl => fayl.Id == snimka.MediaAssetId)
+                    .Select(fayl => fayl.AltText)
+                    .FirstOrDefault(),
                 Glavna = snimka.Role == ProductImageRole.Main,
                 snimka.SortOrder,
             })
@@ -124,7 +128,9 @@ public class CatalogCards
                 red.BrandName,
                 red.SeriesName,
                 negovite.Count > 0 ? negovite[0].MediaAssetId : null,
-                negovite.Count > 0 ? negovite[0].AltText : null,
+                negovite.Count > 0
+                    ? ImageAltText.Za(negovite[0].AltText, negovite[0].OtBibliotekata)
+                    : null,
                 negovite.Count > 1 ? negovite[1].MediaAssetId : null,
                 red.MinCena,
                 red.MaxCena,

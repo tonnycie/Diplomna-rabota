@@ -12,8 +12,10 @@
  * да връща готов публичен адрес с всеки запис, би била по-чиста, но иска
  * ново поле във всяко DTO на панела.
  */
-const OSNOVA = (import.meta.env['VITE_STOREFRONT_URL'] as string | undefined)
-  ?? 'http://localhost:5173';
+const OSNOVA = ((import.meta.env['VITE_STOREFRONT_URL'] as string | undefined)
+  ?? 'http://localhost:5173')
+  // Пътищата започват с черта: още една в края на основата би ги удвоила.
+  .replace(/\/+$/, '');
 
 export function kamProdukt(slug: string): string {
   return `${OSNOVA}/produkt/${slug}`;
@@ -31,4 +33,12 @@ export function imaStranicaVMagazina(sastoyanie: string): boolean {
 
 export function kamKategoriya(slug: string): string {
   return `${OSNOVA}/kategoriya/${slug}`;
+}
+
+/**
+ * Пълният адрес на файл от библиотеката, за пращане на човек без вход в панела
+ * (Р187). Пътят идва готов от сървъра (`media.url`) и не се сглобява тук.
+ */
+export function kamFayl(url: string): string {
+  return `${OSNOVA}${url}`;
 }

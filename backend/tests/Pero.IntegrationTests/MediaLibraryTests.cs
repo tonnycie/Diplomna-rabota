@@ -5,6 +5,7 @@ using ImageMagick;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Common;
 using Pero.Domain.Media;
 using Pero.Infrastructure.Persistence;
 using Pero.IntegrationTests.Infrastructure;
@@ -547,9 +548,21 @@ public class MediaLibraryTests
 
         Assert.Equal("image/jpeg", original.Content.Headers.ContentType?.MediaType);
 
-        using var snimka = new MagickImage(await original.Content.ReadAsByteArrayAsync());
+        var baytove = await original.Content.ReadAsByteArrayAsync();
+
+        using var snimka = new MagickImage(baytove);
 
         Assert.Equal(MagickFormat.Jpeg, snimka.Format);
+
+        // Сваля се с разширението на записания файл: „IMG_4821.HEIC“ с JPEG
+        // вътре не се отваря.
+        using var svalen = await klient.GetAsync(kachena.Media.DownloadUrl);
+
+        Assert.Equal("attachment", svalen.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("IMG_4821.jpg", svalen.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Equal(baytove, await svalen.Content.ReadAsByteArrayAsync());
+
+        await ProveriZapisaAsync(kachena.Media.Id, ".jpg", versii: 1);
     }
 
     // --- PDF (Р183) -------------------------------------------------------------------
@@ -659,6 +672,226 @@ public class MediaLibraryTests
             return [.. stranica!.Items.Select(red => red.Id)];
         }
     }
+
+    // --- Кой е качил файла (Р188) -------------------------------------------------
+
+    [Fact]
+    public async Task Imeto_e_na_parviya_koyto_e_kachil_fayla()
+    {
+        var imeyl = await _fabrika.SazdayVremenenAsync(Roles.Manager);
+        var parvi = await _fabrika.KatoAsync(imeyl);
+        var vtori = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+
+        var baytove = Snimka(400, 300);
+
+        // Без име в профила остава имейлът: празно би изглеждало като „изтрит“.
+        var kachena = await KachiAsync(parvi, Token(parvi), baytove);
+
+        Assert.Equal(imeyl, kachena.Media.UploadedByName);
+
+        await _fabrika.VBazataAsync(baza => baza.Users
+            .Where(red => red.Email == imeyl)
+            .ExecuteUpdateAsync(red => red
+                .SetProperty(x => x.FirstName, "Анна")
+                .SetProperty(x => x.LastName, "Петрова")));
+
+        // Същият файл от друг човек не е ново качване (Р16).
+        var povtorena = await KachiAsync(vtori, Token(vtori), baytove);
+
+        Assert.True(povtorena.AlreadyExisted);
+        Assert.Equal("Анна Петрова", povtorena.Media.UploadedByName);
+
+        var adres = $"/api/media/{kachena.Media.Id}";
+        var procheten = await vtori.GetFromJsonAsync<MediaDetailTyalo>(adres);
+        var zapisan = await vtori.ZapishiAsync<MediaDetailTyalo>(adres, Tekstove("Перо"));
+
+        Assert.Equal("Анна Петрова", procheten!.UploadedByName);
+        Assert.Equal("Анна Петрова", zapisan.UploadedByName);
+
+        // Човекът го няма, файлът остава: ид-то е без чужд ключ нарочно.
+        await _fabrika.VBazataAsync(baza =>
+            baza.Users.Where(red => red.Email == imeyl).ExecuteDeleteAsync());
+
+        var sled = await vtori.GetFromJsonAsync<MediaDetailTyalo>(adres);
+
+        Assert.Null(sled!.UploadedByName);
+        Assert.NotNull(sled.UploadedByUserId);
+    }
+
+    // --- Свалянето (Р188) -----------------------------------------------------------
+
+    [Fact]
+    public async Task Svalyaneto_dava_originala_kato_prikachen_fayl()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+        var kachena = await KachiAsync(
+            klient, Token(klient), Snimka(900, 600), "Писалка Монограм.jpeg");
+
+        Assert.Equal($"/media/{kachena.Media.Id}/download", kachena.Media.DownloadUrl);
+
+        // Публично, както е и оригиналът.
+        var bezVhod = await _fabrika.KlientAsync();
+
+        using var original = await bezVhod.GetAsync(kachena.Media.Url);
+        using var svalen = await bezVhod.GetAsync(kachena.Media.DownloadUrl);
+
+        // „download“ е пред `{variant}`: иначе щеше да е непозната версия и 404.
+        Assert.Equal(HttpStatusCode.OK, svalen.StatusCode);
+
+        var razpolozhenie = svalen.Content.Headers.ContentDisposition;
+
+        Assert.Equal("attachment", razpolozhenie?.DispositionType);
+        Assert.Equal("Писалка Монограм.jpeg", razpolozhenie?.FileNameStar);
+
+        Assert.Equal(
+            await original.Content.ReadAsByteArrayAsync(),
+            await svalen.Content.ReadAsByteArrayAsync());
+
+        Assert.Equal(original.Content.Headers.ContentType, svalen.Content.Headers.ContentType);
+        Assert.Equal(original.Headers.CacheControl, svalen.Headers.CacheControl);
+        Assert.Equal(original.Headers.ETag, svalen.Headers.ETag);
+        Assert.Equal("nosniff", svalen.Headers.GetValues("X-Content-Type-Options").Single());
+
+        // А самият оригинал пак се отваря в раздела.
+        Assert.Null(original.Content.Headers.ContentDisposition);
+
+        using var nyama = await bezVhod.GetAsync($"/media/{Guid.CreateVersion7()}/download");
+
+        Assert.Equal(HttpStatusCode.NotFound, nyama.StatusCode);
+    }
+
+    [Fact]
+    public async Task I_dokumentat_se_svalya()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+        var baytove = Pdf();
+        var kachen = await KachiAsync(
+            klient, Token(klient), baytove, "Гаранция.pdf", "application/pdf");
+
+        using var svalen = await klient.GetAsync(kachen.Media.DownloadUrl);
+
+        Assert.Equal("attachment", svalen.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("Гаранция.pdf", svalen.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Equal(baytove, await svalen.Content.ReadAsByteArrayAsync());
+    }
+
+    // --- Описанието (Р190) -----------------------------------------------------------
+
+    [Fact]
+    public async Task Opisanieto_se_pochistva_a_nadpisat_e_obiknoven_tekst()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+        var kachena = await KachiAsync(klient, Token(klient), Snimka(400, 300));
+
+        var zapisan = await klient.ZapishiAsync<MediaDetailTyalo>(
+            $"/api/media/{kachena.Media.Id}",
+            new
+            {
+                altText = "Перо",
+                title = "Перо",
+                shortDescription = "Писец 14К, <2 mm>",
+                longDescription =
+                    "<blockquote onclick=\"alert(1)\">Цитат</blockquote><script>alert(1)</script><ins>ново",
+            });
+
+        Assert.Equal("<blockquote>Цитат</blockquote><ins>ново</ins>", zapisan.LongDescription);
+        Assert.Equal("Писец 14К, <2 mm>", zapisan.ShortDescription);
+
+        // Останалото след почистването може да е нищо: тогава няма описание.
+        var prazen = await klient.ZapishiAsync<MediaDetailTyalo>(
+            $"/api/media/{kachena.Media.Id}",
+            new { longDescription = "<script>alert(1)</script>" });
+
+        Assert.Null(prazen.LongDescription);
+    }
+
+    // --- Записът и папките (И9) ---------------------------------------------------
+
+    [Fact]
+    public async Task Snimkata_e_v_bazata_i_v_papkata_na_mesetsa_si()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+        var kachena = await KachiAsync(klient, Token(klient), Snimka(1200, 800));
+
+        var predi = await ProveriZapisaAsync(kachena.Media.Id, ".jpg", versii: 4);
+
+        await klient.ZapishiAsync<MediaDetailTyalo>(
+            $"/api/media/{kachena.Media.Id}", Tekstove("Черна писалка"));
+
+        // Записът на текстовете не пипа файловете.
+        Assert.Equal(predi, await ProveriZapisaAsync(kachena.Media.Id, ".jpg", versii: 4));
+
+        var zapis = await _fabrika.VBazataAsync(baza =>
+            baza.MediaAssets.AsNoTracking().SingleAsync(media => media.Id == kachena.Media.Id));
+
+        Assert.Equal("Черна писалка, заглавие", zapis.Title);
+        Assert.Equal("Черна писалка, алт", zapis.AltText);
+        Assert.Equal("Черна писалка, надпис", zapis.ShortDescription);
+        Assert.Equal("<p>Черна писалка, описание</p>", zapis.LongDescription);
+        Assert.NotNull(zapis.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task Dokumentat_e_v_bazata_i_v_papkata_na_mesetsa_si()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+        var kachen = await KachiAsync(
+            klient, Token(klient), Pdf(), "garantsiya.pdf", "application/pdf");
+
+        await ProveriZapisaAsync(kachen.Media.Id, ".pdf", versii: 0);
+    }
+
+    /// <summary>
+    /// Редът в базата, редовете на версиите и файловете на диска казват едно и
+    /// също. Връща пътищата и размерите, за сравнение след промяна.
+    /// </summary>
+    private Task<(string Pat, long Razmer)[]> ProveriZapisaAsync(
+        Guid id, string razshirenie, int versii) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+            var hranilishte = dostavchik.GetRequiredService<IMediaStorage>();
+
+            var zapis = await baza.MediaAssets
+                .AsNoTracking()
+                .Include(media => media.Renditions)
+                .SingleAsync(media => media.Id == id);
+
+            var papka = $"{zapis.CreatedAt:yyyy}/{zapis.CreatedAt:MM}";
+
+            Assert.Equal(versii, zapis.Renditions.Count);
+            Assert.Equal($"{papka}/{id:N}{razshirenie}", zapis.StoredPath);
+            Assert.All(zapis.Renditions, versiya => Assert.Equal(
+                $"{papka}/{id:N}-{versiya.Variant}.webp", versiya.StoredPath));
+
+            var faylove = zapis.Renditions
+                .Select(versiya => (Pat: versiya.StoredPath, Razmer: versiya.SizeBytes))
+                .Append((Pat: zapis.StoredPath, Razmer: zapis.SizeBytes))
+                .OrderBy(fayl => fayl.Pat, StringComparer.Ordinal)
+                .ToArray();
+
+            foreach (var fayl in faylove)
+            {
+                Assert.True(hranilishte.Exists(fayl.Pat), $"Няма го {fayl.Pat}.");
+
+                await using var potok = hranilishte.OpenRead(fayl.Pat);
+
+                Assert.Equal(fayl.Razmer, potok.Length);
+            }
+
+            return faylove;
+        });
+
+    private static object Tekstove(string osnova) => new
+    {
+        title = $"{osnova}, заглавие",
+        altText = $"{osnova}, алт",
+        shortDescription = $"{osnova}, надпис",
+        longDescription = $"<p>{osnova}, описание</p>",
+    };
+
+    private static string Token(HttpClient klient) =>
+        klient.DefaultRequestHeaders.Authorization!.Parameter!;
 
     [Theory]
     [MemberData(nameof(NeprietiFaylove))]

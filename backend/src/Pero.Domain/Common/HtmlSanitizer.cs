@@ -5,6 +5,7 @@ namespace Pero.Domain.Common;
 
 /// <summary>
 /// Изчиства описанието на продукта до ограничен набор от етикети (решение Р46).
+/// Описанието на файл минава през същия разбор, но с по-широк списък (Р190).
 ///
 /// **Какво пази и какво не.** Първата защита не е тук, а в правата: описание
 /// пише само влязъл управител или администратор. Този изчистител пази от
@@ -35,6 +36,19 @@ public static class HtmlSanitizer
         "p", "br", "strong", "em", "ul", "ol", "li", "a", "h3", "h4",
     };
 
+    /// <summary>
+    /// Описанието на файл в библиотеката: горните и още пет, колкото бутони има
+    /// над полето му. Списъкът на продукта не се разширява с тях, защото неговото
+    /// описание стои на страницата в магазина.
+    /// </summary>
+    private static readonly HashSet<string> RazresheniZaFayl =
+        new(Razresheni, StringComparer.OrdinalIgnoreCase)
+        {
+            "blockquote", "del", "ins", "code", Snimka,
+        };
+
+    private const string Snimka = "img";
+
     /// <summary>Етикети без затварящ. Стекът не ги помни.</summary>
     private static readonly HashSet<string> Prazni = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -59,7 +73,13 @@ public static class HtmlSanitizer
     /// </summary>
     private const int MaxVlozhenost = 20;
 
-    public static string Clean(string? vhod)
+    /// <summary>Описанието на продукта (Р46).</summary>
+    public static string Clean(string? vhod) => Clean(vhod, Razresheni);
+
+    /// <summary>Описанието на файл в библиотеката (Р190).</summary>
+    public static string CleanFileDescription(string? vhod) => Clean(vhod, RazresheniZaFayl);
+
+    private static string Clean(string? vhod, HashSet<string> razresheni)
     {
         if (string.IsNullOrWhiteSpace(vhod))
         {
@@ -103,14 +123,14 @@ public static class HtmlSanitizer
 
             if (nomer + 1 < vhod.Length && vhod[nomer + 1] == '/')
             {
-                nomer = ZatvaryashtEtiket(vhod, nomer, izhod, otvoreni);
+                nomer = ZatvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni);
 
                 continue;
             }
 
             if (nomer + 1 < vhod.Length && char.IsAsciiLetter(vhod[nomer + 1]))
             {
-                nomer = OtvaryashtEtiket(vhod, nomer, izhod, otvoreni);
+                nomer = OtvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni);
 
                 continue;
             }
@@ -148,7 +168,8 @@ public static class HtmlSanitizer
         string vhod,
         int nachalo,
         StringBuilder izhod,
-        Stack<string> otvoreni)
+        Stack<string> otvoreni,
+        HashSet<string> razresheni)
     {
         var sled = ImeNaEtiket(vhod, nachalo + 2, out var ime);
 
@@ -160,7 +181,7 @@ public static class HtmlSanitizer
         var ugalnik = vhod.IndexOf('>', sled);
         var prodalzhava = ugalnik < 0 ? vhod.Length : ugalnik + 1;
 
-        if (!Razresheni.Contains(ime) || !otvoreni.Contains(ime, StringComparer.OrdinalIgnoreCase))
+        if (!razresheni.Contains(ime) || !otvoreni.Contains(ime, StringComparer.OrdinalIgnoreCase))
         {
             // Затварящ без отварящ. Пада — инак изходът носи етикет, който
             // затваря нещо в страницата наоколо.
@@ -187,7 +208,8 @@ public static class HtmlSanitizer
         string vhod,
         int nachalo,
         StringBuilder izhod,
-        Stack<string> otvoreni)
+        Stack<string> otvoreni,
+        HashSet<string> razresheni)
     {
         var sled = ImeNaEtiket(vhod, nachalo + 1, out var ime);
 
@@ -206,10 +228,17 @@ public static class HtmlSanitizer
             return prodalzhava;
         }
 
-        if (!Razresheni.Contains(ime))
+        if (!razresheni.Contains(ime))
         {
             // Етикетът пада, съдържанието му остава: `<div>текст</div>` става
             // „текст“. Загуба на форматиране, не на съдържание.
+            return prodalzhava;
+        }
+
+        if (string.Equals(ime, Snimka, StringComparison.OrdinalIgnoreCase))
+        {
+            DobaviSnimka(atributi, izhod);
+
             return prodalzhava;
         }
 
@@ -244,6 +273,25 @@ public static class HtmlSanitizer
         otvoreni.Push(ime.ToLowerInvariant());
 
         return prodalzhava;
+    }
+
+    /// <summary>
+    /// Снимката излиза само с адреса и текста си. При лош адрес пада цялата:
+    /// без него тя е счупена картинка.
+    /// </summary>
+    private static void DobaviSnimka(Dictionary<string, string> atributi, StringBuilder izhod)
+    {
+        if (!atributi.TryGetValue("src", out var adres) || !BezopasenAdresNaSnimka(adres))
+        {
+            return;
+        }
+
+        izhod.Append("<img src=\"")
+            .Append(WebUtility.HtmlEncode(WebUtility.HtmlDecode(adres)))
+            .Append("\" alt=\"")
+            .Append(WebUtility.HtmlEncode(
+                WebUtility.HtmlDecode(atributi.GetValueOrDefault("alt", string.Empty))))
+            .Append("\" />");
     }
 
     private static int SledPadashtoSadarzhanie(string vhod, int sled, string ime)
@@ -424,22 +472,26 @@ public static class HtmlSanitizer
     /// </summary>
     private static bool BezopasenAdres(string adres)
     {
-        var izchisten = new string(WebUtility.HtmlDecode(adres ?? string.Empty)
-            .Where(znak => !char.IsWhiteSpace(znak) && !char.IsControl(znak))
-            .ToArray());
+        var izchisten = Izchisten(adres);
 
-        if (izchisten.Length == 0)
-        {
-            return false;
-        }
-
-        if (izchisten.StartsWith('/') || izchisten.StartsWith('#'))
-        {
-            return true;
-        }
-
-        return izchisten.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            || izchisten.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        return OtMrezhataIliPat(izchisten)
+            || izchisten.StartsWith('#')
             || izchisten.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// По-тесен от този на връзката: `mailto:` и `#` не са снимки, а `data:` би
+    /// внесъл в описанието файл, който не е минал през библиотеката.
+    /// </summary>
+    private static bool BezopasenAdresNaSnimka(string adres) => OtMrezhataIliPat(Izchisten(adres));
+
+    private static bool OtMrezhataIliPat(string izchisten) =>
+        izchisten.StartsWith('/')
+        || izchisten.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+        || izchisten.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    private static string Izchisten(string adres) =>
+        new(WebUtility.HtmlDecode(adres ?? string.Empty)
+            .Where(znak => !char.IsWhiteSpace(znak) && !char.IsControl(znak))
+            .ToArray());
 }

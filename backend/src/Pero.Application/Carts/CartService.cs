@@ -635,6 +635,10 @@ public class CartService : ICartService
                 snimka.ProductId,
                 snimka.MediaAssetId,
                 snimka.AltText,
+                OtBibliotekata = _context.MediaAssets
+                    .Where(fayl => fayl.Id == snimka.MediaAssetId)
+                    .Select(fayl => fayl.AltText)
+                    .FirstOrDefault(),
                 Glavna = snimka.Role == ProductImageRole.Main,
                 snimka.SortOrder,
             })
@@ -649,12 +653,16 @@ public class CartService : ICartService
                 grupa => grupa
                     .OrderByDescending(snimka => snimka.Glavna)
                     .ThenBy(snimka => snimka.SortOrder)
-                    .Select(snimka => new SnimkaRed(snimka.MediaAssetId, snimka.AltText))
+                    .Select(snimka => new SnimkaRed(
+                        snimka.MediaAssetId,
+                        ImageAltText.Za(snimka.AltText, snimka.OtBibliotekata)))
                     .First());
 
         var poSnimka = redove.ToDictionary(
             snimka => snimka.Id,
-            snimka => new SnimkaRed(snimka.MediaAssetId, snimka.AltText));
+            snimka => new SnimkaRed(
+                snimka.MediaAssetId,
+                ImageAltText.Za(snimka.AltText, snimka.OtBibliotekata)));
 
         return (poProdukt, poSnimka);
     }

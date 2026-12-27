@@ -16,4 +16,7 @@ public static class MediaUrls
     /// <summary>Версия по име от <see cref="MediaVariants"/>; празно значи оригиналът.</summary>
     public static string Za(Guid id, string? variant) =>
         string.IsNullOrEmpty(variant) ? Za(id) : $"/media/{id}/{variant}";
+
+    /// <summary>Оригиналът като прикачен файл: браузърът го сваля, вместо да го отвори.</summary>
+    public static string ZaSvalyane(Guid id) => $"/media/{id}/download";
 }

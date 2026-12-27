@@ -1,0 +1,345 @@
+.prod-strana {
+  /* Мери се мястото на самата страница, не екранът: при 900 px менюто е
+     отворено и мястото е по-малко, отколкото при 860. */
+  container-type: inline-size;
+
+  /* За скрития текст: без нея той се закача за страницата и я удължава. */
+  position: relative;
+}
+
+.prod-strana__glava {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 15px;
+  margin-bottom: 16px;
+}
+
+.prod-strana__zaglavie {
+  font-size: 26px;
+}
+
+.prod-strana__koloni {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+}
+
+.prod-strana__lyavo,
+.prod-strana__dyasno {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.prod-strana__lyavo {
+  align-self: start;
+}
+
+/* По-висока е от екрана, затова е залепена за долния край, не за горния:
+   превърта се с лявата и спира, щом се види краят ѝ. */
+.prod-strana__dyasno {
+  position: sticky;
+  bottom: 28px;
+  align-self: end;
+}
+
+/* --- Общи бутони и текст --- */
+
+.prod-strana__hapche {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.prod-strana__hapche--malko {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.prod-strana__vrazka {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.prod-strana__vrazka--opasno {
+  color: var(--error);
+  text-decoration-color: currentColor;
+}
+
+.prod-strana__podskazka {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* --- Заглавието и връзката --- */
+
+.prod-strana__ime {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* С двата класа, тук и при другите полета: `.forma__vhod` идва от друг файл и
+   редът на двата файла не е сигурен. */
+.prod-strana .prod-strana__ime-pole {
+  padding: 10px 14px;
+  font-size: 20px;
+}
+
+.prod-strana__ime-pole::placeholder {
+  color: var(--placeholder);
+}
+
+.prod-strana__adres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.prod-strana__link {
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+/* --- Секцията --- */
+
+.prod-strana__sekciya {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.prod-strana__sekciya-glava {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 44px;
+  padding: 8px 16px;
+}
+
+.prod-strana__sekciya-glava:not(:last-child) {
+  border-bottom: 1px solid var(--line2);
+}
+
+.prod-strana__sekciya-glava h2 {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.prod-strana__telo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  font-size: 13.5px;
+}
+
+/* --- „Публикуване“ --- */
+
+.prod-strana__s-ikona {
+  display: flex;
+  gap: 9px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.prod-strana__s-ikona svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ink2);
+}
+
+.prod-strana__s-ikona .prod-strana__vrazka {
+  min-height: 0;
+}
+
+.prod-strana__seo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 11px 16px;
+  border-block: 1px solid var(--line2);
+  background: var(--cream);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.prod-strana__deystviya {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--card2);
+}
+
+.prod-strana__butoni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-self: flex-end;
+  margin-top: 8px;
+}
+
+/* --- Снимките --- */
+
+.prod-strana__snimka,
+.prod-strana__miniatyura {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--cream);
+  color: var(--placeholder);
+}
+
+.prod-strana__snimka {
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.prod-strana__galeriya {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prod-strana__miniatyura {
+  width: 72px;
+  height: 72px;
+}
+
+/* --- Производител и категории --- */
+
+.prod-strana__tabove {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.prod-strana__tab {
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prod-strana__tab--akt {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.prod-strana__spisak {
+  width: 100%;
+  max-height: 210px;
+  margin: 0;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--card2);
+  list-style: none;
+}
+
+.prod-strana__otmetka {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  line-height: 1.4;
+}
+
+.prod-strana__otmetka input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--ink);
+}
+
+/* --- Етикети --- */
+
+.prod-strana__etiketi {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.prod-strana__etiketi .forma__vhod {
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+.prod-strana__etiketi .forma__but {
+  flex: none;
+  padding: 8px 16px;
+}
+
+.prod-strana__etiket {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.prod-strana__etiket button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@container (width < 720px) {
+  .prod-strana__koloni {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prod-strana__dyasno {
+    position: static;
+    align-self: stretch;
+  }
+
+  .prod-strana__snimka {
+    max-width: 300px;
+  }
+}

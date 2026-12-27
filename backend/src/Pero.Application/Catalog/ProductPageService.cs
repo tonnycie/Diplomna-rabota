@@ -591,6 +591,10 @@ public class ProductPageService : IProductPageService
                 snimka.Role,
                 snimka.SortOrder,
                 snimka.AltText,
+                OtBibliotekata = _context.MediaAssets
+                    .Where(fayl => fayl.Id == snimka.MediaAssetId)
+                    .Select(fayl => fayl.AltText)
+                    .FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
 
@@ -605,7 +609,7 @@ public class ProductPageService : IProductPageService
                     red.MediaAssetId,
                     red.Role?.ToString(),
                     EtiketNaRolyata(red.Role),
-                    red.AltText ?? string.Empty);
+                    ImageAltText.Za(red.AltText, red.OtBibliotekata) ?? string.Empty);
             })
             .ToList();
     }

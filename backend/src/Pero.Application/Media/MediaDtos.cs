@@ -25,6 +25,10 @@ public record MediaRenditionItem(
     long SizeBytes,
     string Url);
 
+/// <summary>
+/// Целият запис. `UploadedByName` е името на ПЪРВИЯ качил, а без име имейлът
+/// му. Null значи, че човекът вече го няма: `UploadedByUserId` остава.
+/// </summary>
 public record MediaDetail(
     Guid Id,
     string Kind,
@@ -42,7 +46,9 @@ public record MediaDetail(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     string Url,
-    IReadOnlyList<MediaRenditionItem> Renditions);
+    IReadOnlyList<MediaRenditionItem> Renditions,
+    string? UploadedByName,
+    string DownloadUrl);
 
 /// <summary>
 /// Файл за качване. Нарочно не е `IFormFile`: приложният слой не бива да
@@ -66,12 +72,16 @@ public record MediaUploadResult(MediaDetail Media, bool AlreadyExisted);
 ///
 /// `Kind` казва на контролера дали да прати и името: документът се отваря и се
 /// запазва, а името на снимка никой не вижда.
+///
+/// `DownloadName` е за свалянето и може да се различава от `FileName`:
+/// разширението му е на записания файл.
 /// </summary>
 public record MediaFile(
     MediaKind Kind,
     Stream Content,
     string ContentType,
     string FileName,
+    string DownloadName,
     string ETag,
     DateTimeOffset LastModified);
 

@@ -73,6 +73,29 @@ export function kogaDen(kogato: string): string {
   return SAMO_DEN.format(new Date(kogato));
 }
 
+const CHASTI_NA_DATA = new Intl.DateTimeFormat('bg-BG', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * „26.12.2026 в 10:21“. Сглобява се от частите: `bg-BG` сам слага „г.“ след
+ * годината, а в изречение „на 26.12.2026 г., 10:21“ се чете тежко.
+ */
+export function kogaVIzrechenie(kogato: string): string {
+  const chasti = CHASTI_NA_DATA.formatToParts(new Date(kogato));
+
+  function chast(vid: Intl.DateTimeFormatPartTypes): string {
+    return chasti.find((edna) => edna.type === vid)?.value ?? '';
+  }
+
+  return `${chast('day')}.${chast('month')}.${chast('year')} в ${chast('hour')}:${chast('minute')}`;
+}
+
 export interface DnevnikFiltri {
   /** Търси в имейла на изпълнителя. */
   search: string;

@@ -191,4 +191,90 @@ public class HtmlSanitizerTests
 
         Assert.Equal("<p>Текст</p>", izhod);
     }
+
+    // --- Описанието на файл (Р190) ---------------------------------------------
+
+    [Theory]
+    [InlineData("<blockquote>Цитат</blockquote>")]
+    [InlineData("<del>старо</del>")]
+    [InlineData("<ins>ново</ins>")]
+    [InlineData("<code>SKU-1</code>")]
+    [InlineData("<img src=\"/media/1/gallery\" alt=\"Перо\" />")]
+    public void Pette_novi_etiketa_sa_samo_za_fayla(string vhod)
+    {
+        Assert.Equal(vhod, HtmlSanitizer.CleanFileDescription(vhod));
+
+        // Описанието на продукта остава със своя списък: `Clean` не бива да се
+        // разшири заедно с този.
+        var zaProdukt = HtmlSanitizer.Clean(vhod);
+
+        Assert.DoesNotContain("<", zaProdukt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Desette_etiketa_na_produkta_vazhat_i_za_fayla()
+    {
+        var vhod = "<h3>Перо</h3><h4>Писец</h4><p>Със <strong>злато</strong> и <em>лак</em><br />"
+            + "<a href=\"/marka/pero\" rel=\"nofollow noopener\">виж</a></p>"
+            + "<ul><li>едно</li></ul><ol><li>две</li></ol>";
+
+        Assert.Equal(vhod, HtmlSanitizer.CleanFileDescription(vhod));
+        Assert.Equal(vhod, HtmlSanitizer.Clean(vhod));
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("&#106;avascript:alert(1)")]
+    [InlineData("java\tscript:alert(1)")]
+    [InlineData("data:image/svg+xml;base64,PHN2Zz4=")]
+    [InlineData("mailto:info@pero.bg")]
+    [InlineData("#gore")]
+    [InlineData("snimka.jpg")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Snimka_s_losh_adres_pada_tsyalata(string adres)
+    {
+        Assert.Equal(
+            "<p>Преди  след</p>",
+            HtmlSanitizer.CleanFileDescription(
+                "<p>Преди <img src=\"" + adres + "\" alt=\"Перо\"> след</p>"));
+    }
+
+    [Fact]
+    public void Snimka_bez_adres_pada()
+    {
+        Assert.Equal("Текст", HtmlSanitizer.CleanFileDescription("<img alt=\"Перо\">Текст"));
+    }
+
+    [Theory]
+    [InlineData("https://pero.bg/a.jpg")]
+    [InlineData("http://pero.bg/a.jpg")]
+    [InlineData("/media/1")]
+    public void Snimka_s_dobar_adres_ostava_samo_s_adres_i_tekst(string adres)
+    {
+        Assert.Equal(
+            "<img src=\"" + adres + "\" alt=\"Перо\" />",
+            HtmlSanitizer.CleanFileDescription(
+                "<IMG onerror=\"alert(1)\" alt=\"Перо\" style=\"width:1px\" src=\"" + adres + "\" class=x>"));
+    }
+
+    [Fact]
+    public void Tekstat_na_snimkata_ne_izliza_ot_atributa_si()
+    {
+        // Единичните кавички отвън пускат двойни вътре: изписани както са, те
+        // биха затворили атрибута и `onerror` би станал истински.
+        var izhod = HtmlSanitizer.CleanFileDescription(
+            "<img src='/media/1' alt='\" onerror=\"alert(1)'>");
+
+        Assert.Equal(
+            "<img src=\"/media/1\" alt=\"&quot; onerror=&quot;alert(1)\" />", izhod);
+    }
+
+    [Fact]
+    public void Snimka_bez_tekst_poluchava_prazen()
+    {
+        Assert.Equal(
+            "<img src=\"/media/1\" alt=\"\" />",
+            HtmlSanitizer.CleanFileDescription("<img src=\"/media/1\">"));
+    }
 }
