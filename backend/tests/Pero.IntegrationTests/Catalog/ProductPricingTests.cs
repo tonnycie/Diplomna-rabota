@@ -152,58 +152,83 @@ public class ProductPricingTests
         Assert.Equal((65.45m, 58.90m), (istoriya[0].Price, istoriya[0].SalePrice));
     }
 
+    /// <summary>
+    /// Панелът има само „Обикновен продукт“ (Р204): една цена за целия продукт. И
+    /// изключеният вариант я получава, иначе включен отново би върнал старата.
+    /// </summary>
     [Fact]
-    public async Task Pri_dva_varianta_nishto_ne_se_zapisva()
+    public async Task Vsichki_varianti_poluchavat_ednata_cena_a_drugoto_im_ostava()
     {
         var (klient, produkt) = await ProduktAsync("ce5");
 
-        await _fabrika.VBazataAsync(baza =>
+        await DobaviVariantiAsync(
+            Variant(produkt.Id, "vtori", 90m, nalichnost: 5),
+            Variant(produkt.Id, "treti", 110m, nalichnost: 0, aktiven: false));
+
+        var predi = await VariantiteAsync(produkt.Id);
+        var procheteno = await klient.ProchetiProduktaAsync(produkt.Id);
+
+        Assert.Equal(ProduktPomoshtnitsi.Cena, procheteno.Pricing!.Price);
+        Assert.True(procheteno.Pricing.PriceVaries);
+
+        var sled = await ZapishiAsync(klient, produkt, Cena(65.45m, 58.90m, null, "2031-12-31"));
+
+        Assert.False(sled.Pricing!.PriceVaries);
+
+        var zapisani = await VariantiteAsync(produkt.Id);
+
+        Assert.Equal(3, zapisani.Length);
+        Assert.All(zapisani, variant => Assert.Equal(
+            (65.45m, 58.90m, sled.Pricing.SaleStartsAt, KrayNa31Dekemvri),
+            (variant.Price, variant.SalePrice, variant.SaleStartsAt, variant.SaleEndsAt)));
+        Assert.Equal(predi.Select(Drugoto), zapisani.Select(Drugoto));
+
+        foreach (var variant in zapisani)
         {
-            baza.ProductVariants.Add(VtoriVariant(produkt.Id, aktiven: true));
+            Assert.Equal(KrayNa31Dekemvri, (await IstoriyaAsync(klient, variant.Id))[0].SaleEndsAt);
+        }
 
-            return baza.SaveChangesAsync();
-        });
+        // Същото втори път не пише нищо.
+        var redove = await RedoveVIstoriyataAsync(produkt.Id);
+        var dnes = sled.Pricing.SaleFrom!.Value.ToString("O");
 
-        var predi = await klient.ProchetiProduktaAsync(produkt.Id);
+        await ZapishiAsync(klient, produkt, Cena(65.45m, 58.90m, dnes, "2031-12-31"));
 
-        Assert.Null(predi.Pricing);
-
-        using var otkaz = await klient.PutAsJsonAsync(
-            $"/api/products/{produkt.Id}", Tyalo(predi, Cena(65.45m), "Ново име ce5", "ce5-nov-adres"));
-
-        Assert.Equal(HttpStatusCode.Conflict, otkaz.StatusCode);
-
-        var problem = (await otkaz.ProblemAsync())!;
-
-        Assert.Equal("product.pricing_per_variant", problem.Code);
-        Assert.Equal(
-            "Продуктът има варианти и всеки е със своя цена. Презареди страницата.", problem.Title);
-
-        var sled = await klient.ProchetiProduktaAsync(produkt.Id);
-
-        Assert.Equal((predi.Name, predi.Slug), (sled.Name, sled.Slug));
-        Assert.False(await _fabrika.VBazataAsync(baza => baza.UrlRedirects
-            .AnyAsync(red => red.FromPath.Contains("ce5-") || red.ToPath.Contains("ce5-"))));
-
-        // Другото по същия продукт си се записва.
-        Assert.Equal(
-            "Ново име ce5", (await ZapishiAsync(klient, predi, null, "Ново име ce5")).Name);
+        Assert.Equal(redove, await RedoveVIstoriyataAsync(produkt.Id));
     }
 
-    /// <summary>Изключеният вариант пак е вариант: включен, той би бил със своя цена.</summary>
     [Fact]
-    public async Task Izklyucheniyat_variant_se_broi()
+    public async Task Bez_pricing_variantite_pazyat_razlichnite_si_ceni()
     {
         var (klient, produkt) = await ProduktAsync("ce6");
 
-        await _fabrika.VBazataAsync(baza =>
-        {
-            baza.ProductVariants.Add(VtoriVariant(produkt.Id, aktiven: false));
+        await DobaviVariantiAsync(Variant(produkt.Id, "vtori", 90m, nalichnost: 5));
 
-            return baza.SaveChangesAsync();
-        });
+        await ZapishiAsync(klient, produkt, null, "Сменено име ce6");
 
-        Assert.Null((await klient.ProchetiProduktaAsync(produkt.Id)).Pricing);
+        Assert.Equal(
+            [ProduktPomoshtnitsi.Cena, 90m],
+            (await VariantiteAsync(produkt.Id)).Select(variant => variant.Price));
+    }
+
+    /// <summary>Панелът показва цената, която клиентът вижда, щом отвори продукта.</summary>
+    [Fact]
+    public async Task Pokazva_se_cenata_koyato_magazinat_pokazva_parva()
+    {
+        var (klient, produkt) = await ProduktAsync("ce13");
+        var parvi = await _fabrika.VariantNaAsync(produkt.Id);
+
+        await DobaviVariantiAsync(Variant(produkt.Id, "vtori", 90m, nalichnost: 5));
+        await _fabrika.VBazataAsync(baza => baza.ProductVariants
+            .Where(red => red.Id == parvi)
+            .ExecuteUpdateAsync(red => red.SetProperty(x => x.Stock, 0)));
+
+        var vPanela = (await klient.ProchetiProduktaAsync(produkt.Id)).Pricing!;
+        var vMagazina = (await klient.GetFromJsonAsync<VitrinaProduktTyalo>(
+            $"/api/catalog/product/{produkt.Slug}"))!;
+
+        Assert.Equal(90m, vPanela.Price);
+        Assert.Equal(vMagazina.Variant!.Price, vPanela.Price);
     }
 
     [Fact]
@@ -460,14 +485,37 @@ public class ProductPricingTests
         variant.IsActive,
         variant.SortOrder);
 
-    private static ProductVariant VtoriVariant(Guid produkt, bool aktiven) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        ProductId = produkt,
-        AxisKey = "vtori",
-        Price = 90m,
-        Stock = 1,
-        IsActive = aktiven,
-        SortOrder = 1,
-    };
+    private Task<ProductVariant[]> VariantiteAsync(Guid produkt) =>
+        _fabrika.VBazataAsync(baza => baza.ProductVariants
+            .AsNoTracking()
+            .Where(red => red.ProductId == produkt)
+            .OrderBy(red => red.SortOrder)
+            .ToArrayAsync());
+
+    private Task<int> RedoveVIstoriyataAsync(Guid produkt) =>
+        _fabrika.VBazataAsync(baza => baza.ProductPriceHistory
+            .CountAsync(red => red.ProductVariant!.ProductId == produkt));
+
+    private Task DobaviVariantiAsync(params ProductVariant[] varianti) =>
+        _fabrika.VBazataAsync(baza =>
+        {
+            for (var nomer = 0; nomer < varianti.Length; nomer++)
+            {
+                varianti[nomer].SortOrder = nomer + 1;
+                baza.ProductVariants.Add(varianti[nomer]);
+            }
+
+            return baza.SaveChangesAsync();
+        });
+
+    private static ProductVariant Variant(
+        Guid produkt, string podpis, decimal cena, int nalichnost, bool aktiven = true) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            ProductId = produkt,
+            AxisKey = podpis,
+            Price = cena,
+            Stock = nalichnost,
+            IsActive = aktiven,
+        };
 }

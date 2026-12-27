@@ -429,18 +429,21 @@ public sealed record ProduktDetailTyalo(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
 
-    // `null`, когато вариантите не са точно един (Р201).
+    // Една за целия продукт (Р204).
     ProduktCenaTyalo? Pricing,
     DateTimeOffset ServerNow);
 
-/// <summary>Цената на единствения вариант: датите за човека, моментите за броенето.</summary>
+/// <summary>Цената на продукта: датите за човека, моментите за броенето.</summary>
 public sealed record ProduktCenaTyalo(
     decimal Price,
     decimal? SalePrice,
     DateOnly? SaleFrom,
     DateOnly? SaleTo,
     DateTimeOffset? SaleStartsAt,
-    DateTimeOffset? SaleEndsAt);
+    DateTimeOffset? SaleEndsAt,
+
+    // Вариантите сега са с различни цени: записът ще ги изравни.
+    bool PriceVaries);
 
 /// <summary>Стойността на вариант по една ос.</summary>
 public sealed record VariantOsTyalo(

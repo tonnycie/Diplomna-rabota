@@ -81,8 +81,7 @@ public record ProductDetail(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
 
-    // Цената на единствения вариант (Р201). `null`, когато вариантите не са
-    // точно един: тогава всеки е със своя цена.
+    // Една цена за целия продукт (Р201, Р204). `null` само без нито един вариант.
     ProductPricing? Pricing,
 
     // Часът на сървъра: екранът смята оставащото време спрямо него, а не спрямо
@@ -90,8 +89,8 @@ public record ProductDetail(
     DateTimeOffset ServerNow);
 
 /// <summary>
-/// Цената на продукт с един вариант. Датите са за полетата в панела, по
-/// български ден; моментите са за броенето (Р202).
+/// Цената на продукта. Датите са за полетата в панела, по български ден;
+/// моментите са за броенето (Р202).
 /// </summary>
 public record ProductPricing(
     decimal Price,
@@ -99,7 +98,11 @@ public record ProductPricing(
     DateOnly? SaleFrom,
     DateOnly? SaleTo,
     DateTimeOffset? SaleStartsAt,
-    DateTimeOffset? SaleEndsAt);
+    DateTimeOffset? SaleEndsAt,
+
+    // Вариантите сега са с различни цени и записът ще ги изравни (Р204). Панелът
+    // го казва, преди да се натисне бутонът.
+    bool PriceVaries);
 
 /// <summary>
 /// Резултатът от опит за публикуване.

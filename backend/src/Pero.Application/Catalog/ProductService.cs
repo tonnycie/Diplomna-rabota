@@ -279,26 +279,48 @@ public class ProductService : IProductService
     }
 
     /// <summary>
-    /// Цената, когато продуктът има точно един вариант (Р201). Броят се и
-    /// изключените: включен отново, вариантът пак е със своя цена.
+    /// Една цена за целия продукт (Р204): тази на варианта, който магазинът
+    /// показва пръв. `null` само при продукт без нито един вариант.
     /// </summary>
     private async Task<ProductPricing?> CenataAsync(Guid id, CancellationToken cancellationToken)
     {
-        var varianti = await _context.ProductVariants
-            .AsNoTracking()
-            .Where(variant => variant.ProductId == id)
-            .Take(2)
-            .ToListAsync(cancellationToken);
+        var varianti = await Podredeni(id).AsNoTracking().ToListAsync(cancellationToken);
 
-        return varianti is [var edinstven]
+        return Vodesht(varianti) is { } vodesht
             ? new ProductPricing(
-                edinstven.Price,
-                edinstven.SalePrice,
-                Den(edinstven.SaleStartsAt),
-                Den(edinstven.SaleEndsAt),
-                edinstven.SaleStartsAt,
-                edinstven.SaleEndsAt)
+                vodesht.Price,
+                vodesht.SalePrice,
+                Den(vodesht.SaleStartsAt),
+                Den(vodesht.SaleEndsAt),
+                vodesht.SaleStartsAt,
+                vodesht.SaleEndsAt,
+                varianti.Any(variant =>
+                    (variant.Price, variant.SalePrice, variant.SaleStartsAt, variant.SaleEndsAt)
+                    != (vodesht.Price, vodesht.SalePrice, vodesht.SaleStartsAt, vodesht.SaleEndsAt)))
             : null;
+    }
+
+    /// <summary>Вариантите в реда, в който ги чете продуктовата страница.</summary>
+    private IQueryable<ProductVariant> Podredeni(Guid productId) =>
+        _context.ProductVariants
+            .Where(variant => variant.ProductId == productId)
+            .OrderBy(variant => variant.SortOrder)
+            .ThenBy(variant => variant.Sku)
+            .ThenBy(variant => variant.Id);
+
+    /// <summary>
+    /// Вариантът, чиято цена се показва в панела. Правилото е това на магазина
+    /// (<see cref="VariantMatrix.PoPodrazbirane"/>): служителят и клиентът
+    /// трябва да виждат едно число.
+    /// </summary>
+    private static ProductVariant? Vodesht(IReadOnlyList<ProductVariant> varianti)
+    {
+        var izbran = VariantMatrix.PoPodrazbirane(varianti.Select(variant => new VariantFact(
+            variant.Id, new Dictionary<Guid, Guid>(), variant.IsActive, variant.Stock > 0)));
+
+        return izbran is { } fakt
+            ? varianti.First(variant => variant.Id == fakt.VariantId)
+            : varianti.FirstOrDefault();
     }
 
     private static DateOnly? Den(DateTimeOffset? moment) =>
@@ -484,10 +506,7 @@ public class ProductService : IProductService
         // цената не бива да остави нищо записано.
         var varianti = request.Pricing is null
             ? []
-            : await _context.ProductVariants
-                .Where(variant => variant.ProductId == id)
-                .Take(2)
-                .ToListAsync(cancellationToken);
+            : await Podredeni(id).ToListAsync(cancellationToken);
 
         if (request.Pricing is { } iskana && ProveriCenata(varianti, iskana) is { } otkaz)
         {
@@ -547,7 +566,7 @@ public class ProductService : IProductService
 
         if (request.Pricing is { } cena)
         {
-            ZadayCenata(varianti[0], cena);
+            ZadayCenata(varianti, cena);
         }
 
         try
@@ -572,10 +591,9 @@ public class ProductService : IProductService
     private (string Kod, string Greshka)? ProveriCenata(
         List<ProductVariant> varianti, ProductPricingRequest cena)
     {
-        if (varianti is not [var variant])
+        if (Vodesht(varianti) is not { } variant)
         {
-            return ("product.pricing_per_variant",
-                "Продуктът има варианти и всеки е със своя цена. Презареди страницата.");
+            return ("product_variant.not_found", "Продуктът няма вариант, на който да се запише цена.");
         }
 
         // Само при промяна по промоцията: редовната цена на продукт с изтекла
@@ -591,22 +609,30 @@ public class ProductService : IProductService
     }
 
     /// <summary>
-    /// Сменя само цената и периода ѝ (Р201). Наличността не се пипа: тя се мени
-    /// от поръчките, докато страницата стои отворена.
+    /// Сменя само цената и периода ѝ (Р201), на всички варианти заедно (Р204): и
+    /// на изключените, за да не върнат старата, когато бъдат включени.
+    /// Наличността не се пипа: тя се мени от поръчките, докато страницата стои
+    /// отворена.
     /// </summary>
-    private void ZadayCenata(ProductVariant variant, ProductPricingRequest cena)
+    private void ZadayCenata(List<ProductVariant> varianti, ProductPricingRequest cena)
     {
         var sega = _chasovnik.Now;
-        var zapisan = new SalePeriod(variant.SaleStartsAt, variant.SaleEndsAt);
+
+        // Датите на екрана са на водещия вариант, значи и запазените моменти.
+        var vodesht = Vodesht(varianti)!;
+        var zapisan = new SalePeriod(vodesht.SaleStartsAt, vodesht.SaleEndsAt);
 
         var period = cena.SalePrice is null
             ? default
             : SalePeriod.FromDates(cena.SaleFrom, cena.SaleTo, zapisan, sega);
 
-        if (variant.SetPricing(cena.Price!.Value, cena.SalePrice, period))
+        foreach (var variant in varianti)
         {
-            _context.ProductPriceHistory.Add(
-                ProductPriceHistory.Of(variant, sega, _potrebitel.UserId));
+            if (variant.SetPricing(cena.Price!.Value, cena.SalePrice, period))
+            {
+                _context.ProductPriceHistory.Add(
+                    ProductPriceHistory.Of(variant, sega, _potrebitel.UserId));
+            }
         }
     }
 
