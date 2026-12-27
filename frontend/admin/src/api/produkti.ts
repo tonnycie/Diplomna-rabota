@@ -50,7 +50,7 @@ export interface ProductPublishGap {
 }
 
 /**
- * Цената на единствения вариант (Р201). Датите са по български ден, за полетата;
+ * Една цена за целия продукт (Р201, Р204). Датите са по български ден, за полетата;
  * моментите са за оставащото време (Р202).
  */
 export interface ProductPricing {
@@ -60,6 +60,9 @@ export interface ProductPricing {
   saleTo: string | null;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
+
+  /** Вариантите сега са с различни цени и записът ще ги изравни. */
+  priceVaries: boolean;
 }
 
 export interface ProductDetail {
@@ -101,7 +104,7 @@ export interface ProductDetail {
   createdAt: string;
   updatedAt: string | null;
 
-  /** `null`, когато вариантите не са точно един: всеки е със своя цена. */
+  /** `null` само при продукт без нито един вариант. */
   pricing: ProductPricing | null;
 
   /** Часът на сървъра. Оставащото време се мери спрямо него. */
@@ -139,7 +142,7 @@ export interface ProductCreate {
   copyFromId?: string;
 }
 
-/** Без полетата на първия вариант. От тях се променя само цената, през `pricing`. */
+/** Без полетата на първия вариант. Цената се променя през `pricing`, за всички наведнъж. */
 export type ProductUpdate = Omit<
   ProductCreate,
   'sku' | 'price' | 'stock' | 'copyFromId'

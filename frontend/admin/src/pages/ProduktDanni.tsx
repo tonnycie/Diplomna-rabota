@@ -64,19 +64,17 @@ interface ProduktDanniProps {
 }
 
 /**
- * „Данни за продукт“. Работи само „Основни“: цената на продукт с един вариант и
- * периодът на промоцията (Р201). Менюто с вида и другите шест таба са `inert`,
- * докато не проработят (Р194).
+ * „Данни за продукт“. Работи само „Основни“: една цена за целия продукт (Р204) и
+ * периодът на промоцията (Р201). Другите шест таба са `inert`, докато не проработят
+ * (Р194).
  */
 export function ProduktDanni({ product, ...poleta }: ProduktDanniProps) {
-  const poVarianti = product !== null && product.pricing === null;
-
   return (
     <ProduktSekciya
       title="Данни за продукт"
       titleExtra={
-        <select className="forma__vhod prod-danni__vid" aria-label="Вид на продукта" inert>
-          <option>{poVarianti ? 'Продукт с вариации' : 'Обикновен продукт'}</option>
+        <select className="forma__vhod prod-danni__vid" aria-label="Вид на продукта">
+          <option>Обикновен продукт</option>
         </select>
       }
       active
@@ -99,14 +97,7 @@ export function ProduktDanni({ product, ...poleta }: ProduktDanniProps) {
         </div>
 
         <div className="prod-danni__panel">
-          {poVarianti ? (
-            <p className="forma__podskazka">
-              Продуктът има варианти и всеки е със своя цена. Цените ще се сменят тук, когато
-              проработи „Продукт с вариации“.
-            </p>
-          ) : (
-            <Osnovni pricing={product?.pricing ?? null} {...poleta} />
-          )}
+          <Osnovni pricing={product?.pricing ?? null} {...poleta} />
         </div>
       </div>
     </ProduktSekciya>
@@ -156,8 +147,10 @@ function Osnovni({
     planirane.current?.focus();
   }
 
+  const smenena = cenataESmenena(saved, values);
+
   // Редът чете записаното, затова мълчи, докато на екрана стои друго.
-  const sastoyanie = pricing && !cenataESmenena(saved, values) && (
+  const sastoyanie = pricing && !smenena && (
     <Sastoyanie pricing={pricing} clockOffset={clockOffset} />
   );
 
@@ -251,6 +244,15 @@ function Osnovni({
             </p>
           </div>
         </div>
+      )}
+
+      {/* Само когато записът ще изравни различни цени (Р204): другаде няма какво да се
+          каже. Най-долу, за да не мести полетата, докато човек пише. */}
+      {pricing?.priceVaries && smenena && (
+        <p className="forma__podskazka">
+          Вариантите на този продукт сега са с различни цени. „Обновяване“ ще сложи тази на
+          всички.
+        </p>
       )}
     </>
   );
