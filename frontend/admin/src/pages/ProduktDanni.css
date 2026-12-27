@@ -1,0 +1,99 @@
+.prod-strana .prod-danni__vid {
+  width: auto;
+  min-width: 220px;
+  padding: 8px 12px;
+}
+
+.prod-danni {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+}
+
+.prod-danni__tabove {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line2);
+  background: var(--card2);
+}
+
+.prod-danni__tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line2);
+  background: none;
+  color: var(--ink2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Иначе последната линия се удвоява с ръба на секцията. */
+.prod-danni__tab:last-child {
+  border-bottom: 0;
+}
+
+.prod-danni__tab svg {
+  flex: none;
+}
+
+/* Сянката покрива линията вдясно и табът се слива с полетата до него. */
+.prod-danni__tab--akt {
+  background: var(--white);
+  box-shadow: 1px 0 0 var(--white);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.prod-danni__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 16px;
+}
+
+.prod-danni__pole {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 14px;
+  font-size: 13.5px;
+}
+
+.prod-danni__pole > label {
+  flex: 0 0 180px;
+  padding-top: 10px;
+}
+
+.prod-danni__pole > input,
+.prod-danni__pole > div {
+  flex: 1 1 180px;
+  max-width: 300px;
+}
+
+.prod-danni__pole .prod-strana__vrazka {
+  margin-top: 6px;
+}
+
+@container (width < 520px) {
+  .prod-danni {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prod-danni__tabove {
+    flex-flow: row wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .prod-danni__tab {
+    border-bottom: 0;
+  }
+
+  .prod-danni__tab--akt {
+    box-shadow: none;
+  }
+}

@@ -1,0 +1,149 @@
+.viz-redaktor {
+  width: 100%;
+}
+
+.viz-redaktor__gore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.viz-redaktor__fayl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: normal;
+  cursor: pointer;
+}
+
+/* Един пиксел надолу: избраният таб се слива с лентата под него. */
+.viz-redaktor__tabove {
+  display: flex;
+  gap: 4px;
+  margin: 0 12px -1px auto;
+}
+
+.viz-redaktor__tab {
+  padding: 7px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 8px 8px 0 0;
+  background: var(--cream);
+  color: var(--ink2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.viz-redaktor__tab--akt {
+  position: relative;
+  border-bottom-color: var(--card2);
+  background: var(--card2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.viz-redaktor__ramka {
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+}
+
+.viz-redaktor__lenta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line2);
+  background: var(--card2);
+}
+
+.viz-redaktor__red {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.viz-redaktor__stil {
+  height: 30px;
+  margin-right: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+}
+
+.viz-redaktor__but {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.viz-redaktor__but--akt {
+  border-color: var(--line);
+  background: var(--white);
+}
+
+/* Няма какво да се отмени или повтори. */
+.viz-redaktor__but--bled {
+  color: var(--line);
+}
+
+.viz-redaktor__but--shirok {
+  width: 42px;
+}
+
+.viz-redaktor__but--kray {
+  margin-left: auto;
+}
+
+.viz-redaktor__pole {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  padding: 12px 14px;
+  border: 0;
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.6;
+  outline: none;
+  resize: vertical;
+}
+
+.viz-redaktor--visok .viz-redaktor__pole {
+  min-height: 320px;
+}
+
+.viz-redaktor__dolu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line2);
+  background: var(--card2);
+  color: var(--ink2);
+  font-size: 12px;
+}

@@ -2,7 +2,7 @@ import type { NavIcon, NavItem } from '../navigation';
 
 /* Само очертания, без запълване: `currentColor` взема цвета на записа, затова
    иконката се сменя заедно с надписа при посочване и при избор. */
-const OCHERTANIYA: Record<NavIcon, string> = {
+export const OCHERTANIYA: Record<NavIcon, string> = {
   // Тяло с издатина отгоре и кръг за обектива.
   camera:
     'M9 5.5 7.4 8H4.5A1.5 1.5 0 0 0 3 9.5v8A1.5 1.5 0 0 0 4.5 19h15a1.5 1.5 0 0 0 1.5-1.5v-8'

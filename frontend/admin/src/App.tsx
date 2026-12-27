@@ -12,7 +12,7 @@ import { DobreDoshliPage } from './pages/DobreDoshliPage';
 /*
  * Екраните се зареждат по заявка. Наборът на панела мина 500 kB още в Етап
  * 4 и всеки нов екран го расте — а човек, който отваря „Продукти“, не чака
- * кода на дневника, на медията и на осемте таба на формата.
+ * кода на дневника, на медията и на страницата на продукта.
  *
  * Входът, обвивката и четирите публични екрана остават в основния набор:
  * те се отварят първи и разделянето им само би добавило едно чакане.
@@ -20,8 +20,8 @@ import { DobreDoshliPage } from './pages/DobreDoshliPage';
 const ProduktiPage = lazy(() =>
   import('./pages/ProduktiPage').then((modul) => ({ default: modul.ProduktiPage })),
 );
-const ProduktForm = lazy(() =>
-  import('./pages/ProduktForm').then((modul) => ({ default: modul.ProduktForm })),
+const ProduktRedaktirane = lazy(() =>
+  import('./pages/ProduktRedaktirane').then((modul) => ({ default: modul.ProduktRedaktirane })),
 );
 const DobaviSnimkaPage = lazy(() =>
   import('./pages/DobaviSnimkaPage').then((modul) => ({ default: modul.DobaviSnimkaPage })),
@@ -150,43 +150,46 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
+      // Трите маршрута на продукта рисуват новата страница, засега само
+      // структура без функции (Р194). Старата форма чака без маршрут в
+      // `pages/ProduktForm.tsx`: функциите се вземат оттам, една по една.
       {
-        // Стои ПРЕД produkti/:id, иначе „nov“ се чете като ид и екранът иска
-        // от сървъра продукт с име „nov“.
+        // Стои ПРЕД produkti/:id, иначе „nov“ се чете като ид на продукт.
         //
-        // Без редактора: създаването е под политика „каталог“. Форма, чийто
-        // бутон „Запази“ винаги връща 403, е по-лоша от липсваща форма.
+        // Без редактора: създаването е под политика „каталог“. Страница, чийто
+        // запис винаги връща 403, е по-лоша от липсваща страница.
         //
         // Ключът е заради менюто (Р171). Този маршрут и produkti/:id рисуват
-        // един и същ компонент на едно и също място, затова React пази
-        // състоянието му: от отворен продукт „Добави нов продукт“ би показал
-        // форма, попълнена с данните на стария. Различният ключ я започва
-        // наново.
+        // един и същ компонент на едно и също място, затова React би пазил
+        // състоянието му: щом страницата започне да чете продукта, „Добави нов
+        // продукт“ от отворен продукт би показал данните на стария. Различният
+        // ключ я започва наново.
         path: 'produkti/nov',
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
-            <ProduktForm key="nov" />
+            <ProduktRedaktirane key="nov" isNew />
           </ProtectedRoute>
         ),
       },
       {
-        // Формата за нов продукт, попълнена от друг (Р180). Ид-то е в пътя, не
-        // в `?…`: пазачът за незаписани промени сравнява само пътя и „Добави
-        // нов продукт“ от менюто би изтрило написаното без въпрос.
+        // „Дублиране“ (Р180). Засега е същата празна страница: попълването от
+        // другия продукт чака в старата форма (Р194). Ид-то е в пътя, не в
+        // `?…`: пазачът за незаписани промени сравнява само пътя и „Добави нов
+        // продукт“ от менюто би изтрило написаното без въпрос.
         path: 'produkti/nov/kopie/:originalId',
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
-            <ProduktForm key="kopie" />
+            <ProduktRedaktirane key="kopie" isNew />
           </ProtectedRoute>
         ),
       },
       {
         // Трите роли: четенето е под „служител“, защото блог статия сочи към
-        // продукт. Самата форма заключва полетата за редактора.
+        // продукт. Записът е под „каталог“ и редакторът няма право на него.
         path: 'produkti/:id',
         element: (
           <ProtectedRoute roles={REDAKTORI}>
-            <ProduktForm />
+            <ProduktRedaktirane />
           </ProtectedRoute>
         ),
       },
