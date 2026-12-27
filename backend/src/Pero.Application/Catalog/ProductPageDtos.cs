@@ -141,8 +141,17 @@ public record ProductPage(
     string? SeriesName,
     string? SeriesUrl,
 
+    // Двете описания са разделени на „Прочети повече“ (Р197): първата част се
+    // вижда веднага, а `…More` чака бутона. `null` значи, че няма какво да се
+    // крие. Дели сървърът, за да покажат React и Razor едно и също.
     string? ShortDescription,
+    string? ShortDescriptionMore,
+
+    // Цялото кратко описание без етикети, за разметката към Google (Р198).
+    string? ShortDescriptionText,
+
     string? Description,
+    string? DescriptionMore,
 
     IReadOnlyList<CatalogCrumb> Breadcrumbs,
     IReadOnlyList<ProductGalleryImage> Gallery,

@@ -350,7 +350,6 @@ public static class KatalogScenata
             Status = sastoyanie,
             CategoryId = kategoriya.Id,
             BrandId = marka.Id,
-            ShortDescription = $"Кратко описание на {ime}.",
             Description = $"<p>Описание на {ime}.</p>",
             ManufacturerName = "Производител k7",
             ManufacturerAddress = "гр. София, ул. Първа 1",
@@ -361,6 +360,8 @@ public static class KatalogScenata
                 ? null
                 : new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(dni),
         };
+
+        produkt.SetShortDescription($"Кратко описание на {ime}.");
 
         baza.Products.Add(produkt);
 

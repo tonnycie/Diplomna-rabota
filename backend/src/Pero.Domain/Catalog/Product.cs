@@ -17,6 +17,9 @@ public class Product : BaseEntity, IAuditable
 {
     public const string AuditType = "product";
 
+    /// <summary>Таванът на краткото описание, във видими знаци, без етикетите (Р198).</summary>
+    public const int ShortDescriptionMaxLength = 2000;
+
     /// <summary>
     /// Поредният номер, който панелът показва като „ID“ (Р177). Ключът остава
     /// `Guid` и адресите са с него; номерът е за човека, защото 36 знака не се
@@ -62,12 +65,22 @@ public class Product : BaseEntity, IAuditable
     /// Кратко описание — акцентите в зоната на покупката. Отделно от пълното,
     /// защото проучването иска 2–6 акцента ГОРЕ и разгънато описание ДОЛУ, а
     /// не един текст, отрязан на трети ред.
+    ///
+    /// HTML със същия списък като `Description` (Р198). Сменя се само през
+    /// <see cref="SetShortDescription"/>.
     /// </summary>
-    public string ShortDescription { get; set; } = string.Empty;
+    public string ShortDescription { get; private set; } = string.Empty;
 
     /// <summary>
-    /// Ограничен HTML, изчистен със `HtmlSanitizer` преди запис (Р46).
-    /// Никога не се пази онова, което браузърът е пратил.
+    /// Видимият текст на краткото описание: за търсенето и за `description` в
+    /// разметката към Google. Там етикет е дума, която никой не е написал.
+    /// </summary>
+    public string ShortDescriptionText { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Ограничен HTML, изчистен със `HtmlSanitizer` преди запис (Р46, Р196).
+    /// Никога не се пази онова, което браузърът е пратил. „Прочети повече“ е
+    /// коментар в самия текст (Р197).
     /// </summary>
     public string Description { get; set; } = string.Empty;
 
@@ -126,4 +139,14 @@ public class Product : BaseEntity, IAuditable
     public ICollection<ProductImage> Images { get; set; } = new List<ProductImage>();
 
     public string AuditEntityType => AuditType;
+
+    /// <summary>
+    /// Двете стойности се сменят само заедно (Р198): разминат ли се, магазинът
+    /// показва едно, а търсенето намира друго.
+    /// </summary>
+    public void SetShortDescription(string? html)
+    {
+        ShortDescription = HtmlSanitizer.Clean(html);
+        ShortDescriptionText = HtmlText.Plain(ShortDescription);
+    }
 }

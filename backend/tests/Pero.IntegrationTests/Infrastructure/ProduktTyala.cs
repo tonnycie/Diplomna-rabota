@@ -80,7 +80,14 @@ public sealed record VitrinaProduktTyalo(
     string? SeriesName,
     string? SeriesUrl,
     string? ShortDescription,
+
+    // Текстът след „Прочети повече“ (Р197). `null`, когато няма какво да се крие.
+    string? ShortDescriptionMore,
+
+    // Без нито един етикет: за разметката към Google (Р198).
+    string? ShortDescriptionText,
     string? Description,
+    string? DescriptionMore,
     KatalogTrohaTyalo[] Breadcrumbs,
     ProduktSnimkaTyalo[] Gallery,
     Guid? ActiveImageId,

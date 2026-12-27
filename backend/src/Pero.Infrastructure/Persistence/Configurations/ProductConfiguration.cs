@@ -22,7 +22,13 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.Property(produkt => produkt.Name).HasMaxLength(300).IsRequired();
         builder.Property(produkt => produkt.Slug).HasMaxLength(300).IsRequired();
-        builder.Property(produkt => produkt.ShortDescription).HasMaxLength(600).IsRequired();
+
+        // HTML-ът е без таван, защото таванът е върху видимия текст до него (Р198).
+        builder.Property(produkt => produkt.ShortDescription).IsRequired();
+        builder.Property(produkt => produkt.ShortDescriptionText)
+            .HasMaxLength(Product.ShortDescriptionMaxLength)
+            .IsRequired();
+
         builder.Property(produkt => produkt.Description).IsRequired();
         builder.Property(produkt => produkt.MetaTitle).HasMaxLength(200);
         builder.Property(produkt => produkt.MetaDescription).HasMaxLength(400);

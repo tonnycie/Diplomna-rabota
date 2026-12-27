@@ -336,7 +336,6 @@ public class ProductService : IProductService
             CategoryId = request.CategoryId,
             BrandId = request.BrandId,
             ProductSeriesId = request.ProductSeriesId,
-            ShortDescription = (request.ShortDescription ?? string.Empty).Trim(),
             Description = HtmlSanitizer.Clean(request.Description),
             MetaTitle = Prazno(request.MetaTitle),
             MetaDescription = Prazno(request.MetaDescription),
@@ -351,6 +350,8 @@ public class ProductService : IProductService
             EngravingExtraDays = request.EngravingExtraDays,
             SortOrder = await SledvashtaPoziciyaAsync(request.CategoryId, cancellationToken),
         };
+
+        produkt.SetShortDescription(request.ShortDescription);
 
         _context.Products.Add(produkt);
 
@@ -484,7 +485,7 @@ public class ProductService : IProductService
         produkt.CategoryId = request.CategoryId;
         produkt.BrandId = request.BrandId;
         produkt.ProductSeriesId = request.ProductSeriesId;
-        produkt.ShortDescription = (request.ShortDescription ?? string.Empty).Trim();
+        produkt.SetShortDescription(request.ShortDescription);
         produkt.Description = HtmlSanitizer.Clean(request.Description);
         produkt.MetaTitle = Prazno(request.MetaTitle);
         produkt.MetaDescription = Prazno(request.MetaDescription);
@@ -752,8 +753,10 @@ public class ProductService : IProductService
         var fakti = new ProductPublishFacts(
             HasCategory: produkt.CategoryId != Guid.Empty,
             HasBrand: produkt.BrandId != Guid.Empty,
-            HasShortDescription: !string.IsNullOrWhiteSpace(produkt.ShortDescription),
-            HasDescription: !string.IsNullOrWhiteSpace(produkt.Description),
+
+            // Видимият текст, не низът: `<p></p>` не е описание.
+            HasShortDescription: produkt.ShortDescriptionText.Length > 0,
+            HasDescription: HtmlText.Plain(produkt.Description).Length > 0,
             HasManufacturer: !string.IsNullOrWhiteSpace(produkt.ManufacturerName)
                 && !string.IsNullOrWhiteSpace(produkt.ManufacturerAddress),
             HasEuResponsible: !string.IsNullOrWhiteSpace(produkt.EuResponsibleName)

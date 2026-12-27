@@ -397,8 +397,6 @@ public static class DemoKatalogSeeder
             CategoryId = kategoriya.Id,
             BrandId = marka.Id,
             ProductSeriesId = seriya.Id,
-            ShortDescription =
-                $"{ime} — за ежедневно писане и за подарък. Два години гаранция.",
             Description =
                 $"<p>{ime} е част от серия „{seriya.Name}“. Корпусът е балансиран за "
                 + "дълго писане, а перото се сменя без инструменти.</p>",
@@ -410,6 +408,9 @@ public static class DemoKatalogSeeder
             PublishedAt = DateTimeOffset.UtcNow.AddDays(-120 + nomer),
             SortOrder = nomer,
         };
+
+        produkt.SetShortDescription(
+            $"<p>{ime} — за ежедневно писане и за подарък. Два години гаранция.</p>");
 
         context.Products.Add(produkt);
 

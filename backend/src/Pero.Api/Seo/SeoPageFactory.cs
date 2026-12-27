@@ -298,7 +298,7 @@ public class SeoPageFactory
             ["@id"] = adres + "#product",
             ["url"] = adres,
             ["name"] = produkt.Name,
-            ["description"] = produkt.ShortDescription,
+            ["description"] = produkt.ShortDescriptionText,
             ["sku"] = produkt.Variant?.Sku,
             ["brand"] = string.IsNullOrWhiteSpace(produkt.BrandName)
                 ? null

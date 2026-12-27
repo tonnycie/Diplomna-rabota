@@ -34,6 +34,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     /// Втората е шум: менят се сами при всеки вход или неуспешен опит и биха
     /// задръстили дневника със записи без човешки смисъл. Входът се записва
     /// изрично, с причината си — не през промяната на `LastLoginAt`.
+    /// Последната повтаря друга: `ShortDescriptionText` е смятана от
+    /// `ShortDescription` и всяка промяна би се записвала два пъти (Р198).
     /// Ако ВСИЧКО променено е оттук, записът се пропуска изцяло.
     /// </summary>
     private static readonly HashSet<string> SkritiKoloni = new(StringComparer.Ordinal)
@@ -50,6 +52,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
         "NormalizedEmail",
         "NormalizedUserName",
         "UpdatedAt",
+
+        nameof(Product.ShortDescriptionText),
     };
 
     private static readonly JsonSerializerOptions Nastroyki = new()

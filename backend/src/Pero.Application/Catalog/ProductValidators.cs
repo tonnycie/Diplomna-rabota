@@ -1,5 +1,6 @@
 using FluentValidation;
 using Pero.Domain.Catalog;
+using Pero.Domain.Common;
 
 namespace Pero.Application.Catalog;
 
@@ -24,7 +25,7 @@ public class ProductCreateRequestValidator : AbstractValidator<ProductCreateRequ
         RuleFor(request => request.BrandId)
             .NotEqual(Guid.Empty).WithMessage("Марката е задължителна.");
 
-        RuleFor(request => request.ShortDescription).MaximumLength(600);
+        ProveriKratkoto(RuleFor(request => request.ShortDescription));
         RuleFor(request => request.MetaTitle).MaximumLength(200);
         RuleFor(request => request.MetaDescription).MaximumLength(400);
         RuleFor(request => request.ManufacturerName).MaximumLength(300);
@@ -43,6 +44,18 @@ public class ProductCreateRequestValidator : AbstractValidator<ProductCreateRequ
 
         ProveriGravirane(this);
     }
+
+    /// <summary>
+    /// Таванът е върху онова, което ще се види (Р198): човекът вижда думи, не
+    /// етикети, и не може да се съобрази с число, което зависи от удебеляването.
+    /// </summary>
+    internal static void ProveriKratkoto<T>(IRuleBuilder<T, string?> pravilo) =>
+        pravilo
+            .Must(html => HtmlText.Plain(HtmlSanitizer.Clean(html)).Length
+                <= Product.ShortDescriptionMaxLength)
+            .WithMessage(
+                $"Краткото описание е до {Product.ShortDescriptionMaxLength} знака, "
+                + "без да се брои форматирането.");
 
     /// <summary>
     /// Правилата за гравирането. Същото съображение като при мерната единица
@@ -97,7 +110,7 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
         RuleFor(request => request.BrandId)
             .NotEqual(Guid.Empty).WithMessage("Марката е задължителна.");
 
-        RuleFor(request => request.ShortDescription).MaximumLength(600);
+        ProductCreateRequestValidator.ProveriKratkoto(RuleFor(request => request.ShortDescription));
         RuleFor(request => request.MetaTitle).MaximumLength(200);
         RuleFor(request => request.MetaDescription).MaximumLength(400);
         RuleFor(request => request.ManufacturerName).MaximumLength(300);

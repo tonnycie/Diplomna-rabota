@@ -121,6 +121,8 @@ public class ProductPageService : IProductPageService
         var izglednaOs = await SelektoriAsync(osi, varianti, izbran, cancellationToken);
 
         var aktivna = GalleryRules.Aktiven(podredena, izbran?.ImageId);
+        var kratko = ReadMore.Split(produkt.ShortDescription);
+        var opisanie = ReadMore.Split(produkt.Description);
         var ceni = varianti.Where(red => red.IsActive).Select(red => red.Price).ToList();
 
         return Result<ProductPage>.Success(new ProductPage(
@@ -138,8 +140,11 @@ public class ProductPageService : IProductPageService
                 ? null
                 : PublicPaths.Series(produkt.Brand.Slug, produkt.ProductSeries.Slug),
 
-            produkt.ShortDescription,
-            produkt.Description,
+            kratko.Visible,
+            kratko.Rest,
+            produkt.ShortDescriptionText,
+            opisanie.Visible,
+            opisanie.Rest,
 
             trohi,
             galeriya,
