@@ -41,11 +41,12 @@ interface ProblemDetails {
 export function refreshAccessToken(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const response = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
+      const response = await edinPoEdin(() =>
+        fetch('/api/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        }));
 
       if (!response.ok) {
         accessToken = null;
@@ -64,6 +65,20 @@ export function refreshAccessToken(): Promise<boolean> {
   })();
 
   return refreshing;
+}
+
+/**
+ * Разделите подновяват един след друг (Р200). `refreshing` важи само в своя
+ * раздел, а бисквитката е обща: два раздела, отворени заедно, биха подали един и
+ * същ токен и сървърът би отменил веригата и на двата (Р12). Вторият изчаква и
+ * тръгва с вече новата бисквитка.
+ *
+ * Без `navigator.locks` (стар браузър или `http`) се работи както преди.
+ */
+function edinPoEdin<T>(zayavka: () => Promise<T>): Promise<T> {
+  const klyuchalki = navigator.locks as LockManager | undefined;
+
+  return klyuchalki ? klyuchalki.request('pero-podnovyavane', zayavka) : zayavka();
 }
 
 /**
