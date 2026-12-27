@@ -117,9 +117,12 @@ function kamZayavka(
     euResponsibleAddress: produkt.euResponsibleAddress,
     safetyWarnings: produkt.safetyWarnings,
     engravingAllowed: produkt.engravingAllowed,
-    engravingMaxChars: produkt.engravingMaxChars,
-    engravingPrice: produkt.engravingPrice,
-    engravingExtraDays: produkt.engravingExtraDays,
+
+    // При изключено гравиране сървърът иска трите празни. Останала стара стойност би
+    // спирала всеки запис, а поле, от което да се изчисти, тук няма.
+    engravingMaxChars: produkt.engravingAllowed ? produkt.engravingMaxChars : null,
+    engravingPrice: produkt.engravingAllowed ? produkt.engravingPrice : null,
+    engravingExtraDays: produkt.engravingAllowed ? produkt.engravingExtraDays : null,
     tagIds: produkt.tagIds,
     sortOrder: produkt.sortOrder,
     pricing: produkt.pricing && cenaZaZapis(osnova, stoynosti),
