@@ -28,7 +28,7 @@ public class ProductCopyTests
     public async Task Galeriyata_se_kopira_s_novi_idta()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp1");
+        var palen = await SDvaVariantaAsync(klient, "kp1");
         var kopie = await KopirayAsync(klient, palen, "Копие kp1", "kp1-kopie");
         var galeriya = await GaleriyaAsync(klient, kopie.Id);
 
@@ -42,7 +42,7 @@ public class ProductCopyTests
     public async Task Variantite_se_kopirat_vsichki_bez_nomerata_im()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp2");
+        var palen = await SDvaVariantaAsync(klient, "kp2");
 
         // Полетата на първия вариант не се четат при няколко, нито зает номер.
         var kopie = await klient.SazdayAsync<ProduktDetailTyalo>(
@@ -56,7 +56,6 @@ public class ProductCopyTests
         Assert.Equal(2, varianti.Length);
         Assert.Equal(palen.Varianti.Select(Sadarzhanie), varianti.Select(Sadarzhanie));
         Assert.Contains(varianti, variant => variant.SalePrice == 599.00m);
-        Assert.Contains(varianti, variant => !variant.IsActive);
         Assert.All(varianti, variant => Assert.Null(variant.Sku));
         Assert.Empty(palen.Varianti.Select(red => red.Id).Intersect(varianti.Select(red => red.Id)));
     }
@@ -69,7 +68,7 @@ public class ProductCopyTests
     public async Task Redat_na_variantite_ostava_i_bez_rachna_podredba()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp12");
+        var palen = await SDvaVariantaAsync(klient, "kp12");
 
         await _fabrika.VBazataAsync(baza => baza.ProductVariants
             .Where(variant => variant.ProductId == palen.Id)
@@ -92,7 +91,7 @@ public class ProductCopyTests
     public async Task Snimkata_na_varianta_sochi_kam_galeriyata_na_kopieto()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp3");
+        var palen = await SDvaVariantaAsync(klient, "kp3");
         var kopie = await KopirayAsync(klient, palen, "Копие kp3", "kp3-kopie");
 
         var sasSnimka = Assert.Single(
@@ -107,7 +106,7 @@ public class ProductCopyTests
     public async Task Specifikaciite_i_savmestimostta_se_kopirat()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp4");
+        var palen = await SDvaVariantaAsync(klient, "kp4");
         var kopie = await KopirayAsync(klient, palen, "Копие kp4", "kp4-kopie");
 
         var svoystva = await klient.GetFromJsonAsync<SvoystvaTyalo>(
@@ -134,7 +133,7 @@ public class ProductCopyTests
     public async Task Istoriyata_na_cenite_zapochva_nanovo()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp5");
+        var palen = await SDvaVariantaAsync(klient, "kp5");
         var kopie = await KopirayAsync(klient, palen, "Копие kp5", "kp5-kopie");
 
         foreach (var variant in await VariantiteAsync(klient, kopie.Id))
@@ -155,7 +154,7 @@ public class ProductCopyTests
     public async Task Kopieto_e_nova_chernova_s_poletata_ot_zayavkata()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp6");
+        var palen = await SDvaVariantaAsync(klient, "kp6");
         var tag = await klient.SazdayAsync<TagDetailTyalo>(
             "/api/tags", new { kind = "Occasion", name = "Етикет kp6", slug = "kp6-etiket" });
 
@@ -211,7 +210,7 @@ public class ProductCopyTests
     public async Task Originalat_ostava_sashtiyat_a_kopieto_se_trie_okonchatelno()
     {
         var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
-        var palen = await PalenProdukt.SazdayAsync(klient, "kp7");
+        var palen = await SDvaVariantaAsync(klient, "kp7");
         var predi = await SnimkaNaOriginalaAsync(klient, palen.Id);
         var kopie = await KopirayAsync(klient, palen, "Копие kp7", "kp7-kopie");
 
@@ -327,6 +326,21 @@ public class ProductCopyTests
     }
 
     // --- Помощници ----------------------------------------------------------
+
+    /// <summary>
+    /// Пълен продукт с двата си варианта включени. Изключеният не се копира
+    /// (Р211) и това се пази в `SingleVariantTests`.
+    /// </summary>
+    private async Task<PalenProdukt> SDvaVariantaAsync(HttpClient klient, string prefiks)
+    {
+        var palen = await PalenProdukt.SazdayAsync(klient, prefiks);
+
+        await _fabrika.VBazataAsync(baza => baza.ProductVariants
+            .Where(variant => variant.ProductId == palen.Id)
+            .ExecuteUpdateAsync(red => red.SetProperty(variant => variant.IsActive, true)));
+
+        return palen with { Varianti = await VariantiteAsync(klient, palen.Id) };
+    }
 
     private static Task<ProduktDetailTyalo> KopirayAsync(
         HttpClient klient,

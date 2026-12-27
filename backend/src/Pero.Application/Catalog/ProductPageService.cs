@@ -252,9 +252,12 @@ public class ProductPageService : IProductPageService
         int SortOrder);
 
     /// <summary>
-    /// Вариантите с осите си: две заявки, не N+1. Осите на един вариант се
-    /// събират в речник атрибут → стойност, защото точно този вид ги иска
+    /// Включените варианти с осите си: две заявки, не N+1. Осите на един вариант
+    /// се събират в речник атрибут → стойност, защото точно този вид ги иска
     /// <see cref="VariantMatrix"/>.
+    ///
+    /// Изключеният не влиза: заради него страницата би показала избор, какъвто
+    /// няма (Р211).
     /// </summary>
     private async Task<List<VariantRed>> VariantiAsync(
         Guid produkt,
@@ -262,7 +265,7 @@ public class ProductPageService : IProductPageService
     {
         var redove = await _context.ProductVariants
             .AsNoTracking()
-            .Where(variant => variant.ProductId == produkt)
+            .Where(variant => variant.ProductId == produkt && variant.IsActive)
             // Подредбата решава кой вариант е по подразбиране (`PoPodrazbirane`
             // взема първия наличен), затова тя трябва да е СМИСЛЕНА, а не само
             // стабилна. Артикулният номер е вторият ключ, защото `SortOrder` е
@@ -296,7 +299,10 @@ public class ProductPageService : IProductPageService
 
         var osi = await _context.ProductVariantValues
             .AsNoTracking()
-            .Where(os => os.ProductVariant != null && os.ProductVariant.ProductId == produkt)
+            .Where(os =>
+                os.ProductVariant != null
+                && os.ProductVariant.ProductId == produkt
+                && os.ProductVariant.IsActive)
             .Select(os => new
             {
                 os.ProductVariantId,
@@ -343,7 +349,7 @@ public class ProductPageService : IProductPageService
     ///
     /// Стойностите идват от атрибута, не от вариантите: ако продуктът няма
     /// зелен вариант, зеленото просто не се показва. Показват се само
-    /// стойностите, които ПОНЕ ЕДИН вариант носи — инак селекторът би бил пълен
+    /// стойностите, които ПОНЕ ЕДИН включен вариант носи — инак селекторът би бил пълен
     /// с невъзможни бутони.
     /// </summary>
     private async Task<List<OsRed>> OsiAsync(Guid produkt, CancellationToken cancellationToken)
@@ -353,6 +359,7 @@ public class ProductPageService : IProductPageService
             .Where(os =>
                 os.ProductVariant != null
                 && os.ProductVariant.ProductId == produkt
+                && os.ProductVariant.IsActive
                 && os.Attribute != null
                 && os.AttributeValue != null)
             .Select(os => new

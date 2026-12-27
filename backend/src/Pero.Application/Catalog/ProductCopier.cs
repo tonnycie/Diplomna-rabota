@@ -67,6 +67,9 @@ public class ProductCopier
             .AsNoTracking()
             .Include(variant => variant.Values)
             .Where(variant => variant.ProductId == originalId)
+            // Изключените не се пренасят (Р211): с тях копието би имало няколко
+            // варианта и цената от формата не би важала.
+            .Where(VariantsInUse.VUpotreba)
             // Редът, в който ги показват панелът и магазинът.
             .OrderBy(variant => variant.SortOrder)
             .ThenBy(variant => variant.Sku)

@@ -32,9 +32,10 @@ public class StockService : IStockService
     {
         // Продуктът в кошчето и изчерпаният не се продават и не се броят
         // (Р173, Р178). Книгата на движенията им обаче остава: тя обяснява
-        // минали числа.
+        // минали числа. Изключен вариант също не се брои на рафта (Р211).
         var zayavka = _context.ProductVariants
             .AsNoTracking()
+            .Where(VariantsInUse.VUpotreba)
             .Where(variant => variant.Product!.Status != ProductStatus.Trashed
                 && variant.Product.Status != ProductStatus.Discontinued);
 

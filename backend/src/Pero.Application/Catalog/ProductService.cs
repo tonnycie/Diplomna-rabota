@@ -155,7 +155,7 @@ public class ProductService : IProductService
                     .Select(snimka => (Guid?)snimka.MediaAssetId)
                     .FirstOrDefault(),
 
-                VariantCount = produkt.Variants.Count,
+                VariantCount = produkt.Variants.AsQueryable().Count(VariantsInUse.VUpotreba),
                 MinPrice = produkt.Variants
                     .Where(variant => variant.IsActive)
                     .Min(variant => (decimal?)variant.Price),
@@ -177,13 +177,16 @@ public class ProductService : IProductService
                 produkt.MetaTitle,
                 produkt.MetaDescription,
 
-                FirstSku = produkt.Variants
+                FirstSku = produkt.Variants.AsQueryable()
+                    .Where(VariantsInUse.VUpotreba)
                     .Where(variant => variant.Sku != null)
                     .OrderBy(variant => variant.SortOrder)
                     .ThenBy(variant => variant.Id)
                     .Select(variant => variant.Sku)
                     .FirstOrDefault(),
-                SkuCount = produkt.Variants.Count(variant => variant.Sku != null),
+                SkuCount = produkt.Variants.AsQueryable()
+                    .Where(VariantsInUse.VUpotreba)
+                    .Count(variant => variant.Sku != null),
 
                 // Имената влизат в същата заявка, като съединение: отделно
                 // четене за всеки ред би било двеста заявки на страница.
@@ -251,7 +254,10 @@ public class ProductService : IProductService
             .ToListAsync(cancellationToken);
 
         var lipsi = await LipsiAsync(produkt, cancellationToken);
-        var varianti = await Podredeni(id).AsNoTracking().ToListAsync(cancellationToken);
+        var varianti = await Podredeni(id)
+            .AsNoTracking()
+            .Where(VariantsInUse.VUpotreba)
+            .ToListAsync(cancellationToken);
         var (inventar, nalichnost) = await InventarAsync(varianti, cancellationToken);
 
         return Result<ProductDetail>.Success(new ProductDetail(
@@ -293,7 +299,7 @@ public class ProductService : IProductService
 
     /// <summary>
     /// Табът „Инвентар“ и кутията „Наличност“. Табът е само при точно един
-    /// вариант (Р208), кутията винаги.
+    /// вариант в употреба (Р208, Р211), кутията винаги.
     /// </summary>
     private async Task<(ProductInventory? Inventar, ProductStockSummary Nalichnost)> InventarAsync(
         List<ProductVariant> varianti,
@@ -529,7 +535,7 @@ public class ProductService : IProductService
             }
 
             if (sku is not null
-                && await ZaetoSkuAsync(sku, id, cancellationToken) is { } zaetoPriZapis)
+                && await ZaetoSkuAsync(sku, null, cancellationToken) is { } zaetoPriZapis)
             {
                 _logger.LogWarning(greshka, "Два артикула с номер {Sku}", sku);
 
@@ -627,8 +633,11 @@ public class ProductService : IProductService
         }
 
         if (request.Inventory is { } iskan
-            && await ZadayInventaraAsync(varianti[0], nivo!, iskan, cancellationToken)
-                is { } otkazan)
+            && await ZadayInventaraAsync(
+                varianti.First(variant => variant.Id == nivo!.VariantId),
+                nivo!,
+                iskan,
+                cancellationToken) is { } otkazan)
         {
             return Result<ProductDetail>.Failure(otkazan.Kod, otkazan.Greshka);
         }
@@ -708,7 +717,8 @@ public class ProductService : IProductService
             // Двама служители може да запишат един код едновременно: проверката
             // горе е минала и при двамата, а индексът пуска единия.
             if (request.Inventory is { } inventar
-                && await ZaetiNomeraAsync(id, inventar, cancellationToken) is { } zaeti)
+                && await ZaetiNomeraAsync(nivo!.VariantId, inventar, cancellationToken)
+                    is { } zaeti)
             {
                 _logger.LogWarning(greshka, "Два артикула с един номер ({Kod})", zaeti.Kod);
 
@@ -722,8 +732,9 @@ public class ProductService : IProductService
     }
 
     /// <summary>
-    /// Единственият вариант, заключен до края на записа. `null`, когато не е
-    /// точно един: „Инвентар“ не знае за кой от няколкото става дума (Р208).
+    /// Единственият вариант в употреба, заключен до края на записа. `null`,
+    /// когато не е точно един: „Инвентар“ не знае за кой от няколкото става дума
+    /// (Р208, Р211).
     /// </summary>
     private async Task<StockLevel?> ZaklyuchiEdinstveniyaAsync(
         Guid productId,
@@ -731,6 +742,7 @@ public class ProductService : IProductService
     {
         var idta = await _context.ProductVariants
             .Where(variant => variant.ProductId == productId)
+            .Where(VariantsInUse.VUpotreba)
             .Select(variant => variant.Id)
             .Take(2)
             .ToListAsync(cancellationToken);
@@ -750,7 +762,7 @@ public class ProductService : IProductService
         ProductInventoryRequest inventar,
         CancellationToken cancellationToken)
     {
-        if (await ZaetiNomeraAsync(variant.ProductId, inventar, cancellationToken) is { } zaeti)
+        if (await ZaetiNomeraAsync(variant.Id, inventar, cancellationToken) is { } zaeti)
         {
             return zaeti;
         }
@@ -831,14 +843,17 @@ public class ProductService : IProductService
         return prebroyavane.Succeeded ? null : (prebroyavane.Code!, prebroyavane.Error!);
     }
 
-    /// <summary>Зает код или баркод, или `null`, когато и двата са свободни.</summary>
+    /// <summary>
+    /// Зает код или баркод, или `null`, когато и двата са свободни. Гледат се и
+    /// изключените варианти на същия продукт: номерът е уникален и сред тях.
+    /// </summary>
     private async Task<(string Kod, string Greshka)?> ZaetiNomeraAsync(
-        Guid productId,
+        Guid variantId,
         ProductInventoryRequest inventar,
         CancellationToken cancellationToken)
     {
         if (Prazno(inventar.Sku) is { } sku
-            && await ZaetoSkuAsync(sku, productId, cancellationToken) is { } zaetoSku)
+            && await ZaetoSkuAsync(sku, variantId, cancellationToken) is { } zaetoSku)
         {
             return ("product.sku_taken", zaetoSku);
         }
@@ -849,7 +864,7 @@ public class ProductService : IProductService
         }
 
         var drugiyat = await _context.ProductVariants
-            .Where(red => red.Gtin == gtin && red.ProductId != productId)
+            .Where(red => red.Gtin == gtin && red.Id != variantId)
             .Select(red => red.Product!.Name)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -1255,11 +1270,11 @@ public class ProductService : IProductService
     /// <summary>Същото за артикулния номер.</summary>
     private async Task<string?> ZaetoSkuAsync(
         string sku,
-        Guid? bezProdukt,
+        Guid? bezVariant,
         CancellationToken cancellationToken)
     {
         var darzhiGo = await _context.ProductVariants
-            .Where(red => red.Sku == sku && (bezProdukt == null || red.ProductId != bezProdukt))
+            .Where(red => red.Sku == sku && (bezVariant == null || red.Id != bezVariant))
             .Select(red => (ProductStatus?)red.Product!.Status)
             .FirstOrDefaultAsync(cancellationToken);
 
