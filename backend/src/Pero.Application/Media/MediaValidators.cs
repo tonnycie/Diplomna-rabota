@@ -19,6 +19,20 @@ public class MediaQueryValidator : AbstractValidator<MediaQuery>
         RuleFor(query => query.Kind)
             .Must(kind => string.IsNullOrEmpty(kind) || Enum.TryParse<MediaKind>(kind, out _))
             .WithMessage("Непознат вид файл.");
+
+        // Двете вървят само заедно (Р226): половин двойка е половин въпрос.
+        RuleFor(query => query)
+            .Must(query => (query.Year is null) == (query.Month is null))
+            .WithName(nameof(MediaQuery.Month))
+            .WithMessage("Месецът върви с годината.");
+
+        RuleFor(query => query.Month)
+            .InclusiveBetween(1, 12).WithMessage("Месецът е от 1 до 12.")
+            .When(query => query.Month is not null);
+
+        RuleFor(query => query.Year)
+            .InclusiveBetween(2020, 2100).WithMessage("Провери годината.")
+            .When(query => query.Year is not null);
     }
 }
 

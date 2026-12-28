@@ -19,6 +19,13 @@ public static class MediaUsage
     public static string Produkt(string ime, bool vKoshcheto) =>
         $"продукт „{ime}“" + (vKoshcheto ? " (в кошчето)" : string.Empty);
 
+    /// <summary>
+    /// Снимка, вмъкната в текста на описанието (Р227). Отделно от галерията:
+    /// човекът трябва да знае, че тя стои В ТЕКСТА, не в реда със снимките.
+    /// </summary>
+    public static string OpisanieNaProdukt(string ime, bool vKoshcheto) =>
+        $"описанието на продукт „{ime}“" + (vKoshcheto ? " (в кошчето)" : string.Empty);
+
     public static string Kategoriya(string ime) => $"категория „{ime}“";
 
     public static string Marka(string ime) => $"марка „{ime}“";

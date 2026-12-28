@@ -12,6 +12,9 @@ public class MediaDownloadNameTests
     [InlineData("foto.jpeg", "2026/12/a.jpg", "foto.jpeg")]
     [InlineData("FOTO.JPG", "2026/12/a.jpg", "FOTO.JPG")]
     [InlineData("Гаранция.pdf", "2026/12/a.pdf", "Гаранция.pdf")]
+    // DOCX влезе в приетите документи (Р226) и се пази, какъвто е.
+    [InlineData("Инструкция.docx", "2026/12/a.docx", "Инструкция.docx")]
+    [InlineData("ИНСТРУКЦИЯ.DOCX", "2026/12/a.docx", "ИНСТРУКЦИЯ.DOCX")]
     // „.40_REC“ прилича на разширение, но не е.
     [InlineData("26.12.2026_12.21.40_REC", "2026/12/a.png", "26.12.2026_12.21.40_REC.png")]
     // Преименуван файл: подписът казва какво е, не името (Р15).

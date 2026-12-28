@@ -28,6 +28,15 @@ public class MediaController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Ok(await _media.SearchAsync(query, cancellationToken));
 
+    /// <summary>
+    /// Месеците, в които има файлове (Р226): пълнят филтъра по дата в
+    /// прозореца за файлове. Преди `{id:guid}` по ред на четене, но не се
+    /// бият: „months“ не е Guid.
+    /// </summary>
+    [HttpGet("months")]
+    public async Task<IActionResult> Months(CancellationToken cancellationToken) =>
+        Ok(await _media.MonthsAsync(cancellationToken));
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
         Otgovor(await _media.GetAsync(id, cancellationToken));

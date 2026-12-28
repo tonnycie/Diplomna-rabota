@@ -40,6 +40,23 @@ public static class MediaUsageLookup
                 }),
             produkt => MediaUsage.Produkt(produkt.Name, produkt.VKoshcheto));
 
+        // Снимка, вмъкната в текста на описанието (Р227): LIKE по ид-то като
+        // низ, защото адресът в `src` е `/media/{id}/gallery`, а чужд ключ
+        // няма. Двете описания са едно място на продукт.
+        var vOpisanie = $"%{snimka}%";
+
+        await DobaviAsync(
+            context.Products
+                .Where(produkt => EF.Functions.Like(produkt.Description, vOpisanie)
+                    || EF.Functions.Like(produkt.ShortDescription, vOpisanie))
+                .OrderBy(produkt => produkt.Name)
+                .Select(produkt => new
+                {
+                    produkt.Name,
+                    VKoshcheto = produkt.Status == ProductStatus.Trashed,
+                }),
+            produkt => MediaUsage.OpisanieNaProdukt(produkt.Name, produkt.VKoshcheto));
+
         await DobaviAsync(
             context.Categories
                 .Where(kategoriya => kategoriya.ImageMediaAssetId == snimka)

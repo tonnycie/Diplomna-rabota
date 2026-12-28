@@ -15,7 +15,7 @@ public static class MediaDownloadName
     /// </summary>
     private static readonly HashSet<string> Poznati = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".heic", ".heif", ".pdf",
+        ".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".heic", ".heif", ".pdf", ".docx",
     };
 
     /// <param name="originalFileName">Името, с което файлът е качен.</param>

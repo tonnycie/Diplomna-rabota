@@ -59,6 +59,16 @@ public class MediaService : IMediaService
             zapisi = zapisi.Where(zapis => zapis.Kind == vid);
         }
 
+        if (query is { Year: { } godina, Month: { } mesec })
+        {
+            // `CreatedAt` се пази в UTC, затова `Year`/`Month` върху колоната
+            // СА месецът по UTC — както папките на хранилището (Д40).
+            // Разминаване от час-два на границата на месеца е известно и не се
+            // „поправя“ по местно време.
+            zapisi = zapisi.Where(zapis =>
+                zapis.CreatedAt.Year == godina && zapis.CreatedAt.Month == mesec);
+        }
+
         var obshto = await zapisi.CountAsync(cancellationToken);
 
         var stranica = await zapisi
@@ -106,6 +116,24 @@ public class MediaService : IMediaService
             .ToList();
 
         return new PagedResult<MediaListItem>(redove, query.Page, query.PageSize, obshto);
+    }
+
+    public async Task<IReadOnlyList<MediaMonth>> MonthsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // По `CreatedAt`, който е UTC — като папките на хранилището (Д40).
+        // Най-новият месец пръв: менюто на филтъра се чете отгоре надолу.
+        var meseci = await _context.MediaAssets
+            .AsNoTracking()
+            .GroupBy(zapis => new { zapis.CreatedAt.Year, zapis.CreatedAt.Month })
+            .Select(grupa => grupa.Key)
+            .OrderByDescending(mesec => mesec.Year)
+            .ThenByDescending(mesec => mesec.Month)
+            .ToListAsync(cancellationToken);
+
+        return meseci
+            .Select(mesec => new MediaMonth(mesec.Year, mesec.Month))
+            .ToList();
     }
 
     public async Task<Result<MediaDetail>> GetAsync(
@@ -171,7 +199,7 @@ public class MediaService : IMediaService
             // браузъра не са проверени, а прочетени от името на файла.
             return Result<MediaUploadResult>.Failure(
                 "media.unsupported_type",
-                "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC и PDF.");
+                "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC, PDF и DOCX.");
         }
 
         var hesh = Convert.ToHexStringLower(SHA256.HashData(baytove));

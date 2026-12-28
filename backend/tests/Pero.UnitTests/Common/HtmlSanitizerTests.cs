@@ -204,9 +204,10 @@ public class HtmlSanitizerTests
     [Theory]
     [InlineData("<ins>ново</ins>")]
     [InlineData("<code>SKU-1</code>")]
-    [InlineData("<img src=\"/media/1/gallery\" alt=\"Перо\" />")]
-    public void Tri_ot_etiketite_sa_samo_za_fayla(string vhod)
+    public void Dva_ot_etiketite_sa_samo_za_fayla(string vhod)
     {
+        // Снимката беше третият (Р190), но с „Добавяне на файл“ (Р227) тя
+        // влезе и в описанията на продукта.
         Assert.Equal(vhod, HtmlSanitizer.CleanFileDescription(vhod));
 
         // Описанието на продукта остава със своя списък: `Clean` не бива да се
@@ -214,6 +215,41 @@ public class HtmlSanitizerTests
         var zaProdukt = HtmlSanitizer.Clean(vhod);
 
         Assert.DoesNotContain("<", zaProdukt, StringComparison.Ordinal);
+    }
+
+    // --- Снимка в описанието на продукта (Р227) ---------------------------
+
+    [Fact]
+    public void Snimkata_veche_e_i_za_produkta()
+    {
+        var vhod = "<img src=\"/media/1/gallery\" alt=\"Перо\" />";
+
+        Assert.Equal(vhod, HtmlSanitizer.Clean(vhod));
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("&#106;avascript:alert(1)")]
+    [InlineData("data:image/svg+xml;base64,PHN2Zz4=")]
+    [InlineData("snimka.jpg")]
+    [InlineData("")]
+    public void Snimka_s_losh_adres_pada_tsyalata_i_pri_produkta(string adres)
+    {
+        // Същата проверка на адреса като при описанията на файл: лошата
+        // снимка пада ЦЯЛАТА, защото без адрес тя е счупена картинка.
+        Assert.Equal(
+            "<p>Преди  след</p>",
+            HtmlSanitizer.Clean("<p>Преди <img src=\"" + adres + "\" alt=\"Перо\"> след</p>"));
+    }
+
+    [Fact]
+    public void Snimkata_na_produkta_ostava_samo_s_adres_i_tekst()
+    {
+        // `onerror` и останалите атрибути падат; редакторът пише само `src` и `alt`.
+        Assert.Equal(
+            "<img src=\"/media/1/gallery\" alt=\"Перо\" />",
+            HtmlSanitizer.Clean(
+                "<IMG onerror=\"alert(1)\" alt=\"Перо\" src=\"/media/1/gallery\" class=x>"));
     }
 
     [Theory]
