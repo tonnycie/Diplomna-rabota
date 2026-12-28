@@ -5,8 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '../api/client';
 import { opishiGreshka } from '../api/greshki';
+import { splesni, vzemiDarvoto } from '../api/kategorii';
+import { MARKITE_NE_SE_ZAREDIHA, vzemiVsichkiMarki } from '../api/marki';
 import { zadaiStatus } from '../api/produkti';
 import type { ProductDetail, StatusOtLentata } from '../api/produkti';
+import { vidPaleno, vzemiVsichkiTagove } from '../api/tagove';
 import { vzemiGaleriyata, zadaiGaleriyata } from '../api/produkt-sadarzhanie';
 import type { ProductImage, ProductImageInput } from '../api/produkt-sadarzhanie';
 import { Ikona } from '../components/Ikona';
@@ -19,15 +22,31 @@ import { obnoviProduktite } from '../hooks/useVrashtane';
 import { imaStranicaVMagazina, kamProdukt } from '../vitrina';
 import { ProduktSekciya } from './ProduktSekciya';
 
+/**
+ * Стойностите на трите таксономични секции, от формата (Р230): нищо не се
+ * записва при цъкане — всичко тръгва с единия бутон.
+ */
+export interface TaksonomiiVForma {
+  /** Основната категория (И4): трохите, навигацията и подредбата са по нея. */
+  categoryId: string;
+  categoryIds: string[];
+
+  /** Основната марка: серията виси на нея. */
+  brandId: string;
+  brandIds: string[];
+
+  tagIds: string[];
+}
+
 interface ProduktRedaktiraneLentaProps {
-  /** Бутонът „Обновяване“; без право на запис го няма. */
+  /** Бутонът „Обновяване“ (при нов: „Публикуване“); без право на запис го няма. */
   update: ReactNode;
   /** Съобщенията под него. */
   notes: ReactNode;
   /** Кутията „Наличност“; при нов продукт я няма. */
   stock: ReactNode;
 
-  /** Продуктът. При нов (`null`) трите работещи секции остават `inert` (Р194). */
+  /** Продуктът. При нов (`null`) „Публикуване“ и снимките остават `inert` (Р194). */
   produkt: ProductDetail | null;
 
   /** С колко часовникът на сървъра е пред този на машината, в ms (Р202). */
@@ -35,6 +54,13 @@ interface ProduktRedaktiraneLentaProps {
 
   /** Администратор или управител: редакторът само гледа (сървърът му отказва). */
   canWrite: boolean;
+
+  /** Трите секции: стойностите от формата и промяната обратно към нея (Р230). */
+  taksonomii: TaksonomiiVForma;
+  onTaksonomii: (promyana: Partial<TaksonomiiVForma>) => void;
+
+  /** „Избери поне една…“ от клиентската проверка, по поле. */
+  taksonomiiGreshki: { categoryIds?: string; brandIds?: string };
 }
 
 /**
@@ -47,8 +73,18 @@ export function ProduktRedaktiraneLenta({
   produkt,
   clockOffset,
   canWrite,
+  taksonomii,
+  onTaksonomii,
+  taksonomiiGreshki,
   ...publikuvane
 }: ProduktRedaktiraneLentaProps) {
+  const sekciya = {
+    taksonomii,
+    onTaksonomii,
+    greshki: taksonomiiGreshki,
+    canWrite,
+  };
+
   return (
     <aside className="prod-strana__dyasno">
       <Publikuvane
@@ -60,9 +96,9 @@ export function ProduktRedaktiraneLenta({
       {stock}
       <SnimkiVLentata produkt={produkt} canWrite={canWrite} />
       <Galeriya360 />
-      <Proizvoditel />
-      <Kategorii />
-      <Etiketi />
+      <Proizvoditel {...sekciya} />
+      <Kategorii {...sekciya} />
+      <Etiketi {...sekciya} />
       <Otzivi />
     </aside>
   );
@@ -474,7 +510,10 @@ function Publikuvane({ update, notes, produkt, clockOffset, canWrite }: Publikuv
         SEO: — / 100
       </p>
 
-      <div className="prod-strana__deystviya" inert={!produkt}>
+      {/* `inert` вече не е на целия блок: при нов продукт бутонът е
+          „Публикуване“ и трябва да работи (И9); кошчето няма какво да мести
+          и остава спряно само то. */}
+      <div className="prod-strana__deystviya">
         {canWrite && produkt && (
           <Link className="prod-strana__vrazka" to={`/produkti/nov/kopie/${produkt.id}`}>
             Копиране като нова чернова
@@ -485,6 +524,7 @@ function Publikuvane({ update, notes, produkt, clockOffset, canWrite }: Publikuv
           <button
             type="button"
             className="prod-strana__vrazka prod-strana__vrazka--opasno"
+            inert={!produkt}
             onClick={() => setPitaZaKoshche(true)}
           >
             Преместване в кошчето
@@ -801,125 +841,308 @@ function Galeriya360() {
   );
 }
 
-interface Otmetka {
-  name: string;
-  /** Нивото в дървото; най-горното е 0. */
-  level: number;
+// --- Трите таксономични секции (Р229, Р230) -----------------------------------
+
+/** Отстъпът на едно ниво, в пиксели. */
+const OTSTAP_NA_NIVO = 18;
+
+/** Ред от списъка с отметки: термин, с отстъпа и значката си. */
+interface RedVSpisaka {
+  id: string;
+  ime: string;
+  /** Нивото в дървото; най-горното е 0. Марките и таговете са плоски. */
+  otstap: number;
+  /** Скрит/изключен термин: значката „скрита“. Продукт може вече да го носи. */
+  skrit: boolean;
 }
 
-// Примерни. Отпадат, когато секцията се свърже: истинските марки не се четат.
-const PRIMERNI_MARKI: Otmetka[] = [1, 2, 3, 4, 5, 6].map((nomer) => ({
-  name: `Марка ${nomer}`,
-  level: 0,
-}));
+interface TaksonomiiGreshki {
+  categoryIds?: string;
+  brandIds?: string;
+}
+
+interface SekciyaProps {
+  taksonomii: TaksonomiiVForma;
+  onTaksonomii: (promyana: Partial<TaksonomiiVForma>) => void;
+  greshki: TaksonomiiGreshki;
+  canWrite: boolean;
+}
+
+/**
+ * Изборът при цъкане (И4): отметка = в набора. Първата отметка става основна
+ * сама; свалянето на основната я дава на първия останал отметнат по реда на
+ * списъка. Термин извън списъка на екрана никога не отпада тихо: пипа се само
+ * цъкнатото ид.
+ */
+function cakni(
+  id: string,
+  izbrani: string[],
+  osnovna: string,
+  redove: RedVSpisaka[],
+): { izbrani: string[]; osnovna: string } {
+  if (!izbrani.includes(id)) {
+    return { izbrani: [...izbrani, id], osnovna: osnovna === '' ? id : osnovna };
+  }
+
+  const ostanali = izbrani.filter((drugo) => drugo !== id);
+
+  if (osnovna !== id) {
+    return { izbrani: ostanali, osnovna };
+  }
+
+  // Основната пада: поема я първият останал отметнат по реда на списъка, а
+  // отметнат извън списъка — по реда на набора. Свалянето на последната
+  // отметка е позволено на екрана — записът го спира с грешката.
+  const vSpisaka = redove.find((red) => ostanali.includes(red.id))?.id;
+
+  return { izbrani: ostanali, osnovna: vSpisaka ?? ostanali[0] ?? '' };
+}
 
 /**
  * Това е марката (`brandId`), не `manufacturerName` от данните за безопасност.
  * Името идва от образеца и при свързването двете лесно се бъркат.
  */
-function Proizvoditel() {
+function Proizvoditel({ taksonomii, onTaksonomii, greshki, canWrite }: SekciyaProps) {
+  const marki = useQuery({
+    queryKey: ['marki', 'spisak-za-lentata'],
+    queryFn: vzemiVsichkiMarki,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const redove = marki.data?.map((marka) => ({
+    id: marka.id,
+    ime: marka.name,
+    otstap: 0,
+    skrit: !marka.isActive,
+  }));
+
   return (
-    <ProduktSekciya title="Продукти производител">
+    <ProduktSekciya title="Продукти производител" active>
       <IzborOtSpisak
-        allLabel="Всички производители"
-        items={PRIMERNI_MARKI}
-        addLabel="+ Добави нова търговска марка"
+        zaglavie="Всички марки"
+        redove={redove}
+        neuspeh={marki.isLoadingError}
+        neZaredeni={MARKITE_NE_SE_ZAREDIHA}
+        prazno="Няма марки."
+        izbrani={taksonomii.brandIds}
+        osnovna={taksonomii.brandId}
+        greshka={greshki.brandIds}
+        pole="brandIds"
+        canWrite={canWrite}
+        onCakni={(id, spisak) => {
+          const sled = cakni(id, taksonomii.brandIds, taksonomii.brandId, spisak);
+
+          onTaksonomii({ brandIds: sled.izbrani, brandId: sled.osnovna });
+        }}
+        onOsnovna={(id) => onTaksonomii({ brandId: id })}
       />
     </ProduktSekciya>
   );
 }
 
-// Примерни. Отпадат, когато секцията се свърже: истинското дърво не се чете.
-const PRIMERNI_KATEGORII: Otmetka[] = [
-  { name: 'Категория 1', level: 0 },
-  { name: 'Подкатегория 1.1', level: 1 },
-  { name: 'Подкатегория 1.1.1', level: 2 },
-  { name: 'Подкатегория 1.1.2', level: 2 },
-  { name: 'Подкатегория 1.2', level: 1 },
-  { name: 'Категория 2', level: 0 },
-];
+function Kategorii({ taksonomii, onTaksonomii, greshki, canWrite }: SekciyaProps) {
+  const darvo = useQuery({
+    queryKey: ['kategorii', 'darvo'],
+    queryFn: vzemiDarvoto,
+    staleTime: 5 * 60 * 1000,
+  });
 
-function Kategorii() {
+  // Редът на дървото, с отстъп по дълбочината (И2); пази се и при запис.
+  const redove = darvo.data && splesni(darvo.data).map(({ vazel }) => ({
+    id: vazel.id,
+    ime: vazel.name,
+    otstap: vazel.depth,
+    skrit: !vazel.isActive,
+  }));
+
   return (
-    <ProduktSekciya title="Категории продукти">
+    <ProduktSekciya title="Категории продукти" active>
       <IzborOtSpisak
-        allLabel="Всички категории"
-        items={PRIMERNI_KATEGORII}
-        addLabel="+ Добавяне на нова категория"
+        zaglavie="Всички категории"
+        redove={redove}
+        neuspeh={darvo.isLoadingError}
+        neZaredeni="Категориите не се заредиха. Опресни страницата."
+        prazno="Няма категории."
+        izbrani={taksonomii.categoryIds}
+        osnovna={taksonomii.categoryId}
+        greshka={greshki.categoryIds}
+        pole="categoryIds"
+        canWrite={canWrite}
+        onCakni={(id, spisak) => {
+          const sled = cakni(id, taksonomii.categoryIds, taksonomii.categoryId, spisak);
+
+          onTaksonomii({ categoryIds: sled.izbrani, categoryId: sled.osnovna });
+        }}
+        onOsnovna={(id) => onTaksonomii({ categoryId: id })}
       />
     </ProduktSekciya>
   );
 }
 
-/** Отстъпът на едно ниво, в пиксели. */
-const OTSTAP_NA_NIVO = 18;
+/** Етикетите: само избор от съществуващите (И7), без кръгче — основна няма. */
+function Etiketi({ taksonomii, onTaksonomii, canWrite }: SekciyaProps) {
+  const tagove = useQuery({
+    queryKey: ['tagove', 'spisak-za-lentata'],
+    queryFn: vzemiVsichkiTagove,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Два тага с равни имена се различават по вида в скоби: „За него (повод)“.
+  const broyki = new Map<string, number>();
+
+  for (const tag of tagove.data ?? []) {
+    broyki.set(tag.name, (broyki.get(tag.name) ?? 0) + 1);
+  }
+
+  const redove = tagove.data?.map((tag) => ({
+    id: tag.id,
+    ime: (broyki.get(tag.name) ?? 0) > 1 ? `${tag.name} (${vidPaleno(tag.kind)})` : tag.name,
+    otstap: 0,
+    skrit: !tag.isActive,
+  }));
+
+  return (
+    <ProduktSekciya title="Етикети на продукта" active>
+      <IzborOtSpisak
+        redove={redove}
+        neuspeh={tagove.isLoadingError}
+        neZaredeni="Таговете не се заредиха. Опресни страницата."
+        prazno="Няма тагове."
+        izbrani={taksonomii.tagIds}
+        canWrite={canWrite}
+        onCakni={(id) => {
+          onTaksonomii({
+            tagIds: taksonomii.tagIds.includes(id)
+              ? taksonomii.tagIds.filter((drugo) => drugo !== id)
+              : [...taksonomii.tagIds, id],
+          });
+        }}
+      />
+    </ProduktSekciya>
+  );
+}
 
 interface IzborOtSpisakProps {
-  allLabel: string;
-  items: Otmetka[];
-  addLabel: string;
+  /** Заглавието на списъка — някогашният таб. Етикетите нямат такова. */
+  zaglavie?: string;
+
+  /** `undefined`, докато списъкът пътува: тогава секцията не твърди „няма“ (Д14). */
+  redove: RedVSpisaka[] | undefined;
+  neuspeh: boolean;
+  neZaredeni: string;
+  prazno: string;
+
+  izbrani: string[];
+
+  /** Основната (И4); без нея кръгче няма — етикетите. */
+  osnovna?: string;
+
+  /** „Избери поне една…“ от клиентската проверка, под списъка. */
+  greshka?: string;
+
+  /** Името на полето с грешката: по него `pokazhi` намира секцията. */
+  pole?: string;
+
+  canWrite: boolean;
+  onCakni: (id: string, redove: RedVSpisaka[]) => void;
+  onOsnovna?: (id: string) => void;
 }
 
-/** Общото за марките и категориите: два таба, отметки и добавяне. */
-function IzborOtSpisak({ allLabel, items, addLabel }: IzborOtSpisakProps) {
+/**
+ * Общото за трите секции: списък с отметки по истинските данни (И1). Нищо не
+ * се записва при цъкане — наборът тръгва с единия бутон (И8).
+ */
+function IzborOtSpisak({
+  zaglavie,
+  redove,
+  neuspeh,
+  neZaredeni,
+  prazno,
+  izbrani,
+  osnovna,
+  greshka,
+  pole,
+  canWrite,
+  onCakni,
+  onOsnovna,
+}: IzborOtSpisakProps) {
   return (
-    <div className="prod-strana__telo">
-      <div className="prod-strana__tabove">
-        <button type="button" className="prod-strana__tab prod-strana__tab--akt">
-          {allLabel}
-        </button>
-        <button type="button" className="prod-strana__tab">
-          Най-използвани
-        </button>
-      </div>
-
-      <ul className="prod-strana__spisak">
-        {items.map(({ name, level }) => (
-          <li key={name} style={{ paddingLeft: level * OTSTAP_NA_NIVO }}>
-            <label className="prod-strana__otmetka">
-              <input type="checkbox" />
-              {name}
-            </label>
-          </li>
-        ))}
-      </ul>
-
-      <button type="button" className="prod-strana__vrazka">
-        {addLabel}
-      </button>
-    </div>
-  );
-}
-
-// Примерен. Отпада, когато секцията се свърже.
-const PRIMERNI_ETIKETI = ['Етикет 1'];
-
-function Etiketi() {
-  return (
-    <ProduktSekciya title="Етикети на продукта">
-      <div className="prod-strana__telo">
-        <div className="prod-strana__etiketi">
-          <input className="forma__vhod" type="text" aria-label="Нов етикет" />
-          <button type="button" className="forma__but">
-            Нов
-          </button>
+    <div className="prod-strana__telo" data-greshka={greshka ? pole : undefined}>
+      {zaglavie && (
+        // Заглавие, не бутон: един самотен „таб“ не е таб (И5), а махнатият
+        // „Най-използвани“ не бива да остави мъртъв бутон за Tab.
+        <div className="prod-strana__tabove">
+          <span className="prod-strana__tab prod-strana__tab--akt prod-strana__tab--nadpis">
+            {zaglavie}
+          </span>
         </div>
-        <p className="prod-strana__podskazka">Разделяй етикетите със запетаи</p>
+      )}
 
-        {PRIMERNI_ETIKETI.map((etiket) => (
-          <p key={etiket} className="prod-strana__etiket">
-            <button type="button" aria-label={`Махане на „${etiket}“`}>
-              ×
-            </button>
-            {etiket}
-          </p>
-        ))}
+      {neuspeh ? (
+        <p className="forma__greshka" role="alert">
+          {neZaredeni}
+        </p>
+      ) : redove === undefined ? (
+        <p className="prod-strana__podskazka">Зарежда…</p>
+      ) : redove.length === 0 ? (
+        <p className="prod-strana__podskazka">{prazno}</p>
+      ) : (
+        <ul className="prod-strana__spisak">
+          {redove.map((red) => (
+            <li
+              key={red.id}
+              className="prod-strana__red"
+              style={{ paddingLeft: red.otstap * OTSTAP_NA_NIVO }}
+            >
+              <label className="prod-strana__otmetka">
+                <input
+                  type="checkbox"
+                  checked={izbrani.includes(red.id)}
+                  disabled={!canWrite}
+                  onChange={() => onCakni(red.id, redove)}
+                />
+                <span>
+                  {red.ime}
+                  {red.skrit && (
+                    <>
+                      {' '}
+                      <span className="prod-strana__znachka">скрита</span>
+                    </>
+                  )}
+                </span>
+              </label>
 
-        <button type="button" className="prod-strana__vrazka">
-          Избери от най-използваните етикети
-        </button>
-      </div>
-    </ProduktSekciya>
+              {osnovna !== undefined
+                && izbrani.includes(red.id)
+                && (osnovna === red.id ? (
+                  // Състояние, не действие: основната не се „сваля“ оттук (И4).
+                  <span
+                    className="prod-strana__osnovna prod-strana__osnovna--da"
+                    role="img"
+                    aria-label="Основна"
+                    title="Основна"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="prod-strana__osnovna"
+                    aria-label={`Направи „${red.ime}“ основна`}
+                    title={`Направи „${red.ime}“ основна`}
+                    disabled={!canWrite}
+                    onClick={() => onOsnovna?.(red.id)}
+                  />
+                ))}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {greshka && (
+        <p className="forma__greshka" role="alert">
+          {greshka}
+        </p>
+      )}
+    </div>
   );
 }
 

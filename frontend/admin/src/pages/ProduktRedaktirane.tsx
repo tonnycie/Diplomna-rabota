@@ -38,6 +38,13 @@ interface Stoynosti extends CeniVPoleta, InventarVPoleta, DostavkaVPoleta {
   name: string;
   description: string;
   shortDescription: string;
+
+  /** Трите таксономични секции (Р230): основните и пълните набори. */
+  categoryId: string;
+  categoryIds: string[];
+  brandId: string;
+  brandIds: string[];
+  tagIds: string[];
 }
 
 function otZapisa(produkt: ProductDetail | null): Stoynosti {
@@ -45,6 +52,14 @@ function otZapisa(produkt: ProductDetail | null): Stoynosti {
     name: produkt?.name ?? '',
     description: produkt?.description ?? '',
     shortDescription: produkt?.shortDescription ?? '',
+    categoryId: produkt?.categoryId ?? '',
+
+    // Старите записи в кеша може още да нямат наборите: тогава наборът е
+    // основната, точно както `null` в заявката значи „само основната“ (Р230).
+    categoryIds: produkt ? (produkt.categoryIds ?? [produkt.categoryId]) : [],
+    brandId: produkt?.brandId ?? '',
+    brandIds: produkt ? (produkt.brandIds ?? [produkt.brandId]) : [],
+    tagIds: produkt?.tagIds ?? [],
     price: kamPole(produkt?.pricing?.price ?? null),
     salePrice: kamPole(produkt?.pricing?.salePrice ?? null),
     saleFrom: produkt?.pricing?.saleFrom ?? '',
@@ -110,9 +125,15 @@ function kamZayavka(
     name,
     slug: produkt.slug,
     kind: produkt.kind,
-    categoryId: produkt.categoryId,
-    brandId: produkt.brandId,
-    productSeriesId: produkt.productSeriesId,
+    categoryId: stoynosti.categoryId,
+    brandId: stoynosti.brandId,
+    categoryIds: stoynosti.categoryIds,
+    brandIds: stoynosti.brandIds,
+
+    // Серията виси на ОСНОВНАТА марка (Р229): сменена основна без изчистена
+    // серия проваля всеки следващ запис с 400, затова тук тя пада сама.
+    productSeriesId:
+      stoynosti.brandId === produkt.brandId ? produkt.productSeriesId : null,
     shortDescription,
     description,
     metaTitle: produkt.metaTitle,
@@ -129,7 +150,7 @@ function kamZayavka(
     engravingMaxChars: produkt.engravingAllowed ? produkt.engravingMaxChars : null,
     engravingPrice: produkt.engravingAllowed ? produkt.engravingPrice : null,
     engravingExtraDays: produkt.engravingAllowed ? produkt.engravingExtraDays : null,
-    tagIds: produkt.tagIds,
+    tagIds: stoynosti.tagIds,
     sortOrder: produkt.sortOrder,
     pricing: produkt.pricing && cenaZaZapis(osnova, stoynosti),
     inventory: produkt.inventory && inventarZaZapis(osnova, stoynosti, vidyano),
@@ -147,6 +168,16 @@ function nechetimi(
   stranitsa: HTMLElement,
 ): Record<string, string> {
   const greshki = greshkiVDostavkata(stoynosti);
+
+  // Без нито една отметка записът е обречен (Р229): сървърът проверява
+  // винаги, това тук е само удобството грешката да се види под секцията.
+  if (stoynosti.categoryIds.length === 0) {
+    greshki['categoryIds'] = 'Избери поне една категория.';
+  }
+
+  if (stoynosti.brandIds.length === 0) {
+    greshki['brandIds'] = 'Избери поне една марка.';
+  }
 
   for (const pole of ['price', 'salePrice'] as const) {
     if (otPole(stoynosti[pole]) === undefined) {
@@ -182,6 +213,19 @@ function nechetimi(
  * Под кое поле стои отказ, който сървърът връща с код, а не по поле: той зависи и от
  * записаното, не само от написаното.
  */
+/**
+ * Общото съобщение до бутона при спрян запис: грешките на лентата се казват с
+ * текста си (секциите са далеч от бутона), останалите — с посоката към таба.
+ */
+function ObshtoSaobshtenie(greshki: Record<string, string>): string {
+  const naLentata = [greshki['categoryIds'], greshki['brandIds']].filter(Boolean);
+  const drugi = Object.keys(greshki)
+    .some((pole) => pole !== 'categoryIds' && pole !== 'brandIds');
+
+  return [...naLentata, ...(drugi ? ['Провери полетата в „Данни за продукт“.'] : [])]
+    .join(' ');
+}
+
 const POLE_NA_OTKAZA: Record<string, keyof Stoynosti> = {
   'product.sale_end_passed': 'saleTo',
   'product.sku_taken': 'sku',
@@ -364,8 +408,11 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
       }
     });
 
+    // И отметките: грешката „Избери поне една…“ стои на секция в лентата
+    // (`data-greshka`), а там няма друго поле, което да вземе фокуса.
     const poletata = strana.current?.querySelectorAll<HTMLElement>(
-      '[aria-invalid="true"], [data-greshka] :is([contenteditable="true"], textarea)',
+      '[aria-invalid="true"], '
+      + '[data-greshka] :is([contenteditable="true"], textarea, input[type="checkbox"])',
     );
 
     [...(poletata ?? [])].find((pole) => !pole.closest('[hidden]'))?.focus();
@@ -450,7 +497,7 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
     const greshki = nechetimi(forma, strana.current);
 
     if (Object.keys(greshki).length > 0) {
-      pokazhi(greshki, 'Провери полетата в „Данни за продукт“.');
+      pokazhi(greshki, ObshtoSaobshtenie(greshki));
 
       return;
     }
@@ -560,6 +607,18 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
           clockOffset={clockOffset}
           canWrite={mozheDaPishe}
           stock={produkt && <ProduktNalichnost product={produkt} seesStock={mozheDaPishe} />}
+          taksonomii={{
+            categoryId: stoynosti.categoryId,
+            categoryIds: stoynosti.categoryIds,
+            brandId: stoynosti.brandId,
+            brandIds: stoynosti.brandIds,
+            tagIds: stoynosti.tagIds,
+          }}
+          onTaksonomii={postavi}
+          taksonomiiGreshki={{
+            categoryIds: poPoleta['categoryIds'],
+            brandIds: poPoleta['brandIds'],
+          }}
           update={
             mozheDaPishe && (
               <button
@@ -589,11 +648,6 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
                 </p>
               )}
 
-              {!produkt && (
-                <p className="prod-strana__podskazka">
-                  Нов продукт ще може да се запише, когато проработят категориите и марките.
-                </p>
-              )}
             </>
           }
         />

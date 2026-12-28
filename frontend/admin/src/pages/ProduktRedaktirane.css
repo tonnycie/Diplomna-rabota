@@ -439,41 +439,53 @@ a.prod-strana__link {
   accent-color: var(--ink);
 }
 
-/* --- Етикети --- */
+/* Заглавието на списъка — някогашният таб, вече не бутон (И5). */
+.prod-strana__tab--nadpis {
+  cursor: default;
+}
 
-.prod-strana__etiketi {
+/* Ред от списъка: отметката вляво, кръгчето „основна“ вдясно (И4). */
+.prod-strana__red {
   display: flex;
+  align-items: flex-start;
   gap: 8px;
-  width: 100%;
 }
 
-.prod-strana__etiketi .forma__vhod {
+.prod-strana__red .prod-strana__otmetka {
+  flex: 1;
   min-width: 0;
-  padding: 8px 12px;
 }
 
-.prod-strana__etiketi .forma__but {
+.prod-strana__osnovna {
   flex: none;
-  padding: 8px 16px;
-}
-
-.prod-strana__etiket {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-}
-
-.prod-strana__etiket button {
-  width: 24px;
-  height: 24px;
+  width: 16px;
+  height: 16px;
+  margin: 5px 0 0;
   padding: 0;
-  border: 0;
+  border: 1.5px solid var(--ink2);
+  border-radius: var(--radius-pill);
   background: none;
-  color: var(--ink2);
-  font-size: 16px;
-  line-height: 1;
   cursor: pointer;
+}
+
+.prod-strana__osnovna:disabled {
+  cursor: default;
+}
+
+.prod-strana__osnovna--da {
+  border-color: var(--ink);
+  background: radial-gradient(circle, var(--ink) 0 4.5px, transparent 5px);
+  cursor: default;
+}
+
+/* Скрит/изключен термин — като значката в дървото на категориите. */
+.prod-strana__znachka {
+  padding: 1px 8px;
+  border: 1px solid var(--error);
+  border-radius: var(--radius-pill);
+  color: var(--error);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 @container (width < 720px) {
