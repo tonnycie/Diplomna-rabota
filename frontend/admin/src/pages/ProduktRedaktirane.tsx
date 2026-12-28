@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { otmestvane } from '@shared/ostavashto';
 
 import { ApiError } from '../api/client';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
-import { redaktirayProdukt, vzemiProdukt } from '../api/produkti';
+import { redaktirayProdukt, sazdayProdukt, vzemiProdukt, zadaiStatus } from '../api/produkti';
 import type { ProductDetail, ProductUpdate } from '../api/produkti';
 import { ROLES, useAuth } from '../auth/AuthProvider';
 import { cenaZaZapis, kamPole, otPole } from '../cenaVPole';
@@ -254,7 +254,12 @@ export function ProduktRedaktirane({ isNew = false }: ProduktRedaktiraneProps) {
   // Друг продукт е друга форма: без ключовете написаното за единия би се сляло със
   // записа на другия.
   return isNew || !id ? (
-    <Stranica key={originalId ?? 'nov'} produkt={null} clockOffset={0} />
+    <Stranica
+      key={originalId ?? 'nov'}
+      produkt={null}
+      clockOffset={0}
+      kopie={originalId !== undefined}
+    />
   ) : (
     <SProcheten key={id} id={id} />
   );
@@ -296,10 +301,20 @@ interface StranicaProps {
   produkt: ProductDetail | null;
   /** С колко часовникът на сървъра е пред този на машината, в ms. */
   clockOffset: number;
+  /** Маршрутът за копие: записът чака попълването при дублиране (Р231). */
+  kopie?: boolean;
 }
 
-function Stranica({ produkt, clockOffset }: StranicaProps) {
+/** Какво носи навигацията след „Публикуване“ (Р231): показва се под бутона. */
+interface SledSazdavane {
+  otkaz?: string | null;
+  lipsi?: string[];
+}
+
+function Stranica({ produkt, clockOffset, kopie = false }: StranicaProps) {
   const kesh = useQueryClient();
+  const navigirai = useNavigate();
+  const adres = useLocation();
   const { hasRole } = useAuth();
   const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
 
@@ -314,6 +329,11 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
   const [tab, setTab] = useState<TabNaDannite>('osnovni');
   const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
+
+  // Създаденият продукт (Р231): навигацията тръгва от ефект, не от успеха —
+  // предпазителят за промени иначе спира и записаното (Д21).
+  const [sazdaden, setSazdaden] = useState<(SledSazdavane & { id: string }) | null>(null);
+  const [publikuva, setPublikuva] = useState(false);
 
   const strana = useRef<HTMLDivElement>(null);
 
@@ -363,7 +383,22 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
     }
   }, [produkt]);
 
+  // Новият продукт отива на страницата си винаги, щом create е минал (Р231):
+  // през състояние + ефект (Д21) и с `replace`, за да не направи „Назад“
+  // втори продукт. Липсите от публикуването пътуват през state на router-а.
+  useEffect(() => {
+    if (sazdaden) {
+      navigirai(`/produkti/${sazdaden.id}`, {
+        replace: true,
+        state: { otkaz: sazdaden.otkaz ?? null, lipsi: sazdaden.lipsi ?? [] },
+      });
+    }
+  }, [sazdaden, navigirai]);
+
   const promeneno = imaPromeni(osnova, stoynosti);
+
+  // Какво донесе навигацията след „Публикуване“ на нов продукт (Р231).
+  const otNavigaciyata = (adres.state ?? null) as SledSazdavane | null;
 
   function postavi(promyana: Partial<Stoynosti>) {
     setForma((predishna) => {
@@ -511,6 +546,104 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
     });
   }
 
+  /**
+   * „Публикуване“ при нов продукт (Р231, И9): създава го с всичко попълнено,
+   * допраща с един PUT онова, което create не приема, и опитва публикуване.
+   * При липси продуктът остава чернова и те се показват на страницата му.
+   */
+  async function publikuvai() {
+    if (patuva.current || !strana.current) {
+      return;
+    }
+
+    const greshki = nechetimi(forma, strana.current);
+
+    if (Object.keys(greshki).length > 0) {
+      pokazhi(greshki, ObshtoSaobshtenie(greshki));
+
+      return;
+    }
+
+    patuva.current = true;
+    setPublikuva(true);
+    setProblem(null);
+
+    try {
+      const noviyat = await sazdayProdukt({
+        name: stoynosti.name,
+        slug: null,
+        kind: 'Instrument',
+        categoryId: stoynosti.categoryId,
+        brandId: stoynosti.brandId,
+        productSeriesId: null,
+        shortDescription: stoynosti.shortDescription || null,
+        description: stoynosti.description || null,
+        metaTitle: null,
+        metaDescription: null,
+        manufacturerName: null,
+        manufacturerAddress: null,
+        euResponsibleName: null,
+        euResponsibleAddress: null,
+        safetyWarnings: null,
+        engravingAllowed: false,
+        engravingMaxChars: null,
+        engravingPrice: null,
+        engravingExtraDays: null,
+        tagIds: stoynosti.tagIds,
+        sku: stoynosti.sku.trim() || null,
+        price: otPole(stoynosti.price) ?? null,
+        stock: otCyalo(stoynosti.onShelf) ?? null,
+        categoryIds: stoynosti.categoryIds,
+        brandIds: stoynosti.brandIds,
+      });
+
+      // Оттук продуктът съществува, каквото и да стане после: навигацията
+      // към страницата му е безусловна, а неуспехът на стъпките по веригата
+      // пътува през state и се чете там (Д21, Р231).
+      let posleden = noviyat;
+      let otkaz: string | null = null;
+      let lipsi: string[] = [];
+
+      try {
+        const novaOsnova = otZapisa(noviyat);
+        const dopalnenie = kamZayavka(noviyat, {
+          osnova: novaOsnova,
+          stoynosti,
+          vidyano: forma.vidyano,
+        });
+
+        // Create не приема промоцията, инвентарните подробности и доставката
+        // (сверено с `ProductDtos.cs`): попълнени, те отиват с един PUT.
+        if (dopalnenie.pricing || dopalnenie.inventory || dopalnenie.shipping) {
+          posleden = await redaktirayProdukt(noviyat.id, dopalnenie);
+        }
+
+        posleden = await zadaiStatus(noviyat.id, 'Published');
+      } catch (greshka) {
+        if (greshka instanceof ApiError && greshka.code === 'product.incomplete') {
+          otkaz = greshka.message;
+          lipsi = Object.values(greshka.errors ?? {}).flat();
+        } else {
+          otkaz = opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.');
+        }
+      }
+
+      // Формата приема записа преди навигацията: иначе предпазителят за
+      // незаписани промени спира и записаното (Д21).
+      setPoPoleta({});
+      priemi(posleden, { izprateni: stoynosti });
+      kesh.setQueryData(['produkt', posleden.id], posleden);
+      await obnoviProduktite(kesh, [posleden.id]);
+      setSazdaden({ id: posleden.id, otkaz, lipsi });
+    } catch (greshka) {
+      // Create е отказан: грешките по полета се показват по заварения ред.
+      pokazhiOtkaza(greshka);
+    } finally {
+      patuva.current = false;
+      setPublikuva(false);
+    }
+  }
+
   return (
     <div className="prod-strana" ref={strana}>
       <PazachNaPromenite dirty={promeneno} />
@@ -620,19 +753,32 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
             brandIds: poPoleta['brandIds'],
           }}
           update={
-            mozheDaPishe && (
+            mozheDaPishe
+            && (produkt ? (
               <button
                 type="button"
                 className="forma__but forma__but--glaven"
-                disabled={!produkt || !promeneno || obnovi.isPending}
+                disabled={!promeneno || obnovi.isPending}
                 // Както при „Отказ“ под датите: инак съобщението за непълна дата избутва
                 // бутона изпод мишката и кликът се губи.
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => produkt && zapishi(produkt)}
+                onClick={() => zapishi(produkt)}
               >
                 {obnovi.isPending ? 'Записва…' : 'Обновяване'}
               </button>
-            )
+            ) : (
+              // Нов продукт (И9): няма какво да „обновиш“, преди продуктът да
+              // съществува. На маршрута за копие бутонът чака дублирането.
+              <button
+                type="button"
+                className="forma__but forma__but--glaven"
+                disabled={kopie || publikuva}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void publikuvai()}
+              >
+                {publikuva ? 'Публикува…' : 'Публикуване'}
+              </button>
+            ))
           }
           notes={
             <>
@@ -648,6 +794,27 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
                 </p>
               )}
 
+              {produkt && otNavigaciyata?.otkaz && (
+                // Донесеното от „Публикуване“ на новия продукт (Р231): отказът
+                // на веригата, с липсите — както ги показва `product.incomplete`.
+                <div role="alert">
+                  <p className="forma__greshka">{otNavigaciyata.otkaz}</p>
+
+                  {(otNavigaciyata.lipsi?.length ?? 0) > 0 && (
+                    <ul className="prod-strana__lipsi">
+                      {otNavigaciyata.lipsi!.map((lipsa) => (
+                        <li key={lipsa}>{lipsa}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {!produkt && kopie && (
+                <p className="prod-strana__podskazka">
+                  Копието ще може да се запише, когато проработи попълването при дублиране.
+                </p>
+              )}
             </>
           }
         />
