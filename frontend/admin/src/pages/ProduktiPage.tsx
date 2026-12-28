@@ -49,15 +49,25 @@ const SKRITI = 'Hidden';
 const IZCHERPANI = 'Discontinued';
 
 /**
- * Редът под заглавието (Р175, Р176, Р178): по един таб за всяко състояние, за
- * да се вижда къде е отишъл върнатият от кошчето. „Скрити“ не стои винаги — виж
- * `tabove` в екрана.
+ * Редът под заглавието (Р175, Р176, Р178, Р224): по един таб за всяко
+ * състояние, за да се вижда къде е отишъл върнатият от кошчето. Редките —
+ * „Скрити“, „Очакващи преглед“ и „Насрочени“ — не стоят винаги: виж `tabove`
+ * в екрана.
  */
-const SASTOYANIYA_V_REDA: { status: string; ime: string; broyach: keyof ProductCounts }[] = [
+const SASTOYANIYA_V_REDA: {
+  status: string;
+  ime: string;
+  broyach: keyof ProductCounts;
+
+  /** Празният таб на рядко състояние само заема място: показва се при нужда. */
+  ryadko?: boolean;
+}[] = [
   { status: '', ime: 'Всички продукти', broyach: 'all' },
   { status: 'Published', ime: 'Публикувани', broyach: 'published' },
   { status: 'Draft', ime: 'Чернови', broyach: 'drafts' },
-  { status: SKRITI, ime: 'Скрити', broyach: 'hidden' },
+  { status: 'PendingReview', ime: 'Очакващи преглед', broyach: 'pendingReview', ryadko: true },
+  { status: 'Scheduled', ime: 'Насрочени', broyach: 'scheduled', ryadko: true },
+  { status: SKRITI, ime: 'Скрити', broyach: 'hidden', ryadko: true },
   { status: IZCHERPANI, ime: 'Изчерпани', broyach: 'discontinued' },
   { status: V_KOSHCHETO, ime: 'Кошче', broyach: 'trashed' },
 ];
@@ -374,11 +384,11 @@ export function ProduktiPage() {
     queryFn: vzemiBroyachite,
   });
 
-  // „Скрити“ е рядко състояние и празният му таб само заема място. Избрано от
-  // менюто обаче, то се показва и при нула: иначе в реда няма отбелязан таб.
+  // Рядкото състояние с празен таб само заема място. Избрано от менюто
+  // обаче, то се показва и при нула: иначе в реда няма отбелязан таб.
   const tabove = SASTOYANIYA_V_REDA.filter(
-    ({ status }) =>
-      status !== SKRITI || sastoyanie === SKRITI || (broyachi && broyachi.hidden > 0),
+    ({ status, broyach, ryadko }) =>
+      !ryadko || sastoyanie === status || (broyachi && broyachi[broyach] > 0),
   );
 
   // Изпразнената последна страница вече не съществува — преместени или върнати

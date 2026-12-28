@@ -556,6 +556,9 @@ function Stranica({ produkt, clockOffset }: StranicaProps) {
         </div>
 
         <ProduktRedaktiraneLenta
+          produkt={produkt}
+          clockOffset={clockOffset}
+          canWrite={mozheDaPishe}
           stock={produkt && <ProduktNalichnost product={produkt} seesStock={mozheDaPishe} />}
           update={
             mozheDaPishe && (

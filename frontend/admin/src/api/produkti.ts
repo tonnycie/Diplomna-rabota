@@ -179,6 +179,9 @@ export interface ProductDetail {
    * продукта“ избира опцията си още при зареждане, без да чака таба.
    */
   hasVariations: boolean;
+
+  /** Кога е насрочен да излезе (Р225); само при статус „Насрочен“. */
+  scheduledFor: string | null;
 }
 
 export interface ProductCreate {
@@ -247,6 +250,11 @@ export const SASTOYANIYA_PRODUKTI = [
   { kod: 'Published', etiket: 'Публикуван' },
   { kod: 'Hidden', etiket: 'Скрит' },
   { kod: 'Discontinued', etiket: 'Изчерпан' },
+
+  // Двете от Р224. За магазина се държат като чернова; в списъка са си
+  // свои редове и свой филтър, по образеца на „Скрити“.
+  { kod: 'PendingReview', etiket: 'Очакващ преглед' },
+  { kod: 'Scheduled', etiket: 'Насрочен' },
 ] as const;
 
 export function imeNaVidProdukt(kod: string): string {
@@ -367,7 +375,10 @@ export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<Produ
   return api.get<PagedResult<ProductListItem>>(`/api/products?${zapitvane}`);
 }
 
-/** `all` е всичко без кошчето: `published + drafts + hidden + discontinued`. */
+/**
+ * `all` е всичко без кошчето:
+ * `published + drafts + hidden + discontinued + pendingReview + scheduled`.
+ */
 export interface ProductCounts {
   all: number;
   published: number;
@@ -375,6 +386,8 @@ export interface ProductCounts {
   hidden: number;
   discontinued: number;
   trashed: number;
+  pendingReview: number;
+  scheduled: number;
 }
 
 export function vzemiBroyachite(): Promise<ProductCounts> {
@@ -419,6 +432,25 @@ export function publikuvayProdukt(id: string): Promise<ProductDetail> {
 
 export function skriyProdukt(id: string): Promise<ProductDetail> {
   return api.post<ProductDetail>(`/api/products/${id}/unpublish`);
+}
+
+/** Целите на менюто на статуса (Р224): другите състояния си имат свои пътища. */
+export type StatusOtLentata = 'Draft' | 'PendingReview' | 'Published' | 'Scheduled';
+
+/**
+ * Смяната на статус от лентата (Р224, Р225). `scheduledFor` върви точно със
+ * `Scheduled`. Непълният продукт получава 400 с `errors` по поле и код
+ * `product.incomplete` — същата форма като при „Публикувай“.
+ */
+export function zadaiStatus(
+  id: string,
+  status: StatusOtLentata,
+  scheduledFor?: string,
+): Promise<ProductDetail> {
+  return api.post<ProductDetail>(`/api/products/${id}/status`, {
+    status,
+    scheduledFor: scheduledFor ?? null,
+  });
 }
 
 /** Непознатите и вече преместените са пропуснати, не грешка. */

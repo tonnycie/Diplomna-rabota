@@ -98,3 +98,12 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Снимка в текста (Р227): никога по-широка от колоната на описанието. */
+.tekst-html img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 1em;
+  border-radius: var(--radius);
+}

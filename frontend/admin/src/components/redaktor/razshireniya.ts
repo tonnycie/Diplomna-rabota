@@ -42,6 +42,10 @@ declare module '@tiptap/core' {
     };
     poveche: { slozhiPoveche: () => ReturnType };
     liniya: { slozhiLiniya: () => ReturnType };
+    snimka: {
+      /** Снимка от библиотеката, на мястото на курсора (Р227). */
+      vmakniSnimka: (src: string, alt: string) => ReturnType;
+    };
   }
 }
 
@@ -452,6 +456,55 @@ const Poveche = Node.create({
   },
 });
 
+/** Адресите, които пуска проверката за снимка на сървъра: наш път или сайт. */
+function dobarAdresNaSnimka(adres: string | null): boolean {
+  return /^(https?:\/\/|\/)/i.test(adres ?? '');
+}
+
+/**
+ * Снимка в текста (Р227): свой малък възел, без нов пакет. Схемата е точно
+ * каквото `HtmlSanitizer` пази — `src` и `alt`, нищо друго; лош адрес не
+ * влиза, както не би излязъл от записа. Вмъква се като блок след текущия,
+ * като линията: снимка насред изречение не е изгледът на магазина.
+ */
+const Snimka = Node.create({
+  name: 'snimka',
+  group: 'block',
+  atom: true,
+
+  addAttributes: () => ({
+    src: {
+      default: null,
+      parseHTML: (element: HTMLElement) => element.getAttribute('src'),
+    },
+    alt: {
+      default: '',
+      parseHTML: (element: HTMLElement) => element.getAttribute('alt') ?? '',
+    },
+  }),
+
+  parseHTML: () => [
+    {
+      tag: 'img[src]',
+      getAttrs: (element) => (dobarAdresNaSnimka(element.getAttribute('src')) ? null : false),
+    },
+  ],
+
+  renderHTML: ({ HTMLAttributes }) => ['img', HTMLAttributes],
+
+  addCommands() {
+    return {
+      vmakniSnimka:
+        (src, alt) =>
+        ({ state, commands }) =>
+          commands.insertContentAt(sledBloka(state), {
+            type: this.name,
+            attrs: { src, alt },
+          }),
+    };
+  },
+});
+
 /** Вградената команда за линия изтрива избрания текст и реже абзаца под курсора. */
 const Liniya = Extension.create({
   name: 'liniya',
@@ -513,4 +566,5 @@ export const RAZSHIRENIYA = [
   Vidove,
   Poveche,
   Liniya,
+  Snimka,
 ];

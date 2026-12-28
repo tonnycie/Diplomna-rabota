@@ -1062,6 +1062,8 @@ public class ProductContentService : IProductContentService
             {
                 zapis.Id,
                 zapis.AltText,
+                zapis.Title,
+                zapis.OriginalFileName,
                 zapis.Width,
                 zapis.Height,
                 ImaMiniatyura = zapis.Renditions.Any(
@@ -1103,7 +1105,8 @@ public class ProductContentService : IProductContentService
                         : null,
                     fayl?.Width ?? 0,
                     fayl?.Height ?? 0,
-                    varianti.GetValueOrDefault(snimka.Id) ?? []);
+                    varianti.GetValueOrDefault(snimka.Id) ?? [],
+                    fayl?.Title ?? fayl?.OriginalFileName ?? string.Empty);
             })
             .ToList();
     }

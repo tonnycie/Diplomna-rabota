@@ -24,7 +24,12 @@ public record ProductImageItem(
 
     // Вариантите, които показват тази снимка. Празно значи обща за продукта.
     // Панелът ги брои, за да каже защо махането на реда е отказано.
-    IReadOnlyList<Guid> VariantIds);
+    IReadOnlyList<Guid> VariantIds,
+
+    // Името на файла за човек: заглавието, а без него името при качването.
+    // X-ът в галерията на лентата го казва (Р228). НАЙ-ОТЗАД: записите се
+    // четат по позиция.
+    string FileName = "");
 
 /// <summary>Един ред в заявката. Празно `Id` значи нов ред.</summary>
 public record ProductImageInput(
