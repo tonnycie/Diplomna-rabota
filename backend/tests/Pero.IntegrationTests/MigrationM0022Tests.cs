@@ -18,10 +18,11 @@ public class MigrationM0022Tests
 
     /// <summary>
     /// Сцената се пише и чете през днешния модел, а той знае и колоните от по-новите
-    /// миграции (M0023). Тук те са само за да мине заявката; M0022 не ги гледа.
+    /// миграции (M0023, M0026). Тук те са само за да мине заявката; M0022 не ги гледа.
     /// </summary>
     private const string KoloniteSled =
-        "ALTER TABLE ProductVariants ADD WeightGrams int NULL, LengthCm decimal(6,1) NULL, WidthCm decimal(6,1) NULL, HeightCm decimal(6,1) NULL";
+        "ALTER TABLE ProductVariants ADD WeightGrams int NULL, LengthCm decimal(6,1) NULL, WidthCm decimal(6,1) NULL, HeightCm decimal(6,1) NULL;"
+        + "ALTER TABLE Products ADD ScheduledFor datetimeoffset NULL;";
 
     [Fact]
     public async Task Ostava_tochno_tozi_koyto_magazinat_pokazva()

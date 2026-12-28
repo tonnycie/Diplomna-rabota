@@ -64,4 +64,21 @@ public interface IProductService
     Task<Result<ProductDetail>> UnpublishAsync(
         Guid id,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Смяната на статус от лентата (Р224, Р225): чернова, очакваща преглед,
+    /// публикуване по пътя на <see cref="PublishAsync"/> или насрочване.
+    /// Непълният продукт е в резултата, не в отказ — както при публикуването.
+    /// </summary>
+    Task<Result<ProductStatusOutcome>> SetStatusAsync(
+        Guid id,
+        ProductStatusChangeRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Публикува узрелите насрочени (Р225): това е логиката на фоновата
+    /// задача, изнесена тук, за да я вика интеграционен тест направо, без
+    /// Hangfire. Връща броя публикувани.
+    /// </summary>
+    Task<int> PublishDueScheduledAsync(CancellationToken cancellationToken = default);
 }

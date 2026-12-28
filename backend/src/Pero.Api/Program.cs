@@ -454,6 +454,13 @@ if (hangfireVklyuchen)
         "napomnyane-za-niska-nalichnost",
         job => job.RunAsync(CancellationToken.None),
         "20 7 * * *");
+
+    // На минута: „Насрочено за 18:00“ значи 18:00, а не „някъде довечера“
+    // (Р225). Самата логика е в ProductService и тестовете я викат направо.
+    zadachi.AddOrUpdate<PublishScheduledProductsJob>(
+        "publikuvane-na-nasrocheni",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Minutely);
 }
 
 app.Run();

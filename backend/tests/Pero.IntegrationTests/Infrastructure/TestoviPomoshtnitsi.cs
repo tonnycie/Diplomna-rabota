@@ -436,7 +436,10 @@ public sealed record ProduktDetailTyalo(
     // Има ли продуктът група вариации (Р223). Със стойност по подразбиране,
     // за да не пипа старите тестове: тялото тук е съкратено и полетата
     // между ServerNow и това не се четат.
-    bool HasVariations = false);
+    bool HasVariations = false,
+
+    // Кога е насрочен да излезе (Р225). Пак със стойност по подразбиране.
+    DateTimeOffset? ScheduledFor = null);
 
 /// <summary>Цената на продукта: датите за човека, моментите за броенето.</summary>
 public sealed record ProduktCenaTyalo(

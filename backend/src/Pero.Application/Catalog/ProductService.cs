@@ -314,7 +314,8 @@ public class ProductService : IProductService
             inventar,
             nalichnost,
             dostavka,
-            imaVariacii));
+            imaVariacii,
+            produkt.ScheduledFor));
     }
 
     /// <summary>
@@ -1154,7 +1155,9 @@ public class ProductService : IProductService
             Drafts: poSastoyanie.GetValueOrDefault(ProductStatus.Draft),
             Hidden: poSastoyanie.GetValueOrDefault(ProductStatus.Hidden),
             Discontinued: poSastoyanie.GetValueOrDefault(ProductStatus.Discontinued),
-            Trashed: vKoshcheto);
+            Trashed: vKoshcheto,
+            PendingReview: poSastoyanie.GetValueOrDefault(ProductStatus.PendingReview),
+            Scheduled: poSastoyanie.GetValueOrDefault(ProductStatus.Scheduled));
     }
 
     public async Task<ProductTrashResult> TrashAsync(
@@ -1172,8 +1175,10 @@ public class ProductService : IProductService
         foreach (var produkt in produkti)
         {
             // `PublishedAt` не се пипа: по нея се решава дали адресът е 410
-            // или 404 (Р173).
+            // или 404 (Р173). Насрочването пада (Р225): иначе фоновата задача
+            // би публикувала продукт, който собственикът е пратил в кошчето.
             produkt.Status = ProductStatus.Trashed;
+            produkt.ScheduledFor = null;
         }
 
         // Един запис за всички: или целият избор е в кошчето, или нищо.
@@ -1200,6 +1205,10 @@ public class ProductService : IProductService
         }
 
         produkt.Status = ProductStatus.Draft;
+
+        // В кошчето тя вече е паднала, но правилото е на прехода (Р225): всяка
+        // смяна на статус освен насрочването я чисти.
+        produkt.ScheduledFor = null;
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -1237,8 +1246,10 @@ public class ProductService : IProductService
         produkt.Status = ProductStatus.Published;
 
         // Датата се пази от първото публикуване: тя е „откога го има“, а
-        // скриването и връщането не го правят нов продукт.
+        // скриването и връщането не го правят нов продукт. Насрочването е
+        // изпълнено или прескочено — и в двата случая часът му пада (Р225).
         produkt.PublishedAt ??= _chasovnik.Now;
+        produkt.ScheduledFor = null;
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -1267,9 +1278,189 @@ public class ProductService : IProductService
 
         produkt.Status = ProductStatus.Hidden;
 
+        // Всяка смяна на статус освен насрочването чисти часа (Р225).
+        produkt.ScheduledFor = null;
+
         await _context.SaveChangesAsync(cancellationToken);
 
         return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<Result<ProductStatusOutcome>> SetStatusAsync(
+        Guid id,
+        ProductStatusChangeRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var produkt = await _context.Products
+            .FirstOrDefaultAsync(red => red.Id == id, cancellationToken);
+
+        if (produkt is null)
+        {
+            return Result<ProductStatusOutcome>.Failure("product.not_found", "Няма такъв продукт.");
+        }
+
+        if (produkt.Status == ProductStatus.Trashed)
+        {
+            return Result<ProductStatusOutcome>.Failure("product.trashed", VKoshchetoSaobshtenie);
+        }
+
+        // Валидаторът пуска само четирите цели на менюто; тук се чете пак,
+        // защото услугата не бива да разчита, че всеки я вика през него.
+        if (!Enum.TryParse<ProductStatus>(request.Status, ignoreCase: false, out var cel)
+            || cel is not (ProductStatus.Draft
+                or ProductStatus.PendingReview
+                or ProductStatus.Published
+                or ProductStatus.Scheduled))
+        {
+            return Result<ProductStatusOutcome>.Failure(
+                "product.status_invalid",
+                "Статусът е „Чернова“, „Очакваща преглед“, „Публична“ или „Насрочен“.");
+        }
+
+        // Повторният идентичен запис не променя нищо — няма нов ред в
+        // дневника и `PublishedAt` остава, каквато е.
+        if (produkt.Status == cel
+            && (cel != ProductStatus.Scheduled || produkt.ScheduledFor == request.ScheduledFor))
+        {
+            var sashtiyat = await GetAsync(id, cancellationToken);
+
+            return Result<ProductStatusOutcome>.Success(
+                new ProductStatusOutcome(true, sashtiyat.Value!, []));
+        }
+
+        switch (cel)
+        {
+            case ProductStatus.Published:
+            {
+                // Същият път като `/publish` (Р42): при липси — същият 400.
+                var lipsi = await LipsiAsync(produkt, cancellationToken);
+
+                if (lipsi.Count > 0)
+                {
+                    var nepalen = await GetAsync(id, cancellationToken);
+
+                    return Result<ProductStatusOutcome>.Success(
+                        new ProductStatusOutcome(false, nepalen.Value!, lipsi));
+                }
+
+                produkt.Status = ProductStatus.Published;
+                produkt.PublishedAt ??= _chasovnik.Now;
+                produkt.ScheduledFor = null;
+
+                break;
+            }
+
+            case ProductStatus.Scheduled:
+            {
+                // Публикуваният не се насрочва: той вече е навън, а „пусни го
+                // пак в 18:00“ няма какво да значи за търсачките.
+                if (produkt.Status == ProductStatus.Published)
+                {
+                    return Result<ProductStatusOutcome>.Failure(
+                        "product.already_published", "Продуктът вече е публикуван.");
+                }
+
+                // Строго в бъдещето по часовника на СЪРВЪРА: клиентската
+                // проверка е само удобство.
+                if (request.ScheduledFor is not { } chas || chas <= _chasovnik.Now)
+                {
+                    return Result<ProductStatusOutcome>.Failure(
+                        "product.schedule_in_past", "Не може да се избере такава дата.");
+                }
+
+                // Пълнотата се проверява ОЩЕ ПРИ НАСРОЧВАНЕТО (Р225): човекът
+                // е тук сега, а в уречения час няма кой да прочете отказа.
+                var lipsi = await LipsiAsync(produkt, cancellationToken);
+
+                if (lipsi.Count > 0)
+                {
+                    var nepalen = await GetAsync(id, cancellationToken);
+
+                    return Result<ProductStatusOutcome>.Success(
+                        new ProductStatusOutcome(false, nepalen.Value!, lipsi));
+                }
+
+                produkt.Status = ProductStatus.Scheduled;
+                produkt.ScheduledFor = chas;
+
+                break;
+            }
+
+            default:
+            {
+                // Чернова или очакваща преглед: винаги може (освен от
+                // кошчето), а насрочването пада (Р225).
+                produkt.Status = cel;
+                produkt.ScheduledFor = null;
+
+                break;
+            }
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var sled = await GetAsync(id, cancellationToken);
+
+        return Result<ProductStatusOutcome>.Success(
+            new ProductStatusOutcome(true, sled.Value!, []));
+    }
+
+    public async Task<int> PublishDueScheduledAsync(CancellationToken cancellationToken = default)
+    {
+        // Ид-тата, не ентитата: всеки продукт минава в своя транзакция, за да
+        // не спре един счупен всичките.
+        var uzreli = await _context.Products
+            .AsNoTracking()
+            .Where(red => red.Status == ProductStatus.Scheduled
+                && red.ScheduledFor != null
+                && red.ScheduledFor <= _chasovnik.Now)
+            .Select(red => red.Id)
+            .ToListAsync(cancellationToken);
+
+        var publikuvani = 0;
+
+        foreach (var id in uzreli)
+        {
+            var produkt = await _context.Products
+                .FirstOrDefaultAsync(red => red.Id == id, cancellationToken);
+
+            // Междувременно изтрит или върнат в чернова: вече не е работа на
+            // задачата.
+            if (produkt is not { Status: ProductStatus.Scheduled })
+            {
+                continue;
+            }
+
+            var lipsi = await LipsiAsync(produkt, cancellationToken);
+
+            if (lipsi.Count > 0)
+            {
+                // Станал е непълен след насрочването (някой е махнал снимката,
+                // да речем): връща се в чернова, а причината отива в лога,
+                // защото в този час няма екран, на който да се покаже.
+                produkt.Status = ProductStatus.Draft;
+                produkt.ScheduledFor = null;
+
+                _logger.LogWarning(
+                    "Насроченият продукт {Ime} ({Id}) се върна в чернова: {Lipsi}",
+                    produkt.Name,
+                    produkt.Id,
+                    string.Join("; ", lipsi.Select(lipsa => lipsa.Message)));
+            }
+            else
+            {
+                // Същият път като `/publish`: `PublishedAt` е мигът на
+                // ПУБЛИКУВАНЕТО, не на насрочването, и се пази от първия път.
+                produkt.Status = ProductStatus.Published;
+                produkt.PublishedAt ??= _chasovnik.Now;
+                produkt.ScheduledFor = null;
+                publikuvani++;
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return publikuvani;
     }
 
     /// <summary>

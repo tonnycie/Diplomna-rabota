@@ -105,7 +105,11 @@ public record ProductDetail(
     // Има ли продуктът група вариации (Р223). НАЙ-ОТЗАД: записите се четат
     // по позиция. По това поле менюто „Вид на продукта“ избира опцията си
     // още при зареждане, без да чака табът да прочете списъка.
-    bool HasVariations = false);
+    bool HasVariations = false,
+
+    // Кога е насрочен да излезе (Р225); само при статус „Насрочен“. Също
+    // НАЙ-ОТЗАД, по същата причина.
+    DateTimeOffset? ScheduledFor = null);
 
 /// <summary>
 /// „Доставка“ на продукт с един вариант (Р214): тегло в грамове, размери в
@@ -177,6 +181,23 @@ public record ProductPricing(
 /// </summary>
 public record ProductPublishOutcome(
     bool Published,
+    ProductDetail Product,
+    IReadOnlyList<ProductPublishGapDto> Gaps);
+
+/// <summary>
+/// Смяна на статус от лентата (Р224): „Чернова“, „Очакваща преглед“,
+/// „Публична“ или насрочване. `ScheduledFor` върви точно със `Scheduled` —
+/// валидаторът отказва и липсата, и излишъка.
+/// </summary>
+public record ProductStatusChangeRequest(string Status, DateTimeOffset? ScheduledFor = null);
+
+/// <summary>
+/// Резултатът от смяната на статус. Като при публикуването: непълният продукт
+/// не е повредена заявка, а отговор — `Applied` е лъжа и `Gaps` изброява
+/// липсите, които контролерът връща както при `/publish`.
+/// </summary>
+public record ProductStatusOutcome(
+    bool Applied,
     ProductDetail Product,
     IReadOnlyList<ProductPublishGapDto> Gaps);
 
@@ -310,13 +331,20 @@ public record ProductPricingRequest(
     DateOnly? SaleTo);
 
 /// <summary>
-/// Броячите над таблицата с продукти (Р173, Р176, Р178): по един за всяко
-/// състояние. `All` е всичко без кошчето —
-/// `Published + Drafts + Hidden + Discontinued` — тоест точно онова, което
-/// списъкът показва без филтър.
+/// Броячите над таблицата с продукти (Р173, Р176, Р178, Р224): по един за
+/// всяко състояние. `All` е всичко без кошчето — тоест точно онова, което
+/// списъкът показва без филтър, и включва и очакващите преглед, и
+/// насрочените. Новите броячи са НАЙ-ОТЗАД: записите се четат по позиция.
 /// </summary>
 public record ProductCounts(
-    int All, int Published, int Drafts, int Hidden, int Discontinued, int Trashed);
+    int All,
+    int Published,
+    int Drafts,
+    int Hidden,
+    int Discontinued,
+    int Trashed,
+    int PendingReview = 0,
+    int Scheduled = 0);
 
 public record ProductTrashRequest(IReadOnlyList<Guid> Ids);
 

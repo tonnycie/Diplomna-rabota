@@ -111,7 +111,7 @@ public class ProductsController : ApiControllerBase
 
         var izhod = rezultat.Value!;
 
-        return izhod.Published ? Ok(izhod.Product) : NepalenProdukt(izhod);
+        return izhod.Published ? Ok(izhod.Product) : NepalenProdukt(izhod.Gaps);
     }
 
     [HttpPost("api/products/{id:guid}/unpublish")]
@@ -119,9 +119,34 @@ public class ProductsController : ApiControllerBase
     public async Task<IActionResult> Unpublish(Guid id, CancellationToken cancellationToken) =>
         Otgovor(await _produkti.UnpublishAsync(id, cancellationToken));
 
-    private ObjectResult NepalenProdukt(ProductPublishOutcome izhod)
+    /// <summary>
+    /// Смяната на статус от лентата (Р224, Р225). Към „Публична“ минава през
+    /// същата проверка за пълнота като `/publish` и при липси връща същия
+    /// отговор; „Скрит“, „Изчерпан“ и кошчето си имат свои пътища и
+    /// валидаторът ги отказва.
+    /// </summary>
+    [HttpPost("api/products/{id:guid}/status")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> SetStatus(
+        Guid id,
+        ProductStatusChangeRequest request,
+        CancellationToken cancellationToken)
     {
-        var poPoleta = izhod.Gaps
+        var rezultat = await _produkti.SetStatusAsync(id, request, cancellationToken);
+
+        if (!rezultat.Succeeded)
+        {
+            return Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
+        }
+
+        var izhod = rezultat.Value!;
+
+        return izhod.Applied ? Ok(izhod.Product) : NepalenProdukt(izhod.Gaps);
+    }
+
+    private ObjectResult NepalenProdukt(IReadOnlyList<ProductPublishGapDto> lipsi)
+    {
+        var poPoleta = lipsi
             .GroupBy(lipsa => lipsa.Field)
             .ToDictionary(
                 grupa => grupa.Key,
@@ -130,7 +155,7 @@ public class ProductsController : ApiControllerBase
         var problem = new ValidationProblemDetails(poPoleta)
         {
             Status = StatusCodes.Status400BadRequest,
-            Title = Zaglavie(izhod.Gaps.Count),
+            Title = Zaglavie(lipsi.Count),
             Instance = $"{Request.Method} {Request.Path}",
         };
 

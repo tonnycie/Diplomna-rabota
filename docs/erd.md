@@ -338,7 +338,7 @@ SEO, много-към-много с продукт — и се различав
 | `Name` | `nvarchar(200)` | |
 | `Slug` | `nvarchar(200)` | **уникален индекс**; смяната пише 301 |
 | `Kind` | `nvarchar(24)` | низ: `Instrument`, `InstrumentSimple`, `Consumable`, `GiftSet`, `Accessory` |
-| `Status` | `nvarchar(16)` | низ: `Draft`, `Published`, `Hidden`, `Trashed` (кошчето, Р173), `Discontinued` (изчерпан, Р178) |
+| `Status` | `nvarchar(16)` | низ: `Draft`, `Published`, `Hidden`, `Trashed` (кошчето, Р173), `Discontinued` (изчерпан, Р178), `PendingReview` (очакваща преглед) и `Scheduled` (насрочен) — двете от Р224, за магазина като чернова; нова стойност само НАЙ-ОТЗАД в `ProductStatus` (Д16) |
 | `CategoryId` | `uniqueidentifier` | `Restrict` |
 | `BrandId` | `uniqueidentifier` | `Restrict` |
 | `ProductSeriesId` | `uniqueidentifier?` | `Restrict` |
@@ -355,8 +355,9 @@ SEO, много-към-много с продукт — и се различав
 | `EngravingMaxChars` | `int?` | |
 | `EngravingPrice` | `decimal(18,2)?` | |
 | `EngravingExtraDays` | `int?` | |
-| `PublishedAt` | `datetimeoffset?` | първото публикуване; не се нулира. В кошчето и при изчерпан решава 410 или 404 |
+| `PublishedAt` | `datetimeoffset?` | първото публикуване; не се нулира. В кошчето, при изчерпан, очакващ преглед и насрочен решава 410 или 404 |
 | `SortOrder` | `int` | ръчната подредба в категорията |
+| `ScheduledFor` | `datetimeoffset?` | кога насроченият да излезе (Р225, `M0026_Nasrochvane`). Пише я само `ProductService`: насрочването я слага, всеки друг преход я чисти, а `PublishScheduledProductsJob` публикува узрелите всяка минута. НЕ е в `PublishedAt`: тя е „откога го има“ и се слага чак в мига на публикуването |
 | `CreatedAt`, `UpdatedAt` | `datetimeoffset` | |
 
 `Kind` и `Status` като низове, по същата причина като `InputKind` и `TagKind`.
