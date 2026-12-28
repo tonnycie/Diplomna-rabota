@@ -291,6 +291,59 @@
   text-decoration: line-through;
 }
 
+/* ───────────── Вариации като отделни продукти (Р221) ─────────────
+   Редицата кръгчета на групата: на мястото на старата секция „Вариации“,
+   в стила на старите слачове (var__*, sw), с кръгчета ~48 px. */
+
+.vrp {
+  border-top: 1px solid var(--cream);
+  padding-top: 16px;
+}
+
+.vrp__ime {
+  /* `var__ime` е за <legend>; тук елементът е <span> и флексът идва оттам. */
+  display: flex;
+}
+
+.vrp__redica {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vrp__krag {
+  display: inline-flex;
+  border: 1.5px solid var(--line2);
+  border-radius: var(--radius-pill);
+  padding: 2px;
+  line-height: 0;
+}
+
+a.vrp__krag:hover {
+  border-color: var(--ink2);
+}
+
+/* Текущият продукт е отбелязан като избран — рамката на избрания бутон. */
+.vrp__krag--tekusht {
+  border-color: var(--ink);
+}
+
+.vrp__snimka {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  display: inline-block;
+}
+
+/* Член без снимка: празно кръгче, името пак се чува от връзката. */
+.vrp__snimka--prazna {
+  background: var(--cream);
+}
+
 /* ───────────── Гравиране ───────────── */
 
 .grav {

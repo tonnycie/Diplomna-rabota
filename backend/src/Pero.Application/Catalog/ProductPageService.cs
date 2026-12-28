@@ -102,10 +102,17 @@ public class ProductPageService : IProductPageService
         var savmestimi = await SavmestimiAsync(produkt.Id, obratno: true, cancellationToken);
         var podhodyashto = await SavmestimiAsync(produkt.Id, obratno: false, cancellationToken);
         var poVisokKlas = await UpsellsAsync(produkt.Id, cancellationToken);
+        var variacii = await VariaciiAsync(produkt.Id, cancellationToken);
 
-        // Избраното на ръка вече е по-горе на същата страница (Р212).
+        // Избраното на ръка вече е по-горе на същата страница (Р212), а
+        // братята от групата вариации са в редицата кръгчета (И8): един
+        // продукт не стои на страницата два пъти.
         var alternativi = await AlternativiAsync(
-            produkt, poVisokKlas.Select(karta => karta.Id).ToList(), cancellationToken);
+            produkt,
+            poVisokKlas.Select(karta => karta.Id)
+                .Concat(variacii.Select(vrazka => vrazka.ProductId))
+                .ToList(),
+            cancellationToken);
 
         var fakti = new ProductFacts(
             produkt.Kind,
@@ -116,7 +123,8 @@ public class ProductPageService : IProductPageService
             savmestimi.Count,
             podhodyashto.Count,
             alternativi.Count,
-            poVisokKlas.Count);
+            poVisokKlas.Count,
+            VariationCount: variacii.Count);
 
         var sekcii = Enum.GetValues<ProductSection>()
             .Where(sekciya => ProductSections.Pokazva(sekciya, fakti))
@@ -199,7 +207,8 @@ public class ProductPageService : IProductPageService
             varianti.Any(red => red.IsActive && StockAvailability.MozheDaSeKupi(red.Nalichnost)),
             produkt.Status == ProductStatus.Draft,
             sega,
-            poVisokKlas));
+            poVisokKlas,
+            variacii));
     }
 
     /// <inheritdoc />
@@ -812,6 +821,81 @@ public class ProductPageService : IProductPageService
         var podredeni = idta.Where(publikuvani.Contains).ToList();
 
         return await _karti.KartiAsync(podredeni, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Редицата „Вариации“ (Р221): публикуваните членове на групата на
+    /// продукта, по общия ред, включително самият продукт. Миниатюрата е
+    /// ГЛАВНАТА снимка на члена — същото четене като при картите (главна по
+    /// роля, после по ред), не нов път. Продукт без група връща празно.
+    /// </summary>
+    private async Task<IReadOnlyList<ProductVariationLink>> VariaciiAsync(
+        Guid produktId,
+        CancellationToken cancellationToken)
+    {
+        var grupaId = await _context.VariantGroupMembers
+            .AsNoTracking()
+            .Where(chlen => chlen.ProductId == produktId)
+            .Select(chlen => (Guid?)chlen.VariantGroupId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (grupaId is null)
+        {
+            return [];
+        }
+
+        // Само публикуваните: член в чернова или в кошчето не се показва, но
+        // и не пада от групата — кошчето не пипа членството (Р222).
+        var chlenove = await _context.VariantGroupMembers
+            .AsNoTracking()
+            .Where(chlen => chlen.VariantGroupId == grupaId
+                && chlen.Product!.Status == ProductStatus.Published)
+            .OrderBy(chlen => chlen.SortOrder)
+            .ThenBy(chlen => chlen.ProductId)
+            .Select(chlen => new
+            {
+                chlen.ProductId,
+                chlen.Product!.Name,
+                chlen.Product.Slug,
+            })
+            .ToListAsync(cancellationToken);
+
+        if (chlenove.Count == 0)
+        {
+            return [];
+        }
+
+        var idta = chlenove.Select(chlen => chlen.ProductId).ToList();
+
+        var snimki = await _context.ProductImages
+            .AsNoTracking()
+            .Where(snimka => idta.Contains(snimka.ProductId))
+            .Select(snimka => new
+            {
+                snimka.ProductId,
+                snimka.MediaAssetId,
+                Glavna = snimka.Role == ProductImageRole.Main,
+                snimka.SortOrder,
+            })
+            .ToListAsync(cancellationToken);
+
+        var glavni = snimki
+            .GroupBy(snimka => snimka.ProductId)
+            .ToDictionary(
+                grupa => grupa.Key,
+                grupa => grupa
+                    .OrderByDescending(snimka => snimka.Glavna)
+                    .ThenBy(snimka => snimka.SortOrder)
+                    .First().MediaAssetId);
+
+        return chlenove
+            .Select(chlen => new ProductVariationLink(
+                chlen.ProductId,
+                chlen.Name,
+                PublicPaths.Product(chlen.Slug),
+                glavni.TryGetValue(chlen.ProductId, out var snimka) ? snimka : null,
+                chlen.ProductId == produktId))
+            .ToList();
     }
 
     /// <summary>

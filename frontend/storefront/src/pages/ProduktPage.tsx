@@ -11,6 +11,7 @@ import {
   SvarzaniProdukti,
 } from '../components/produkt/Sadarzhanie';
 import { TekstSPoveche } from '../components/produkt/TekstSPoveche';
+import { VariaciiProdukti } from '../components/produkt/VariaciiProdukti';
 import {
   CenaBlok,
   GraviranePanel,
@@ -142,6 +143,10 @@ export function ProduktPage({ adres }: { adres: Adres }) {
             {imaSekciya(data, 'Variants') && (
               <Variacii stranica={data} onIzbor={izberi} />
             )}
+
+            {/* Вариациите като отделни продукти (Р221): на мястото на
+                старата секция, след краткото описание, преди наличността. */}
+            {imaSekciya(data, 'VariantLinks') && <VariaciiProdukti stranica={data} />}
 
             {data.variant !== null && <Nalichnost variant={data.variant} />}
 
