@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Pero.Application.Stock;
 using Pero.Domain.Catalog;
 
 namespace Pero.Infrastructure.Persistence.Seed;
@@ -185,20 +186,10 @@ public static class DemoKatalogSeeder
             var produkt = Produkt(context, pisalki, marka, serii[i % serii.Count],
                 ime, Slug(ime, ++nomer), ProductKind.Instrument, nomer, cena);
 
-            // Два или три цветови варианта с различни цени: картата показва
-            // диапазон „от …“, а мострите — колко цвята има.
-            var broyCvetove = 2 + (i % 3);
-
-            for (var c = 0; c < broyCvetove; c++)
-            {
-                Variant(
-                    context,
-                    produkt,
-                    cena + (c * 6m),
-                    c == 1 && i % 5 == 0 ? 0 : 3 + c,
-                    [(cvyat, cvetove[(i + c) % cvetove.Length]), (pero, pera[i % pera.Length])],
-                    $"PER-{nomer:D3}-{c + 1}");
-            }
+            // Един цвят на продукт: магазинът засега е без избор на вариант (Р211).
+            Variant(context, produkt, cena, 3 + (i % 3),
+                [(cvyat, cvetove[i % cvetove.Length]), (pero, pera[i % pera.Length])],
+                $"PER-{nomer:D3}");
 
             Svoystvo(context, produkt, material, materiali[i % materiali.Length]);
             Svoystvo(context, produkt, mehanizam, mehanizmi[i % mehanizmi.Length]);
@@ -397,8 +388,6 @@ public static class DemoKatalogSeeder
             CategoryId = kategoriya.Id,
             BrandId = marka.Id,
             ProductSeriesId = seriya.Id,
-            ShortDescription =
-                $"{ime} — за ежедневно писане и за подарък. Два години гаранция.",
             Description =
                 $"<p>{ime} е част от серия „{seriya.Name}“. Корпусът е балансиран за "
                 + "дълго писане, а перото се сменя без инструменти.</p>",
@@ -410,6 +399,9 @@ public static class DemoKatalogSeeder
             PublishedAt = DateTimeOffset.UtcNow.AddDays(-120 + nomer),
             SortOrder = nomer,
         };
+
+        produkt.SetShortDescription(
+            $"<p>{ime} — за ежедневно писане и за подарък. Два години гаранция.</p>");
 
         context.Products.Add(produkt);
 
@@ -437,6 +429,12 @@ public static class DemoKatalogSeeder
         };
 
         context.ProductVariants.Add(variant);
+        StockLedger.DobaviNachalo(context, variant, DateTimeOffset.UtcNow);
+
+        // Първият ред в историята, както при продукт от панела (Р203): без него
+        // намаление на демо продукт излиза без зачертана цена.
+        context.ProductPriceHistory.Add(
+            ProductPriceHistory.Of(variant, DateTimeOffset.UtcNow, changedByUserId: null));
 
         foreach (var (os, stoynost) in osi)
         {

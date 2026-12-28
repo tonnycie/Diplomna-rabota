@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { doNovataCena, otmestvane } from '@shared/ostavashto';
 
 import { apiGet } from './client';
 import type { Karta, Troha } from './katalog';
@@ -56,6 +57,7 @@ export interface Variant {
   referencePrice: number | null;
   referencePriceBgn: number | null;
   discountPercent: number | null;
+  /** Бройките за текста „Последни бройки“. 0 и когато не се следят (Р207). */
   stock: number;
   inStock: boolean;
   lowStock: boolean;
@@ -63,6 +65,15 @@ export interface Variant {
   unitPrice: number | null;
   packSize: number | null;
   axes: Record<string, string>;
+
+  /**
+   * До кога важи промоцията; `null` без промоция, без край и преди началото (Р202).
+   * Още не се показва.
+   */
+  saleEndsAt: string | null;
+
+  /** Колко най-много може да се вземе наведнъж (Р207). 0, когато не се продава. */
+  maxQuantity: number;
 }
 
 export interface SvoystvoRed {
@@ -104,8 +115,18 @@ export interface ProduktovaStranica {
   seriesName: string | null;
   seriesUrl: string | null;
 
+  /**
+   * Двете описания са HTML. Първото поле е видимата част, празен низ без текст;
+   * `…More` е след „Прочети повече“ (Р197), `null`, когато няма какво да се крие.
+   */
   shortDescription: string | null;
+  shortDescriptionMore: string | null;
+
+  /** Краткото без етикети. Ползва го разметката към Google на сървъра (Р198). */
+  shortDescriptionText: string | null;
+
   description: string | null;
+  descriptionMore: string | null;
 
   breadcrumbs: Troha[];
   gallery: Snimka[];
@@ -130,7 +151,15 @@ export interface ProduktovaStranica {
   minPrice: number | null;
   maxPrice: number | null;
   anyInStock: boolean;
+
+  /** Часът на сървъра, с който е сметната цената. */
+  serverNow: string;
+
+  /** „От по-висок клас“: избраното в панела, само публикуваното (Р212). */
+  upsells: Karta[];
 }
+
+const MINUTA = 60_000;
 
 /**
  * Страницата по адрес. Артикулният номер идва от адреса (Р75), значи и ключът
@@ -149,6 +178,21 @@ export function useProdukt(path: string, search: string) {
     // Смяната на вариант е основното действие тук: старата страница остава
     // видима, докато идва новата, вместо галерията да мигне празна.
     placeholderData: (predishno) => predishno,
+
+    // Щом промоцията свърши, отворената страница сама взима новата цена (Р202): иначе
+    // клиентът гледа стара, докато не презареди. И на заден план: разделът може да е
+    // бил скрит точно тогава. След неуспех краят вече е минал и сметката би дала
+    // заявка всяка секунда, затова тогава се чака минута.
+    refetchInterval: ({ state: { data, dataUpdatedAt, status } }) =>
+      data !== undefined
+      && (status === 'error'
+        ? MINUTA
+        : doNovataCena(
+            data.variant?.saleEndsAt,
+            otmestvane(data.serverNow, dataUpdatedAt),
+            Date.now(),
+          )),
+    refetchIntervalInBackground: true,
   });
 }
 

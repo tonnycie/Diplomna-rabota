@@ -1,4 +1,5 @@
 import type { Adres } from '../adres';
+import { ApiError } from '../api/client';
 import { redZaSroka, useOpciiZaPorachka } from '../api/dostavka';
 import { imaSekciya, sVariant, useProdukt } from '../api/produkt';
 import { Galeriya } from '../components/produkt/Galeriya';
@@ -9,6 +10,7 @@ import {
   Specifikacii,
   SvarzaniProdukti,
 } from '../components/produkt/Sadarzhanie';
+import { TekstSPoveche } from '../components/produkt/TekstSPoveche';
 import {
   CenaBlok,
   GraviranePanel,
@@ -44,7 +46,12 @@ export function ProduktPage({ adres }: { adres: Adres }) {
   // количка.
   const srokNaDostavka = redZaSroka(useOpciiZaPorachka(adres.path));
 
-  if (error !== null) {
+  // Паднала връзка при презареждане не скрива отворената страница: в края на
+  // промоцията тя пита сама (Р202), без клиентът да е натиснал нещо. Отказът на
+  // сървъра я скрива: продуктът е свален.
+  const otkazan = error instanceof ApiError && error.status < 500;
+
+  if (error !== null && (data === undefined || otkazan)) {
     return (
       <main className="wrap produkt" id="sadarzhanie">
         <h1>Продуктът не се зареди</h1>
@@ -123,6 +130,15 @@ export function ProduktPage({ adres }: { adres: Adres }) {
 
             {data.variant !== null && <CenaBlok variant={data.variant} />}
 
+            {/* Краткото описание (Р198). Ключът е като при описанието долу. */}
+            {data.shortDescription && (
+              <TekstSPoveche
+                key={`kratko-${data.id}`}
+                html={data.shortDescription}
+                more={data.shortDescriptionMore}
+              />
+            )}
+
             {imaSekciya(data, 'Variants') && (
               <Variacii stranica={data} onIzbor={izberi} />
             )}
@@ -162,7 +178,9 @@ export function ProduktPage({ adres }: { adres: Adres }) {
 
         {/* ПЛАСТ II — убеждаване. */}
         {imaSekciya(data, 'Highlights') && <Akcenti redove={data.highlights} />}
-        {data.description !== null && <Opisanie html={data.description} />}
+        {/* Ключът е продуктът, не вариантът (Р197): друг цвят не затваря
+            отвореното описание, а друг продукт започва затворен. */}
+        <Opisanie key={data.id} html={data.description} more={data.descriptionMore} />
 
         {/* ПЛАСТ III — проверка. */}
         {data.specs.length > 0 && <Specifikacii grupi={data.specs} />}
@@ -175,6 +193,10 @@ export function ProduktPage({ adres }: { adres: Adres }) {
 
         {imaSekciya(data, 'FitsWith') && (
           <SvarzaniProdukti zaglavie="Подходящо за" karti={data.fitsWith} />
+        )}
+
+        {imaSekciya(data, 'Upsells') && (
+          <SvarzaniProdukti zaglavie="От по-висок клас" karti={data.upsells} />
         )}
 
         {imaSekciya(data, 'Alternatives') && (

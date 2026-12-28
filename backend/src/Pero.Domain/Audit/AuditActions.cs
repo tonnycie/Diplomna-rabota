@@ -98,6 +98,9 @@ public static class AuditActions
     /// <summary>Отписване: счупено, изгубено, негодно.</summary>
     public const string StockWrittenOff = "order.stock_written_off";
 
+    /// <summary>Получена стока (Р209). Без доставната цена.</summary>
+    public const string StockReceived = "order.stock_received";
+
     /// <summary>Смяна на състоянието на поръчка.</summary>
     public const string OrderStatusChanged = "order.status_changed";
 
@@ -150,6 +153,7 @@ public static class AuditActions
         OrderPlaced,
         StockAdjusted,
         StockWrittenOff,
+        StockReceived,
         OrderStatusChanged,
         OrderPaymentChanged,
         OrderTracking,

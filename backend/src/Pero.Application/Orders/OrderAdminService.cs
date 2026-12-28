@@ -3,6 +3,7 @@ using Pero.Application.Catalog;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
 using Pero.Application.Email;
+using Pero.Application.Stock;
 using Pero.Domain.Audit;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
@@ -17,8 +18,8 @@ namespace Pero.Application.Orders;
 ///
 /// - **състоянието** — машината от Етап 12 (Р128) плюс какво ИЗИСКВА и какво
 ///   ПРАВИ всеки преход (`OrderWorkflow`);
-/// - **склада** — отказът и връщането вдигат бройките обратно, в същата
-///   транзакция и с ред в книгата;
+/// - **склада** — отказът и връщането вдигат точно свалените бройки обратно, в
+///   същата транзакция и с ред в книгата (Р206);
 /// - **дневника** — всяка смяна оставя ред с автор и час.
 ///
 /// Разделени, трите се разминават: поръчка, отказана без върната наличност, е
@@ -27,6 +28,7 @@ namespace Pero.Application.Orders;
 public class OrderAdminService : IOrderAdminService
 {
     private readonly IPeroDbContext _context;
+    private readonly StockLedger _kniga;
     private readonly ICurrentUser _tekusht;
     private readonly IEmailQueue _pisma;
     private readonly IAppUrls _urls;
@@ -35,6 +37,7 @@ public class OrderAdminService : IOrderAdminService
 
     public OrderAdminService(
         IPeroDbContext context,
+        StockLedger kniga,
         ICurrentUser tekusht,
         IEmailQueue pisma,
         IAppUrls urls,
@@ -42,6 +45,7 @@ public class OrderAdminService : IOrderAdminService
         IDateTime clock)
     {
         _context = context;
+        _kniga = kniga;
         _tekusht = tekusht;
         _pisma = pisma;
         _urls = urls;
@@ -376,8 +380,36 @@ public class OrderAdminService : IOrderAdminService
             return Result<OrderAdminDetail>.Failure(izhod.Kod, izhod.Saobshtenie);
         }
 
-        var sega = _clock.Now;
         var ot = porachka.Status;
+
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
+        // Вариантите се заключват ПРЕДИ реда на поръчката. Включването на следене
+        // върви в същия ред: държи варианта и пише движение към чакащата поръчка.
+        // Обратният ред тук значи две заявки, които се чакат взаимно.
+        if (izhod.VrashtaNalichnost)
+        {
+            await _kniga.ZaklyuchiVsichkiAsync(
+                porachka.Items.Select(red => red.ProductVariantId).OfType<Guid>(),
+                cancellationToken);
+        }
+
+        // Условието е по СТАРОТО състояние: двама служители, отказали една поръчка
+        // едновременно, са минали проверката горе и двамата. Вторият засяга нула
+        // реда и бройките не се връщат втори път.
+        var smeneni = await _context.Orders
+            .Where(red => red.Id == id && red.Status == ot)
+            .ExecuteUpdateAsync(
+                red => red.SetProperty(x => x.Status, kam), cancellationToken);
+
+        if (smeneni == 0)
+        {
+            return Result<OrderAdminDetail>.Failure(
+                "order.invalid_transition",
+                "Състоянието на поръчката вече е сменено. Презареди страницата.");
+        }
+
+        var sega = _clock.Now;
 
         porachka.Status = kam;
 
@@ -406,7 +438,10 @@ public class OrderAdminService : IOrderAdminService
 
         if (izhod.VrashtaNalichnost)
         {
-            await VarniNalichnostAsync(porachka, kam, sega, cancellationToken);
+            await _kniga.VarniOtPorachkaAsync(
+                porachka.Id,
+                kam == OrderStatus.Vrasteno ? StockMovementKind.Return : StockMovementKind.Cancel,
+                cancellationToken);
         }
 
         if (izhod.PrashtaPismo)
@@ -423,6 +458,7 @@ public class OrderAdminService : IOrderAdminService
             poIskaneNaKlienta ? porachka.Email : _tekusht.Email);
 
         await _context.SaveChangesAsync(cancellationToken);
+        await tranzakciya.CommitAsync(cancellationToken);
 
         return Result<OrderAdminDetail>.Success(await IzgledAsync(porachka, cancellationToken));
     }
@@ -485,76 +521,6 @@ public class OrderAdminService : IOrderAdminService
             case OrderStatus.Vrasteno:
                 porachka.ReturnedAt = sega;
                 break;
-        }
-    }
-
-    /// <summary>
-    /// Връща бройките в склада и пише движение за всяка.
-    ///
-    /// Редовете се групират по вариант по същата причина като при свалянето:
-    /// една писалка с две различни гравирания са два реда от поръчката, но
-    /// един ред в склада.
-    ///
-    /// Вариант, изтрит от каталога, се прескача мълчаливо — няма къде да се
-    /// върне, а отказът на цялата отмяна заради изтрит продукт би заключил
-    /// поръчката завинаги.
-    /// </summary>
-    private async Task VarniNalichnostAsync(
-        Order porachka,
-        string kam,
-        DateTimeOffset sega,
-        CancellationToken cancellationToken)
-    {
-        var vid = kam == OrderStatus.Vrasteno
-            ? StockMovementKind.Return
-            : StockMovementKind.Cancel;
-
-        var poVariant = porachka.Items
-            .Where(red => red.ProductVariantId is not null)
-            .GroupBy(red => red.ProductVariantId!.Value)
-            .Select(grupa => new
-            {
-                Variant = grupa.Key,
-                Kolichestvo = grupa.Sum(red => red.Quantity),
-            })
-            .ToList();
-
-        foreach (var grupa in poVariant)
-        {
-            var variant = await _context.ProductVariants
-                .FirstOrDefaultAsync(red => red.Id == grupa.Variant, cancellationToken);
-
-            if (variant is null)
-            {
-                continue;
-            }
-
-            var izhod = StockMovementRules.Smetni(new DvizhenieFakti(
-                vid,
-                grupa.Kolichestvo,
-                variant.Stock,
-                null));
-
-            if (!izhod.Valid)
-            {
-                continue;
-            }
-
-            variant.Stock = izhod.NalichnostSled;
-
-            _context.StockMovements.Add(new StockMovement
-            {
-                Id = Guid.CreateVersion7(),
-                ProductVariantId = variant.Id,
-                Kind = vid,
-                Quantity = izhod.Promyana,
-                StockAfter = izhod.NalichnostSled,
-                Reason = null,
-                OrderId = porachka.Id,
-                UserId = _tekusht.UserId,
-                UserEmail = _tekusht.Email,
-                CreatedAt = sega,
-            });
         }
     }
 

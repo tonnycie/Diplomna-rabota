@@ -1,4 +1,5 @@
 using Pero.Domain.Common;
+using Pero.Domain.Stock;
 
 namespace Pero.Domain.Catalog;
 
@@ -20,6 +21,10 @@ namespace Pero.Domain.Catalog;
 public class ProductVariant : BaseEntity, IAuditable
 {
     public const string AuditType = "product_variant";
+
+    public const int SkuMaxLength = 64;
+
+    public const int MpnMaxLength = 70;
 
     public Guid ProductId { get; set; }
 
@@ -67,7 +72,39 @@ public class ProductVariant : BaseEntity, IAuditable
     /// </summary>
     public DateTimeOffset? SaleEndsAt { get; set; }
 
+    /// <summary>
+    /// GTIN: баркодът на опаковката, само цифрите (Р210). Уникален в магазина,
+    /// както артикулният номер, и излиза в данните за Google.
+    /// </summary>
+    public string? Gtin { get; set; }
+
+    /// <summary>MPN: как производителят нарича точно този модел (Р210).</summary>
+    public string? Mpn { get; set; }
+
+    /// <summary>
+    /// Бройките ЗА ПРОДАЖБА, не на рафта (Р205): поръчката ги сваля веднага, а
+    /// стоката стои на рафта, докато се изпрати.
+    ///
+    /// Сменя се само от `StockLedger`, винаги с ред в книгата (Р206). Дали нещо
+    /// може да се купи, се пита в <see cref="StockAvailability"/>, не тук: при
+    /// вариант без следене числото е останало отпреди.
+    /// </summary>
     public int Stock { get; set; }
+
+    /// <summary>
+    /// Следят ли се бройките. Без следене решава <see cref="StockStatus"/>
+    /// (Р207).
+    /// </summary>
+    public bool TrackStock { get; set; } = true;
+
+    /// <summary>Статусът на вариант без следене. При следен не значи нищо.</summary>
+    public StockStatus StockStatus { get; set; }
+
+    /// <summary>
+    /// Кога се очаква нова стока. Засега се вижда само в панела; получената
+    /// стока я изчиства.
+    /// </summary>
+    public DateOnly? ExpectedOn { get; set; }
 
     /// <summary>
     /// Прагът за сигнала „ниска наличност“ (Ф2.2). Самият сигнал е Етап 13,
@@ -96,6 +133,20 @@ public class ProductVariant : BaseEntity, IAuditable
     /// </summary>
     public int? PackSize { get; set; }
 
+    /// <summary>
+    /// Теглото с опаковката, в грамове (Р214). На варианта, като цената и
+    /// наличността: „Патрончета, 6 броя“ и „30 броя“ тежат различно. Празно, тук
+    /// и при трите размера, значи „не е мерено“.
+    /// </summary>
+    public int? WeightGrams { get; set; }
+
+    /// <summary>Дължината на опакования артикул в сантиметри, с един знак.</summary>
+    public decimal? LengthCm { get; set; }
+
+    public decimal? WidthCm { get; set; }
+
+    public decimal? HeightCm { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>Редът на бутоните в селектора. EF · F · M, не по азбука.</summary>
@@ -104,4 +155,24 @@ public class ProductVariant : BaseEntity, IAuditable
     public ICollection<ProductVariantValue> Values { get; set; } = new List<ProductVariantValue>();
 
     public string AuditEntityType => AuditType;
+
+    /// <summary>
+    /// Сменя цената и периода ѝ заедно и казва дали нещо е различно. По отговора
+    /// се решава има ли нов ред в историята: пише се и когато се сменят само
+    /// датите, защото и те решават коя цена важи (Р203).
+    /// </summary>
+    public bool SetPricing(decimal price, decimal? salePrice, SalePeriod period)
+    {
+        var smenena = Price != price
+            || SalePrice != salePrice
+            || SaleStartsAt != period.StartsAt
+            || SaleEndsAt != period.EndsAt;
+
+        Price = price;
+        SalePrice = salePrice;
+        SaleStartsAt = period.StartsAt;
+        SaleEndsAt = period.EndsAt;
+
+        return smenena;
+    }
 }

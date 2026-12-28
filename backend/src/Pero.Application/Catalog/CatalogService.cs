@@ -5,6 +5,7 @@ using Pero.Application.Common.Models;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 using Pero.Domain.Seo;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Catalog;
 
@@ -94,9 +95,12 @@ public class CatalogService : ICatalogService
             // Име, артикулен номер и кратко описание (критерий 10). Пълното
             // описание НЕ влиза: то е HTML и съвпада с всяка дума от всеки
             // абзац — търсене на „перо“ би върнало целия каталог.
+            //
+            // От краткото се чете текстът, не HTML-ът (Р198): иначе „strong“
+            // намира половината каталог, а дума с удебелена сричка не се намира.
             osnova = osnova.Where(produkt =>
                 produkt.Name.Contains(zayavka)
-                || produkt.ShortDescription.Contains(zayavka)
+                || produkt.ShortDescriptionText.Contains(zayavka)
                 || produkt.Variants.Any(variant =>
                     variant.Sku != null && variant.Sku.Contains(zayavka)));
         }
@@ -605,7 +609,9 @@ public class CatalogService : ICatalogService
             var fakti = await filtrirani
                 .Select(produkt => new RecommendedFact(
                     produkt.Id,
-                    produkt.Variants.Any(variant => variant.IsActive && variant.Stock > 0),
+                    produkt.Variants.AsQueryable()
+                        .Where(variant => variant.IsActive)
+                        .Any(StockAvailability.ZaProdazhba),
                     produkt.Kind,
                     produkt.PublishedAt))
                 .ToListAsync(cancellationToken);

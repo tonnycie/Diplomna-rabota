@@ -215,8 +215,6 @@ export function KategoriyaFiltri({ kategoriyaId }: KategoriyaFiltriProps) {
               <span className="atr-rolya">
                 <span className="atr-znak">{imeNaVid(filtar.inputKind)}</span>
 
-                {filtar.isVariantAxis && <span className="atr-znak atr-znak--os">ос</span>}
-
                 {filtar.valueCount > 0 && (
                   <span className="taks-forma__red-adres">
                     {filtar.valueCount} стойности

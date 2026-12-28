@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { FormEvent, ReactNode, RefObject } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
@@ -49,7 +50,7 @@ export function TarsachkaNaProdukti(props: TarsachkaNaProduktiProps) {
       {/* Рисува се само докато е отворен: при всяко отваряне полето е празно,
           а затворен попъп не праща заявки. */}
       {otvoren && (
-        <Popap
+        <PopapZaOtvaryane
           {...props}
           onClose={() => {
             setOtvoren(false);
@@ -64,13 +65,170 @@ export function TarsachkaNaProdukti(props: TarsachkaNaProduktiProps) {
   );
 }
 
-function Popap({
+function PopapZaOtvaryane({
   sort,
   desc,
   list,
   onLoadAll,
   onClose,
 }: TarsachkaNaProduktiProps & { onClose: () => void }) {
+  return (
+    <Popap
+      title="Търсене на продукт"
+      sort={sort}
+      desc={desc}
+      onClose={onClose}
+      renderRow={(red) => (
+        <Link
+          to={`/produkti/${red.id}`}
+          state={{ list } satisfies ProductLinkState}
+          className="tars-prod__red"
+        >
+          <Red red={red} />
+        </Link>
+      )}
+      loadAll={onLoadAll}
+    />
+  );
+}
+
+interface TarsachkaZaIzborProps {
+  /** Списъкът, в който влиза избраното: „Добави към „…““. */
+  listName: string;
+  /** `id` на надписа до полето: екранният четец чува и двете. */
+  labelledBy: string;
+  /** Закачените и онези, които не може да се закачат тук. */
+  taken: readonly string[];
+  /** Отказът на последния запис. Табът е под попъпа и там не би се видял. */
+  problem: string | null;
+  onPick: (produkt: ProductListItem) => void;
+  /** Бутонът, който отваря попъпа. Там се връща фокусът. */
+  ref: RefObject<HTMLButtonElement | null>;
+}
+
+/**
+ * Същата търсачка като избор (Р215): клик върху ред добавя продукта, а попъпът остава
+ * отворен за следващия. Отваря я бутон, който прилича на поле: истинско поле тук би
+ * искало да се пише на две места.
+ */
+export function TarsachkaZaIzbor({
+  listName,
+  labelledBy,
+  taken,
+  problem,
+  onPick,
+  ref,
+}: TarsachkaZaIzborProps) {
+  const [otvoren, setOtvoren] = useState(false);
+  const id = useId();
+
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        id={id}
+        className="forma__vhod tars-prod__pole"
+        aria-haspopup="dialog"
+        aria-labelledby={`${labelledBy} ${id}`}
+        onClick={() => setOtvoren(true)}
+      >
+        Търсене на продукт…
+      </button>
+
+      {otvoren && (
+        <PopapZaIzbor
+          listName={listName}
+          taken={taken}
+          problem={problem}
+          onPick={onPick}
+          onClose={() => {
+            setOtvoren(false);
+            ref.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function PopapZaIzbor({
+  listName,
+  taken,
+  problem,
+  onPick,
+  onClose,
+}: Omit<TarsachkaZaIzborProps, 'labelledBy' | 'ref'> & { onClose: () => void }) {
+  const [posledno, setPosledno] = useState<string | null>(null);
+
+  return (
+    <Popap
+      title={`Добави към „${listName}“`}
+      showTitle
+      sort="name"
+      desc={false}
+      onClose={onClose}
+      // Новата дума е ново търсене: редът долу пак говори за него.
+      onSearch={() => setPosledno(null)}
+      note={
+        problem ? (
+          <span className="forma__greshka">{problem}</span>
+        ) : (
+          posledno && `Добавено: „${posledno}“.`
+        )
+      }
+      renderRow={(red) => {
+        const zaet = taken.includes(red.id);
+
+        return (
+          // `aria-disabled`, не `disabled`: добавеният ред държи фокуса, а изключен бутон
+          // го губи и следващият Tab започва от началото.
+          <button
+            type="button"
+            className="tars-prod__red"
+            aria-disabled={zaet || undefined}
+            onClick={() => {
+              if (!zaet) {
+                setPosledno(red.name);
+                onPick(red);
+              }
+            }}
+          >
+            <Red red={red} taken={zaet} />
+          </button>
+        );
+      }}
+    />
+  );
+}
+
+interface PopapProps {
+  title: string;
+  /** Заглавието се и вижда: при избор трябва да се знае към кой от списъците. */
+  showTitle?: boolean;
+  sort: string | null;
+  desc: boolean;
+  onClose: () => void;
+  onSearch?: () => void;
+  /** Замества състоянието на търсенето, докато има какво да каже. */
+  note?: ReactNode;
+  renderRow: (red: ProductListItem) => ReactNode;
+  /** „Зареди всички резултати“. Без него бутонът го няма и Enter не прави нищо. */
+  loadAll?: (duma: string) => void;
+}
+
+/** Общото за двата режима: полето, търсенето и списъкът. */
+function Popap({
+  title,
+  showTitle = false,
+  sort,
+  desc,
+  onClose,
+  onSearch,
+  note,
+  renderRow,
+  loadAll,
+}: PopapProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const poleRef = useRef<HTMLInputElement>(null);
   const [tekst, setTekst] = useState('');
@@ -118,31 +276,36 @@ function Popap({
   } else if (rezultat) {
     sastoyanie =
       rezultat.total === 0 ? `Няма продукти по „${duma}“.` : `Намерени: ${rezultat.total}`;
+
+    // Другаде останалите ги дава бутонът долу; тук остава само по-точна дума.
+    if (!loadAll && rezultat.total > rezultat.items.length) {
+      sastoyanie += `. Показани са първите ${rezultat.items.length}, уточни търсенето.`;
+    }
   } else if (zaTaziDuma && nameren.isError) {
     sastoyanie = 'Търсенето не се зареди. Опитай пак.';
   } else {
     sastoyanie = 'Търси…';
   }
 
-  return (
-    <dialog
-      ref={dialogRef}
-      className="tars-prod"
-      aria-label="Търсене на продукт"
-      onClose={onClose}
-    >
-      <form
-        className="tars-prod__forma"
-        onSubmit={(event) => {
-          event.preventDefault();
+  function izprati(event: FormEvent) {
+    event.preventDefault();
 
-          // Написаното в момента, не изчаканото: Enter веднага след последната
-          // буква иначе зарежда предишната дума. Когато бутонът долу е
-          // неактивен, браузърът не изпраща формата и с Enter.
-          onLoadAll(duma);
-          dialogRef.current?.close();
-        }}
-      >
+    if (!loadAll) {
+      return;
+    }
+
+    // Написаното в момента, не изчаканото: Enter веднага след последната
+    // буква иначе зарежда предишната дума. Когато бутонът долу е
+    // неактивен, браузърът не изпраща формата и с Enter.
+    loadAll(duma);
+    dialogRef.current?.close();
+  }
+
+  return (
+    <dialog ref={dialogRef} className="tars-prod" aria-label={title} onClose={onClose}>
+      <form className="tars-prod__forma" onSubmit={izprati}>
+        {showTitle && <h2 className="tars-prod__zaglavie">{title}</h2>}
+
         <div className="tars-prod__gore">
           {/* `text`, не `search`: при `search` първият Esc само изпразва
               полето и попъпът остава отворен. */}
@@ -156,7 +319,10 @@ function Popap({
             value={tekst}
             placeholder="Въведи продукт"
             aria-label="Въведи продукт"
-            onChange={(event) => setTekst(event.target.value)}
+            onChange={(event) => {
+              setTekst(event.target.value);
+              onSearch?.();
+            }}
           />
 
           <button
@@ -171,42 +337,42 @@ function Popap({
         {rezultat && rezultat.items.length > 0 && (
           <ul className="tars-prod__spisak">
             {rezultat.items.map((red) => (
-              <li key={red.id}>
-                <Red red={red} list={list} />
-              </li>
+              <li key={red.id}>{renderRow(red)}</li>
             ))}
           </ul>
         )}
 
         <div className="tars-prod__dolu">
           <p className="tars-prod__sastoyanie" role="status">
-            {sastoyanie}
+            {note || sastoyanie}
           </p>
 
-          <button type="submit" className="forma__but" disabled={!stiga || rezultat?.total === 0}>
-            Зареди всички резултати
-          </button>
+          {loadAll && (
+            <button
+              type="submit"
+              className="forma__but"
+              disabled={!stiga || rezultat?.total === 0}
+            >
+              Зареди всички резултати
+            </button>
+          )}
         </div>
       </form>
     </dialog>
   );
 }
 
-/** Един намерен продукт. Целият ред е връзка. */
-function Red({ red, list }: { red: ProductListItem; list: string }) {
+/** Съдържанието на един намерен продукт. Дали целият ред е връзка или бутон, решава режимът. */
+function Red({ red, taken = false }: { red: ProductListItem; taken?: boolean }) {
   return (
-    <Link
-      to={`/produkti/${red.id}`}
-      state={{ list } satisfies ProductLinkState}
-      className="tars-prod__red"
-    >
+    <>
       {red.mainImageMediaAssetId ? (
         <img
           className="prod-plochka"
           src={`/media/${red.mainImageMediaAssetId}/thumb`}
           alt=""
-          width={40}
-          height={40}
+          width={56}
+          height={56}
         />
       ) : (
         <span className="prod-plochka prod-plochka--prazna" aria-hidden="true" />
@@ -221,11 +387,18 @@ function Red({ red, list }: { red: ProductListItem; list: string }) {
       </span>
 
       <span className="tars-prod__chisla">
-        <span className={red.totalStock > 0 ? undefined : 'tars-prod__izcherpan'}>
-          {red.totalStock > 0 ? `В наличност: ${red.totalStock}` : 'Изчерпан'}
-        </span>
+        {taken ? (
+          <span className="tars-prod__dobaveno">Добавено</span>
+        ) : red.tracksStock ? (
+          <span className={red.totalStock > 0 ? undefined : 'tars-prod__izcherpan'}>
+            {red.totalStock > 0 ? `В наличност: ${red.totalStock}` : 'Изчерпан'}
+          </span>
+        ) : (
+          // Без следене нулата не значи „изчерпан“ (Р207).
+          <span>не се следи</span>
+        )}
         <span className="tars-prod__cena">{cenoviObhvat(red)}</span>
       </span>
-    </Link>
+    </>
   );
 }

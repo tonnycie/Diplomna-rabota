@@ -1,0 +1,33 @@
+.prod-razmeri {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+/* Трите заедно са широки колкото едно поле: с обичайния отстъп „Височина“ не се побира. */
+.prod-razmeri .forma__vhod {
+  padding-inline: 6px;
+}
+
+/* Толкова искат трите размера. Без него „Височина“ се реже, а с него редът слиза под
+   етикета си, когато мястото не стига; и трите реда заедно, за да останат подравнени. */
+.prod-dostavka .prod-danni__pole > div {
+  flex-basis: 216px;
+}
+
+/* Етикетите тук са къси и на тесен екран дават своето на полетата. */
+@container (width < 1000px) {
+  .prod-dostavka .prod-danni__pole > label,
+  .prod-dostavka .prod-danni__nadpis {
+    flex-basis: 124px;
+  }
+}
+
+.prod-razmeri .forma__vhod::placeholder {
+  color: var(--placeholder);
+  font-size: 11.5px;
+}
+
+.prod-razmeri + .forma__greshka {
+  margin-top: 6px;
+}

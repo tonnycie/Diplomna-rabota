@@ -78,7 +78,19 @@ public record ProductVariantView(
     decimal? UnitPrice,
     int? PackSize,
 
-    IReadOnlyDictionary<string, string> Axes);
+    IReadOnlyDictionary<string, string> Axes,
+
+    // До кога важи промоцията (Р202): само когато важи СЕГА и има край.
+    // Насрочената не излиза: кога предстои намаление, не е публично.
+    DateTimeOffset? SaleEndsAt,
+
+    // Таванът за полето „количество“ (Р207). Витрината не го смята от `Stock`:
+    // без следене то е 0, а се продава.
+    int MaxQuantity,
+
+    // За данните към Google (Р210).
+    string? Gtin,
+    string? Mpn);
 
 /// <summary>Ред от таблицата със спецификации.</summary>
 public record ProductSpecRow(string Label, string Value, bool IsHighlight);
@@ -141,8 +153,17 @@ public record ProductPage(
     string? SeriesName,
     string? SeriesUrl,
 
+    // Двете описания са разделени на „Прочети повече“ (Р197): първата част се
+    // вижда веднага, а `…More` чака бутона. `null` значи, че няма какво да се
+    // крие. Дели сървърът, за да покажат React и Razor едно и също.
     string? ShortDescription,
+    string? ShortDescriptionMore,
+
+    // Цялото кратко описание без етикети, за разметката към Google (Р198).
+    string? ShortDescriptionText,
+
     string? Description,
+    string? DescriptionMore,
 
     IReadOnlyList<CatalogCrumb> Breadcrumbs,
     IReadOnlyList<ProductGalleryImage> Gallery,
@@ -175,4 +196,11 @@ public record ProductPage(
     // факта „публикуван“ — тук полето е, за да може витрината да каже на
     // редактора, че гледа чернова. Не се ползва за SEO: две места, които
     // решават едно и също, се разминават.
-    bool IsDraft);
+    bool IsDraft,
+
+    // Часът, с който са сметнати цената и краят ѝ (Р202). Екранът мери
+    // оставащото спрямо него: часовникът на клиента може да е сгрешен.
+    DateTimeOffset ServerNow,
+
+    // „От по-висок клас“ (Р212): избраното на ръка, само публикуваното.
+    IReadOnlyList<CatalogCard> Upsells);

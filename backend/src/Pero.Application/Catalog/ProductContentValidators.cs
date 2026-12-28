@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using FluentValidation;
 using Pero.Domain.Catalog;
 
@@ -93,4 +94,24 @@ public class ProductCompatibilityRequestValidator : AbstractValidator<ProductCom
             .Must(idta => idta == null || idta.Distinct().Count() == idta.Count)
             .WithMessage("Един и същ продукт е посочен два пъти.");
     }
+}
+
+/// <summary>
+/// Едно ид в двата списъка е законно (Р212), затова всеки се проверява сам за себе си.
+/// </summary>
+public class ProductLinksRequestValidator : AbstractValidator<ProductLinksRequest>
+{
+    public ProductLinksRequestValidator()
+    {
+        ProveriSpisaka(request => request.Upsells);
+        ProveriSpisaka(request => request.Complements);
+    }
+
+    private void ProveriSpisaka(Expression<Func<ProductLinksRequest, IReadOnlyList<Guid>>> spisak) =>
+        RuleFor(spisak)
+            .Cascade(CascadeMode.Stop)
+            .NotNull()
+            .Must(idta => !idta.Contains(Guid.Empty)).WithMessage("Празно ид в списъка.")
+            .Must(idta => idta.Distinct().Count() == idta.Count)
+            .WithMessage("Един и същ продукт е посочен два пъти.");
 }

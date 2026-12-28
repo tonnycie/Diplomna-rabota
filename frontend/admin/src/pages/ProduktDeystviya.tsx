@@ -184,7 +184,7 @@ function VKoshcheto({ product, onDone, onError }: ProduktDeystviyaProps) {
       {pita && (
         <Vapros
           title={`Изтриване на „${product.name}“ завинаги`}
-          text="Продуктът и вариантите му се изтриват и не могат да се върнат. Ако е поръчван или има движение в склада, отива в „Изчерпани“."
+          text="Продуктът се изтрива и не може да се върне. Ако е поръчван или има движение в склада, отива в „Изчерпани“."
           confirmLabel="Изтрий завинаги"
           busy={iztriy.isPending}
           onConfirm={() => iztriy.mutate(product.id)}

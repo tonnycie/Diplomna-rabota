@@ -41,6 +41,14 @@ public class CartController : ApiControllerBase
         // първото добавяне.
         Otgovor(await _kolichki.GetAsync(Sobstvenik(), cancellationToken), slagaBiskvitka: false);
 
+    /// <summary>
+    /// „Допълни поръчката“ (Р213). И това е четене: не слага бисквитка, а без
+    /// количка връща празен списък.
+    /// </summary>
+    [HttpGet("suggestions")]
+    public async Task<IActionResult> Suggestions(CancellationToken cancellationToken) =>
+        Ok(await _kolichki.SuggestionsAsync(Sobstvenik(), cancellationToken));
+
     [HttpPost("items")]
     public async Task<IActionResult> Add(
         AddToCartRequest request,

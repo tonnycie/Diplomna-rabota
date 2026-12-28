@@ -49,7 +49,10 @@ public sealed record ProduktVariantTyalo(
     Guid? ImageId,
     decimal? UnitPrice,
     int? PackSize,
-    Dictionary<string, string> Axes);
+    Dictionary<string, string> Axes,
+
+    // Само при действаща промоция с край (Р202).
+    DateTimeOffset? SaleEndsAt);
 
 public sealed record VitrinaSvoystvoTyalo(string Label, string Value, bool IsHighlight);
 
@@ -80,7 +83,14 @@ public sealed record VitrinaProduktTyalo(
     string? SeriesName,
     string? SeriesUrl,
     string? ShortDescription,
+
+    // Текстът след „Прочети повече“ (Р197). `null`, когато няма какво да се крие.
+    string? ShortDescriptionMore,
+
+    // Без нито един етикет: за разметката към Google (Р198).
+    string? ShortDescriptionText,
     string? Description,
+    string? DescriptionMore,
     KatalogTrohaTyalo[] Breadcrumbs,
     ProduktSnimkaTyalo[] Gallery,
     Guid? ActiveImageId,
@@ -97,4 +107,8 @@ public sealed record VitrinaProduktTyalo(
     string[] Sections,
     decimal? MinPrice,
     decimal? MaxPrice,
-    bool AnyInStock);
+    bool AnyInStock,
+    DateTimeOffset ServerNow,
+
+    // „От по-висок клас“ (Р212).
+    KatalogKartaTyalo[] Upsells);

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Catalog;
+using Pero.Domain.Stock;
 using Pero.Domain.Common;
 using Pero.Domain.Seo;
 
@@ -72,8 +73,9 @@ public class CatalogCards
                 MaxCena = produkt.Variants
                     .Where(variant => variant.IsActive)
                     .Max(variant => (decimal?)variant.Price),
-                Nalichen = produkt.Variants.Any(variant =>
-                    variant.IsActive && variant.Stock > 0),
+                Nalichen = produkt.Variants.AsQueryable()
+                    .Where(variant => variant.IsActive)
+                    .Any(StockAvailability.ZaProdazhba),
             })
             .ToListAsync(cancellationToken);
 
@@ -175,7 +177,9 @@ public class CatalogCards
                 os.AttributeValue.SwatchHex2,
                 os.AttributeValue.SwatchMediaAssetId,
                 os.AttributeValue.SortOrder,
-                Nalichen = os.ProductVariant.Stock > 0,
+                Nalichen = _context.ProductVariants
+                    .Where(StockAvailability.ZaProdazhba)
+                    .Any(variant => variant.Id == os.ProductVariantId),
             })
             .ToListAsync(cancellationToken);
 

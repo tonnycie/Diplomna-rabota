@@ -71,17 +71,24 @@ public class HtmlSanitizerTests
     [InlineData("https://parker.com/sonnet")]
     [InlineData("http://parker.com")]
     [InlineData("mailto:info@pero.bg")]
-    [InlineData("/produkt/parker-sonnet")]
-    [InlineData("#specifikacii")]
     public void Dobrite_adresi_minavat_s_nofollow(string adres)
     {
-        var izhod = HtmlSanitizer.Clean("<a href=\"" + adres + "\">Виж</a>");
+        // Връзката води навън: `noopener` затваря достъпа до прозореца,
+        // `nofollow` не предава класиране на чужда страница.
+        Assert.Equal(
+            "<a href=\"" + adres + "\" rel=\"nofollow noopener\">Виж</a>",
+            HtmlSanitizer.Clean("<a href=\"" + adres + "\">Виж</a>"));
+    }
 
-        Assert.Contains("href=\"" + adres + "\"", izhod, StringComparison.Ordinal);
-
-        // Връзка от описание води навън: `noopener` затваря достъпа до
-        // прозореца, `nofollow` не предава класиране на чужда страница.
-        Assert.Contains("rel=\"nofollow noopener\"", izhod, StringComparison.Ordinal);
+    [Theory]
+    [InlineData("/produkt/parker-sonnet")]
+    [InlineData("#specifikacii")]
+    public void Vatreshnite_adresi_minavat_bez_rel(string adres)
+    {
+        // Нашите страници: с `nofollow` магазинът казва на Google да не ги следва.
+        Assert.Equal(
+            "<a href=\"" + adres + "\">Виж</a>",
+            HtmlSanitizer.Clean("<a href=\"" + adres + "\">Виж</a>"));
     }
 
     [Fact]
@@ -195,12 +202,10 @@ public class HtmlSanitizerTests
     // --- Описанието на файл (Р190) ---------------------------------------------
 
     [Theory]
-    [InlineData("<blockquote>Цитат</blockquote>")]
-    [InlineData("<del>старо</del>")]
     [InlineData("<ins>ново</ins>")]
     [InlineData("<code>SKU-1</code>")]
     [InlineData("<img src=\"/media/1/gallery\" alt=\"Перо\" />")]
-    public void Pette_novi_etiketa_sa_samo_za_fayla(string vhod)
+    public void Tri_ot_etiketite_sa_samo_za_fayla(string vhod)
     {
         Assert.Equal(vhod, HtmlSanitizer.CleanFileDescription(vhod));
 
@@ -211,11 +216,20 @@ public class HtmlSanitizerTests
         Assert.DoesNotContain("<", zaProdukt, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("<blockquote>Цитат</blockquote>")]
+    [InlineData("<del>старо</del>")]
+    public void Tsitatat_i_zachertanoto_sa_i_za_dvete(string vhod)
+    {
+        Assert.Equal(vhod, HtmlSanitizer.CleanFileDescription(vhod));
+        Assert.Equal(vhod, HtmlSanitizer.Clean(vhod));
+    }
+
     [Fact]
     public void Desette_etiketa_na_produkta_vazhat_i_za_fayla()
     {
         var vhod = "<h3>Перо</h3><h4>Писец</h4><p>Със <strong>злато</strong> и <em>лак</em><br />"
-            + "<a href=\"/marka/pero\" rel=\"nofollow noopener\">виж</a></p>"
+            + "<a href=\"/marka/pero\">виж</a></p>"
             + "<ul><li>едно</li></ul><ol><li>две</li></ol>";
 
         Assert.Equal(vhod, HtmlSanitizer.CleanFileDescription(vhod));

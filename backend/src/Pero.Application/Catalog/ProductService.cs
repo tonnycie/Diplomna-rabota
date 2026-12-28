@@ -4,9 +4,12 @@ using Microsoft.Extensions.Logging;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
 using Pero.Application.Seo;
+using Pero.Application.Stock;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
+using Pero.Domain.Reports;
 using Pero.Domain.Seo;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Catalog;
 
@@ -26,6 +29,7 @@ public class ProductService : IProductService
 
     private readonly IPeroDbContext _context;
     private readonly ProductCopier _kopirach;
+    private readonly StockLedger _kniga;
     private readonly IRedirectWriter _prenasochvaniya;
     private readonly IDateTime _chasovnik;
     private readonly ICurrentUser _potrebitel;
@@ -34,6 +38,7 @@ public class ProductService : IProductService
     public ProductService(
         IPeroDbContext context,
         ProductCopier kopirach,
+        StockLedger kniga,
         IRedirectWriter prenasochvaniya,
         IDateTime chasovnik,
         ICurrentUser potrebitel,
@@ -41,6 +46,7 @@ public class ProductService : IProductService
     {
         _context = context;
         _kopirach = kopirach;
+        _kniga = kniga;
         _prenasochvaniya = prenasochvaniya;
         _chasovnik = chasovnik;
         _potrebitel = potrebitel;
@@ -119,10 +125,9 @@ public class ProductService : IProductService
 
         if (query.LowStock == true)
         {
-            produkti = produkti.Where(produkt => produkt.Variants.Any(variant =>
-                variant.IsActive
-                && variant.LowStockThreshold != null
-                && variant.Stock <= variant.LowStockThreshold));
+            produkti = produkti.Where(produkt => produkt.Variants.AsQueryable()
+                .Where(variant => variant.IsActive)
+                .Any(StockAvailability.PodPragaSi));
         }
 
         var obshto = await produkti.CountAsync(cancellationToken);
@@ -150,7 +155,7 @@ public class ProductService : IProductService
                     .Select(snimka => (Guid?)snimka.MediaAssetId)
                     .FirstOrDefault(),
 
-                VariantCount = produkt.Variants.Count,
+                VariantCount = produkt.Variants.AsQueryable().Count(VariantsInUse.VUpotreba),
                 MinPrice = produkt.Variants
                     .Where(variant => variant.IsActive)
                     .Min(variant => (decimal?)variant.Price),
@@ -158,23 +163,30 @@ public class ProductService : IProductService
                     .Where(variant => variant.IsActive)
                     .Max(variant => (decimal?)variant.Price),
                 TotalStock = produkt.Variants
-                    .Where(variant => variant.IsActive)
+                    .Where(variant => variant.IsActive && variant.TrackStock)
                     .Sum(variant => variant.Stock),
-                BelowThreshold = produkt.Variants.Any(variant =>
-                    variant.IsActive
-                    && variant.LowStockThreshold != null
-                    && variant.Stock <= variant.LowStockThreshold),
+                BelowThreshold = produkt.Variants.AsQueryable()
+                    .Where(variant => variant.IsActive)
+                    .Any(StockAvailability.PodPragaSi),
+
+                // Продукт с всички варианти изключени остава с нулата си: „не се
+                // следи“ би значело, че се продава без броене.
+                TracksStock = produkt.Variants.Any(variant => variant.IsActive && variant.TrackStock)
+                    || !produkt.Variants.Any(variant => variant.IsActive),
                 produkt.CreatedAt,
                 produkt.MetaTitle,
                 produkt.MetaDescription,
 
-                FirstSku = produkt.Variants
+                FirstSku = produkt.Variants.AsQueryable()
+                    .Where(VariantsInUse.VUpotreba)
                     .Where(variant => variant.Sku != null)
                     .OrderBy(variant => variant.SortOrder)
                     .ThenBy(variant => variant.Id)
                     .Select(variant => variant.Sku)
                     .FirstOrDefault(),
-                SkuCount = produkt.Variants.Count(variant => variant.Sku != null),
+                SkuCount = produkt.Variants.AsQueryable()
+                    .Where(VariantsInUse.VUpotreba)
+                    .Count(variant => variant.Sku != null),
 
                 // Имената влизат в същата заявка, като съединение: отделно
                 // четене за всеки ред би било двеста заявки на страница.
@@ -212,7 +224,8 @@ public class ProductService : IProductService
                 produkt.FirstSku,
                 produkt.SkuCount,
                 produkt.TagNames,
-                produkt.Number))
+                produkt.Number,
+                produkt.TracksStock))
             .ToList();
 
         return new PagedResult<ProductListItem>(redove, query.Page, query.PageSize, obshto);
@@ -241,6 +254,21 @@ public class ProductService : IProductService
             .ToListAsync(cancellationToken);
 
         var lipsi = await LipsiAsync(produkt, cancellationToken);
+        var varianti = await Podredeni(id)
+            .AsNoTracking()
+            .Where(VariantsInUse.VUpotreba)
+            .ToListAsync(cancellationToken);
+        var (inventar, nalichnost) = await InventarAsync(varianti, cancellationToken);
+
+        // Както при „Инвентар“: само при точно един вариант в употреба (Р214).
+        var dostavka = varianti is [var edinstven]
+            ? new ProductShipping(
+                edinstven.Id,
+                edinstven.WeightGrams,
+                edinstven.LengthCm,
+                edinstven.WidthCm,
+                edinstven.HeightCm)
+            : null;
 
         return Result<ProductDetail>.Success(new ProductDetail(
             produkt.Id,
@@ -272,8 +300,141 @@ public class ProductService : IProductService
             produkt.SortOrder,
             lipsi,
             produkt.CreatedAt,
-            produkt.UpdatedAt));
+            produkt.UpdatedAt,
+            Cenata(varianti),
+            _chasovnik.Now,
+            inventar,
+            nalichnost,
+            dostavka));
     }
+
+    /// <summary>
+    /// Табът „Инвентар“ и кутията „Наличност“. Табът е само при точно един
+    /// вариант в употреба (Р208, Р211), кутията винаги.
+    /// </summary>
+    private async Task<(ProductInventory? Inventar, ProductStockSummary Nalichnost)> InventarAsync(
+        List<ProductVariant> varianti,
+        CancellationToken cancellationToken)
+    {
+        // При няколко варианта се броят активните, както в списъка. Единственият
+        // се брои и изключен: табът показва точно него.
+        var broeni = varianti.Count == 1
+            ? varianti
+            : varianti.Where(variant => variant.IsActive).ToList();
+        var idta = varianti.Select(variant => variant.Id).ToList();
+        var broeniId = broeni.Select(variant => variant.Id).ToList();
+
+        // Наличността и запазеното идват заедно (Р205), не от прочетените горе
+        // варианти: между двете четения може да влезе продажба.
+        var niva = await StockLedger.Nivata(
+                _context,
+                _context.ProductVariants.AsNoTracking().Where(red => idta.Contains(red.Id)))
+            .ToListAsync(cancellationToken);
+
+        var otpreni = _chasovnik.Now.AddDays(-30);
+
+        var prodadeni = await _context.OrderItems
+            .Where(red => red.ProductVariantId != null
+                && broeniId.Contains(red.ProductVariantId.Value)
+                && !RevenueOrders.Izklyucheni.Contains(red.Order!.Status)
+                && red.Order.CreatedAt >= otpreni)
+            .SumAsync(red => red.Quantity, cancellationToken);
+
+        var vKutiyata = niva.Where(nivo => broeniId.Contains(nivo.VariantId)).ToList();
+        var sledeni = vKutiyata.Where(nivo => nivo.TrackStock).ToList();
+        var sledi = sledeni.Count > 0 || vKutiyata.Count == 0;
+
+        var nalichnost = new ProductStockSummary(
+            sledi,
+            Sastoyanie(vKutiyata),
+            varianti.Count,
+            sledi ? sledeni.Sum(nivo => nivo.Stock) : null,
+            sledi ? sledeni.Sum(nivo => nivo.Reserved) : null,
+            sledi ? sledeni.Sum(nivo => nivo.OnShelf) : null,
+            prodadeni,
+            broeni.Min(variant => variant.ExpectedOn));
+
+        if (varianti is not [var edinstven] || niva is not [var negovo])
+        {
+            return (null, nalichnost);
+        }
+
+        var inventar = new ProductInventory(
+            edinstven.Id,
+            edinstven.Sku,
+            edinstven.Gtin,
+            edinstven.Mpn,
+            negovo.TrackStock,
+            negovo.TrackStock ? negovo.OnShelf : null,
+            negovo.TrackStock ? negovo.Reserved : null,
+            negovo.TrackStock ? negovo.Stock : null,
+            negovo.LowStockThreshold,
+            negovo.StockStatus.ToString(),
+            edinstven.ExpectedOn);
+
+        return (inventar, nalichnost);
+    }
+
+    /// <summary>
+    /// Състоянието на целия продукт. Изчерпан е, когато нищо не може да се купи;
+    /// на привършване, щом поне един вариант е под прага си.
+    /// </summary>
+    private static string Sastoyanie(IReadOnlyList<StockLevel> niva)
+    {
+        if (!niva.Any(nivo => StockAvailability.MozheDaSeKupi(nivo.Facts)))
+        {
+            return StockState.OutOfStock;
+        }
+
+        return niva.Any(nivo => StockAvailability.PodPraga(nivo.Facts))
+            ? StockState.Low
+            : StockState.InStock;
+    }
+
+    /// <summary>
+    /// Една цена за целия продукт (Р204): тази на варианта, който магазинът
+    /// показва пръв. `null` само при продукт без нито един вариант.
+    /// </summary>
+    private static ProductPricing? Cenata(List<ProductVariant> varianti) =>
+        Vodesht(varianti) is { } vodesht
+            ? new ProductPricing(
+                vodesht.Price,
+                vodesht.SalePrice,
+                Den(vodesht.SaleStartsAt),
+                Den(vodesht.SaleEndsAt),
+                vodesht.SaleStartsAt,
+                vodesht.SaleEndsAt,
+                varianti.Any(variant =>
+                    (variant.Price, variant.SalePrice, variant.SaleStartsAt, variant.SaleEndsAt)
+                    != (vodesht.Price, vodesht.SalePrice, vodesht.SaleStartsAt, vodesht.SaleEndsAt)))
+            : null;
+
+    /// <summary>Вариантите в реда, в който ги чете продуктовата страница.</summary>
+    private IQueryable<ProductVariant> Podredeni(Guid productId) =>
+        _context.ProductVariants
+            .Where(variant => variant.ProductId == productId)
+            .OrderBy(variant => variant.SortOrder)
+            .ThenBy(variant => variant.Sku)
+            .ThenBy(variant => variant.Id);
+
+    /// <summary>
+    /// Вариантът, чиято цена се показва в панела. Правилото е това на магазина
+    /// (<see cref="VariantMatrix.PoPodrazbirane"/>): служителят и клиентът
+    /// трябва да виждат едно число.
+    /// </summary>
+    private static ProductVariant? Vodesht(IReadOnlyList<ProductVariant> varianti)
+    {
+        var izbran = VariantMatrix.PoPodrazbirane(varianti.Select(variant => new VariantFact(
+            variant.Id, new Dictionary<Guid, Guid>(), variant.IsActive,
+            StockAvailability.MozheDaSeKupi(StockFacts.Of(variant)))));
+
+        return izbran is { } fakt
+            ? varianti.First(variant => variant.Id == fakt.VariantId)
+            : varianti.FirstOrDefault();
+    }
+
+    private static DateOnly? Den(DateTimeOffset? moment) =>
+        moment is { } izvesten ? ShopTime.DateOf(izvesten) : null;
 
     public async Task<Result<ProductDetail>> CreateAsync(
         ProductCreateRequest request,
@@ -336,7 +497,6 @@ public class ProductService : IProductService
             CategoryId = request.CategoryId,
             BrandId = request.BrandId,
             ProductSeriesId = request.ProductSeriesId,
-            ShortDescription = (request.ShortDescription ?? string.Empty).Trim(),
             Description = HtmlSanitizer.Clean(request.Description),
             MetaTitle = Prazno(request.MetaTitle),
             MetaDescription = Prazno(request.MetaDescription),
@@ -351,6 +511,8 @@ public class ProductService : IProductService
             EngravingExtraDays = request.EngravingExtraDays,
             SortOrder = await SledvashtaPoziciyaAsync(request.CategoryId, cancellationToken),
         };
+
+        produkt.SetShortDescription(request.ShortDescription);
 
         _context.Products.Add(produkt);
 
@@ -384,7 +546,7 @@ public class ProductService : IProductService
             }
 
             if (sku is not null
-                && await ZaetoSkuAsync(sku, id, cancellationToken) is { } zaetoPriZapis)
+                && await ZaetoSkuAsync(sku, null, cancellationToken) is { } zaetoPriZapis)
             {
                 _logger.LogWarning(greshka, "Два артикула с номер {Sku}", sku);
 
@@ -403,11 +565,9 @@ public class ProductService : IProductService
     /// </summary>
     private void DobaviParviyaVariant(Guid productId, string? sku, decimal cena, int nalichnost)
     {
-        var variant = Guid.CreateVersion7();
-
-        _context.ProductVariants.Add(new ProductVariant
+        var variant = new ProductVariant
         {
-            Id = variant,
+            Id = Guid.CreateVersion7(),
             ProductId = productId,
             Sku = sku,
             AxisKey = string.Empty,
@@ -415,22 +575,18 @@ public class ProductService : IProductService
             Stock = nalichnost,
             IsActive = true,
             SortOrder = 0,
-        });
+        };
+
+        _context.ProductVariants.Add(variant);
+        _kniga.DobaviNachalo(variant);
 
         // Първият ред в историята на цените (Р45). Пише се ТУК, а не при
         // първата промяна: иначе продукт, на който цената никога не е
         // пипана, стига до Етап 8 с празна история и правилото „най-ниската
         // от последните 30 дни“ няма с какво да сравни. Историята започва от
         // деня, в който цената е станала цена.
-        _context.ProductPriceHistory.Add(new ProductPriceHistory
-        {
-            Id = Guid.CreateVersion7(),
-            ProductVariantId = variant,
-            Price = cena,
-            SalePrice = null,
-            ChangedAt = _chasovnik.Now,
-            ChangedByUserId = _potrebitel.UserId,
-        });
+        _context.ProductPriceHistory.Add(
+            ProductPriceHistory.Of(variant, _chasovnik.Now, _potrebitel.UserId));
     }
 
     public async Task<Result<ProductDetail>> UpdateAsync(
@@ -455,6 +611,61 @@ public class ProductService : IProductService
         if (prechka is not null)
         {
             return Result<ProductDetail>.Failure(prechka.Value.Kod, prechka.Value.Greshka);
+        }
+
+        // Полетата, цената и движението са едно: всичко или нищо (Р208). Излизане
+        // без `CommitAsync` връща и вече сменените бройки.
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
+        StockLevel? nivo = null;
+
+        if (request.Inventory is not null)
+        {
+            nivo = await ZaklyuchiEdinstveniyaAsync(id, cancellationToken);
+
+            if (nivo is null)
+            {
+                return Result<ProductDetail>.Failure(
+                    "product.inventory_per_variant",
+                    "Продуктът има варианти. Презареди страницата.");
+            }
+        }
+
+        Guid? zaDostavka = null;
+
+        if (request.Shipping is not null)
+        {
+            // Теглото не се мени от поръчки и не иска заключване (Р214).
+            zaDostavka = nivo?.VariantId ?? await EdinstveniyatAsync(id, cancellationToken);
+
+            if (zaDostavka is null)
+            {
+                return Result<ProductDetail>.Failure(
+                    "product.shipping_per_variant",
+                    "Продуктът има варианти. Презареди страницата.");
+            }
+        }
+
+        // Четат се след заключването, за да са от сега. Проверките са преди
+        // първата промяна и преди пренасочването на адреса: отказ заради цената не
+        // бива да остави нищо записано.
+        var varianti = request.Pricing is null && nivo is null && zaDostavka is null
+            ? []
+            : await Podredeni(id).ToListAsync(cancellationToken);
+
+        if (request.Pricing is { } iskana && ProveriCenata(varianti, iskana) is { } otkaz)
+        {
+            return Result<ProductDetail>.Failure(otkaz.Kod, otkaz.Greshka);
+        }
+
+        if (request.Inventory is { } iskan
+            && await ZadayInventaraAsync(
+                varianti.First(variant => variant.Id == nivo!.VariantId),
+                nivo!,
+                iskan,
+                cancellationToken) is { } otkazan)
+        {
+            return Result<ProductDetail>.Failure(otkazan.Kod, otkazan.Greshka);
         }
 
         var starSlug = produkt.Slug;
@@ -484,7 +695,7 @@ public class ProductService : IProductService
         produkt.CategoryId = request.CategoryId;
         produkt.BrandId = request.BrandId;
         produkt.ProductSeriesId = request.ProductSeriesId;
-        produkt.ShortDescription = (request.ShortDescription ?? string.Empty).Trim();
+        produkt.SetShortDescription(request.ShortDescription);
         produkt.Description = HtmlSanitizer.Clean(request.Description);
         produkt.MetaTitle = Prazno(request.MetaTitle);
         produkt.MetaDescription = Prazno(request.MetaDescription);
@@ -508,12 +719,25 @@ public class ProductService : IProductService
             await ZadayTagoveAsync(id, request.TagIds, cancellationToken);
         }
 
+        if (request.Pricing is { } cena)
+        {
+            ZadayCenata(varianti, cena);
+        }
+
+        if (request.Shipping is { } dostavka)
+        {
+            ZadayDostavkata(varianti.First(variant => variant.Id == zaDostavka), dostavka);
+        }
+
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
+            await tranzakciya.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException greshka)
         {
+            await tranzakciya.RollbackAsync(cancellationToken);
+
             if (await ZaetAdresAsync(novSlug, id, cancellationToken) is { } zaetPriZapis)
             {
                 _logger.LogWarning(greshka, "Два продукта с адрес {Slug}", novSlug);
@@ -521,10 +745,226 @@ public class ProductService : IProductService
                 return Result<ProductDetail>.Failure("taxonomy.slug_taken", zaetPriZapis);
             }
 
+            // Двама служители може да запишат един код едновременно: проверката
+            // горе е минала и при двамата, а индексът пуска единия.
+            if (request.Inventory is { } inventar
+                && await ZaetiNomeraAsync(nivo!.VariantId, inventar, cancellationToken)
+                    is { } zaeti)
+            {
+                _logger.LogWarning(greshka, "Два артикула с един номер ({Kod})", zaeti.Kod);
+
+                return Result<ProductDetail>.Failure(zaeti.Kod, zaeti.Greshka);
+            }
+
             throw;
         }
 
         return await GetAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Единственият вариант в употреба, заключен до края на записа. `null`,
+    /// когато не е точно един: „Инвентар“ не знае за кой от няколкото става дума
+    /// (Р208, Р211).
+    /// </summary>
+    private async Task<StockLevel?> ZaklyuchiEdinstveniyaAsync(
+        Guid productId,
+        CancellationToken cancellationToken) =>
+        await EdinstveniyatAsync(productId, cancellationToken) is { } edinstven
+            ? await _kniga.ZaklyuchiAsync(edinstven, cancellationToken)
+            : null;
+
+    /// <summary>Вариантът в употреба, когато е точно един (Р211).</summary>
+    private async Task<Guid?> EdinstveniyatAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var idta = await _context.ProductVariants
+            .Where(variant => variant.ProductId == productId)
+            .Where(VariantsInUse.VUpotreba)
+            .Select(variant => variant.Id)
+            .Take(2)
+            .ToListAsync(cancellationToken);
+
+        return idta is [var edinstven] ? edinstven : null;
+    }
+
+    /// <summary>Празното поле значи „не е мерено“, не „не пипай“ (Р214).</summary>
+    private static void ZadayDostavkata(ProductVariant variant, ProductShippingRequest dostavka)
+    {
+        variant.WeightGrams = (int?)dostavka.WeightGrams;
+        variant.LengthCm = dostavka.LengthCm;
+        variant.WidthCm = dostavka.WidthCm;
+        variant.HeightCm = dostavka.HeightCm;
+    }
+
+    /// <summary>
+    /// Проверява и записва „Инвентар“ (Р208). Бройките минават през книгата,
+    /// останалото е в следения вариант и се записва с продукта.
+    /// </summary>
+    private async Task<(string Kod, string Greshka)?> ZadayInventaraAsync(
+        ProductVariant variant,
+        StockLevel nivo,
+        ProductInventoryRequest inventar,
+        CancellationToken cancellationToken)
+    {
+        if (await ZaetiNomeraAsync(variant.Id, inventar, cancellationToken) is { } zaeti)
+        {
+            return zaeti;
+        }
+
+        // Минала дата, която вече е записана, не бива да спира останалите полета.
+        if (inventar.ExpectedOn != variant.ExpectedOn
+            && inventar.ExpectedOn < ShopTime.DateOf(_chasovnik.Now))
+        {
+            return ("product.expected_on_passed", "Датата вече е минала.");
+        }
+
+        if (await ZadaySledenetoAsync(variant, nivo, inventar, cancellationToken) is { } otkaz)
+        {
+            return otkaz;
+        }
+
+        variant.Sku = Prazno(inventar.Sku);
+        variant.Gtin = Gtin.Izchisti(inventar.Gtin);
+        variant.Mpn = Prazno(inventar.Mpn);
+        variant.LowStockThreshold = inventar.LowStockThreshold;
+        variant.ExpectedOn = inventar.ExpectedOn;
+
+        return null;
+    }
+
+    private async Task<(string Kod, string Greshka)?> ZadaySledenetoAsync(
+        ProductVariant variant,
+        StockLevel nivo,
+        ProductInventoryRequest inventar,
+        CancellationToken cancellationToken)
+    {
+        if (!inventar.TrackStock)
+        {
+            // Старото число остава в книгата и не излиза никъде (Р207).
+            variant.TrackStock = false;
+            variant.StockStatus = Enum.Parse<StockStatus>(inventar.StockStatus!);
+
+            return null;
+        }
+
+        if (!nivo.TrackStock)
+        {
+            if (inventar.OnShelf is not { } prebroeno)
+            {
+                return ("product.stock_count_required",
+                    "Преброй бройките на рафта и въведи числото.");
+            }
+
+            var vklyucheno = await _kniga.ZapochniSledeneAsync(
+                nivo, prebroeno, inventar.Reason, cancellationToken);
+
+            if (!vklyucheno.Succeeded)
+            {
+                return (vklyucheno.Code!, vklyucheno.Error!);
+            }
+
+            // Следващото махане на отметката пак започва от „Изчерпан“.
+            variant.TrackStock = true;
+            variant.StockStatus = StockStatus.OutOfStock;
+
+            return null;
+        }
+
+        if (inventar.OnShelf is not { } novo)
+        {
+            return null;
+        }
+
+        // Същото число, видяно вярно: няма движение и не се иска причина.
+        if (novo == nivo.OnShelf && (inventar.SeenOnShelf ?? novo) == nivo.OnShelf)
+        {
+            return null;
+        }
+
+        var prebroyavane = await _kniga.PrebroyAsync(
+            nivo, novo, inventar.SeenOnShelf, inventar.Reason, cancellationToken);
+
+        return prebroyavane.Succeeded ? null : (prebroyavane.Code!, prebroyavane.Error!);
+    }
+
+    /// <summary>
+    /// Зает код или баркод, или `null`, когато и двата са свободни. Гледат се и
+    /// изключените варианти на същия продукт: номерът е уникален и сред тях.
+    /// </summary>
+    private async Task<(string Kod, string Greshka)?> ZaetiNomeraAsync(
+        Guid variantId,
+        ProductInventoryRequest inventar,
+        CancellationToken cancellationToken)
+    {
+        if (Prazno(inventar.Sku) is { } sku
+            && await ZaetoSkuAsync(sku, variantId, cancellationToken) is { } zaetoSku)
+        {
+            return ("product.sku_taken", zaetoSku);
+        }
+
+        if (Gtin.Izchisti(inventar.Gtin) is not { } gtin)
+        {
+            return null;
+        }
+
+        var drugiyat = await _context.ProductVariants
+            .Where(red => red.Gtin == gtin && red.Id != variantId)
+            .Select(red => red.Product!.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return drugiyat is null
+            ? null
+            : ("product.gtin_taken", $"Този баркод вече е на друг продукт: „{drugiyat}“.");
+    }
+
+    private (string Kod, string Greshka)? ProveriCenata(
+        List<ProductVariant> varianti, ProductPricingRequest cena)
+    {
+        if (Vodesht(varianti) is not { } variant)
+        {
+            return ("product_variant.not_found", "Продуктът няма вариант, на който да се запише цена.");
+        }
+
+        // Само при промяна по промоцията: редовната цена на продукт с изтекла
+        // промоция трябва да може да се сменя, без първо да се чистят датите.
+        var promociyataSeSmenya = cena.SalePrice != variant.SalePrice
+            || cena.SaleFrom != Den(variant.SaleStartsAt)
+            || cena.SaleTo != Den(variant.SaleEndsAt);
+
+        return promociyataSeSmenya && cena.SaleTo < ShopTime.DateOf(_chasovnik.Now)
+            ? ("product.sale_end_passed",
+                "Крайната дата вече е минала. Смени я или изчисти двете дати.")
+            : null;
+    }
+
+    /// <summary>
+    /// Сменя само цената и периода ѝ (Р201), на всички варианти заедно (Р204): и
+    /// на изключените, за да не върнат старата, когато бъдат включени.
+    /// Наличността не се пипа: тя се мени от поръчките, докато страницата стои
+    /// отворена.
+    /// </summary>
+    private void ZadayCenata(List<ProductVariant> varianti, ProductPricingRequest cena)
+    {
+        var sega = _chasovnik.Now;
+
+        // Датите на екрана са на водещия вариант, значи и запазените моменти.
+        var vodesht = Vodesht(varianti)!;
+        var zapisan = new SalePeriod(vodesht.SaleStartsAt, vodesht.SaleEndsAt);
+
+        var period = cena.SalePrice is null
+            ? default
+            : SalePeriod.FromDates(cena.SaleFrom, cena.SaleTo, zapisan, sega);
+
+        foreach (var variant in varianti)
+        {
+            if (variant.SetPricing(cena.Price!.Value, cena.SalePrice, period))
+            {
+                _context.ProductPriceHistory.Add(
+                    ProductPriceHistory.Of(variant, sega, _potrebitel.UserId));
+            }
+        }
     }
 
     public async Task<Result<ProductDeleteResult>> DeleteAsync(
@@ -548,11 +988,23 @@ public class ProductService : IProductService
                 "product.not_trashed", NeEVKoshchetoSaobshtenie);
         }
 
-        if (await ImaIstoriyaAsync(id, cancellationToken))
+        var varianti = await _context.ProductVariants
+            .Where(variant => variant.ProductId == id)
+            .Select(variant => variant.Id)
+            .ToListAsync(cancellationToken);
+
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
+        // Въпросът се задава чак след заключването: поръчка, влязла междувременно,
+        // е история и продуктът вече не бива да се трие.
+        await _kniga.ZaklyuchiVsichkiAsync(varianti, cancellationToken);
+
+        if (await ImaIstoriyaAsync(id, varianti, cancellationToken))
         {
             produkt.Status = ProductStatus.Discontinued;
 
             await _context.SaveChangesAsync(cancellationToken);
+            await tranzakciya.CommitAsync(cancellationToken);
 
             return Result<ProductDeleteResult>.Success(new ProductDeleteResult(Deleted: false));
         }
@@ -570,9 +1022,22 @@ public class ProductService : IProductService
             _context.ProductCompatibility.Remove(vrazka);
         }
 
+        // Същото за свързаните продукти (Р212): който е предлагал изтрития, вече не го
+        // предлага. Неговите собствени редове ги отнася каскадата.
+        var predlagatGo = await _context.ProductLinks
+            .Where(vrazka => vrazka.LinkedProductId == id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var vrazka in predlagatGo)
+        {
+            _context.ProductLinks.Remove(vrazka);
+        }
+
+        await _kniga.MahniNachalotoAsync(varianti, cancellationToken);
         _context.Products.Remove(produkt);
 
         await _context.SaveChangesAsync(cancellationToken);
+        await tranzakciya.CommitAsync(cancellationToken);
 
         return Result<ProductDeleteResult>.Success(new ProductDeleteResult(Deleted: true));
     }
@@ -580,23 +1045,20 @@ public class ProductService : IProductService
     /// <summary>
     /// Поръчван ли е продуктът или има движение в склада (Р178).
     ///
-    /// Питат се и двете таблици: поръчки отпреди M0015 нямат движение, а
-    /// ръчната корекция няма поръчка.
+    /// Питат се и двете таблици: поръчки отпреди M0015 и поръчки без следене
+    /// нямат движение, а ръчната корекция няма поръчка. Началната наличност не е
+    /// история (Р206).
     /// </summary>
-    private async Task<bool> ImaIstoriyaAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var varianti = _context.ProductVariants
-            .Where(variant => variant.ProductId == id)
-            .Select(variant => variant.Id);
-
-        return await _context.OrderItems.AnyAsync(
-                red => red.ProductId == id
-                    || (red.ProductVariantId != null
-                        && varianti.Contains(red.ProductVariantId.Value)),
-                cancellationToken)
-            || await _context.StockMovements.AnyAsync(
-                red => varianti.Contains(red.ProductVariantId), cancellationToken);
-    }
+    private async Task<bool> ImaIstoriyaAsync(
+        Guid id,
+        IReadOnlyCollection<Guid> varianti,
+        CancellationToken cancellationToken) =>
+        await _context.OrderItems.AnyAsync(
+            red => red.ProductId == id
+                || (red.ProductVariantId != null
+                    && varianti.Contains(red.ProductVariantId.Value)),
+            cancellationToken)
+        || await _kniga.ImaIstoriyaAsync(varianti, cancellationToken);
 
     public async Task<ProductCounts> CountsAsync(CancellationToken cancellationToken = default)
     {
@@ -752,8 +1214,10 @@ public class ProductService : IProductService
         var fakti = new ProductPublishFacts(
             HasCategory: produkt.CategoryId != Guid.Empty,
             HasBrand: produkt.BrandId != Guid.Empty,
-            HasShortDescription: !string.IsNullOrWhiteSpace(produkt.ShortDescription),
-            HasDescription: !string.IsNullOrWhiteSpace(produkt.Description),
+
+            // Видимият текст, не низът: `<p></p>` не е описание.
+            HasShortDescription: produkt.ShortDescriptionText.Length > 0,
+            HasDescription: HtmlText.Plain(produkt.Description).Length > 0,
             HasManufacturer: !string.IsNullOrWhiteSpace(produkt.ManufacturerName)
                 && !string.IsNullOrWhiteSpace(produkt.ManufacturerAddress),
             HasEuResponsible: !string.IsNullOrWhiteSpace(produkt.EuResponsibleName)
@@ -863,11 +1327,11 @@ public class ProductService : IProductService
     /// <summary>Същото за артикулния номер.</summary>
     private async Task<string?> ZaetoSkuAsync(
         string sku,
-        Guid? bezProdukt,
+        Guid? bezVariant,
         CancellationToken cancellationToken)
     {
         var darzhiGo = await _context.ProductVariants
-            .Where(red => red.Sku == sku && (bezProdukt == null || red.ProductId != bezProdukt))
+            .Where(red => red.Sku == sku && (bezVariant == null || red.Id != bezVariant))
             .Select(red => (ProductStatus?)red.Product!.Status)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -911,7 +1375,7 @@ public class ProductService : IProductService
             ProductSortFields.Stock => PoKlyuch(
                 produkti,
                 produkt => produkt.Variants
-                    .Where(variant => variant.IsActive)
+                    .Where(variant => variant.IsActive && variant.TrackStock)
                     .Sum(variant => variant.Stock),
                 query.Desc),
 

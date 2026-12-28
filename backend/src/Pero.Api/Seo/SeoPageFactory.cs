@@ -298,8 +298,13 @@ public class SeoPageFactory
             ["@id"] = adres + "#product",
             ["url"] = adres,
             ["name"] = produkt.Name,
-            ["description"] = produkt.ShortDescription,
+            ["description"] = produkt.ShortDescriptionText,
             ["sku"] = produkt.Variant?.Sku,
+
+            // От същия вариант като номера (Р210). `Bez` маха празните: баркод,
+            // който го няма, не се обявява.
+            ["gtin"] = produkt.Variant?.Gtin,
+            ["mpn"] = produkt.Variant?.Mpn,
             ["brand"] = string.IsNullOrWhiteSpace(produkt.BrandName)
                 ? null
                 : new Dictionary<string, object?>

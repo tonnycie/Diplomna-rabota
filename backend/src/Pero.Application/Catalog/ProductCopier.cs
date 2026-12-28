@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Application.Stock;
 using Pero.Domain.Catalog;
 
 namespace Pero.Application.Catalog;
@@ -12,11 +13,13 @@ public sealed record ProductCopySource(
     IReadOnlyList<ProductImage> Images,
     IReadOnlyList<ProductVariant> Variants,
     IReadOnlyList<ProductAttributeValue> Specs,
-    IReadOnlyList<ProductCompatibility> Compatibility);
+    IReadOnlyList<ProductCompatibility> Compatibility,
+    IReadOnlyList<ProductLink> Links);
 
 /// <summary>
 /// Копирането на онова, което не е във формата за нов продукт (Р180): галерия,
-/// варианти, спецификации, съвместимост и началото на историята на цените.
+/// варианти, спецификации, съвместимост, свързани продукти и началото на историята
+/// на цените.
 ///
 /// Нищо не записва само: добавя към контекста, а записът е един, този на
 /// `ProductService.CreateAsync`. Така половин копие е невъзможно.
@@ -26,12 +29,18 @@ public class ProductCopier
     private static readonly CultureInfo Bg = CultureInfo.GetCultureInfo("bg-BG");
 
     private readonly IPeroDbContext _context;
+    private readonly StockLedger _kniga;
     private readonly IDateTime _chasovnik;
     private readonly ICurrentUser _potrebitel;
 
-    public ProductCopier(IPeroDbContext context, IDateTime chasovnik, ICurrentUser potrebitel)
+    public ProductCopier(
+        IPeroDbContext context,
+        StockLedger kniga,
+        IDateTime chasovnik,
+        ICurrentUser potrebitel)
     {
         _context = context;
+        _kniga = kniga;
         _chasovnik = chasovnik;
         _potrebitel = potrebitel;
     }
@@ -60,6 +69,9 @@ public class ProductCopier
             .AsNoTracking()
             .Include(variant => variant.Values)
             .Where(variant => variant.ProductId == originalId)
+            // Изключените не се пренасят (Р211): с тях копието би имало няколко
+            // варианта и цената от формата не би важала.
+            .Where(VariantsInUse.VUpotreba)
             // Редът, в който ги показват панелът и магазинът.
             .OrderBy(variant => variant.SortOrder)
             .ThenBy(variant => variant.Sku)
@@ -91,8 +103,14 @@ public class ProductCopier
                 || vrazka.CompatibleWithProductId == originalId)
             .ToListAsync(cancellationToken);
 
+        var vrazki = await _context.ProductLinks
+            .AsNoTracking()
+            .Where(vrazka => vrazka.ProductId == originalId
+                || vrazka.LinkedProductId == originalId)
+            .ToListAsync(cancellationToken);
+
         return Result<ProductCopySource>.Success(new ProductCopySource(
-            originalId, snimki, varianti, svoystva, savmestimost));
+            originalId, snimki, varianti, svoystva, savmestimost, vrazki));
     }
 
     /// <summary>
@@ -106,6 +124,7 @@ public class ProductCopier
         DobaviVarianti(original.Variants, copyId, noviSnimki, sku, price, stock);
         DobaviSvoystva(original.Specs, copyId);
         DobaviSavmestimost(original, copyId);
+        DobaviVrazki(original, copyId);
     }
 
     /// <summary>Връща старото ид на реда → новото: вариантите сочат към тези редове.</summary>
@@ -150,31 +169,44 @@ public class ProductCopier
             var id = Guid.CreateVersion7();
             var cena = edinstven ? price : star.Price;
 
-            _context.ProductVariants.Add(new ProductVariant
+            var variant = new ProductVariant
             {
                 Id = id,
                 ProductId = copyId,
 
-                // Номерът е уникален в целия магазин, затова не се копира.
+                // Номерът е уникален в целия магазин, затова не се копира. По
+                // същата причина ги няма и баркодът и номерът от производителя,
+                // а очакваната доставка е на оригинала.
                 Sku = edinstven ? sku : null,
                 AxisKey = star.AxisKey,
                 Price = cena,
                 SalePrice = star.SalePrice,
                 SaleStartsAt = star.SaleStartsAt,
                 SaleEndsAt = star.SaleEndsAt,
-                Stock = edinstven ? stock : star.Stock,
+
+                // Без следене старото число не значи нищо (Р207).
+                Stock = !star.TrackStock ? 0 : edinstven ? stock : star.Stock,
+                TrackStock = star.TrackStock,
+                StockStatus = star.StockStatus,
                 LowStockThreshold = star.LowStockThreshold,
                 ProductImageId = star.ProductImageId is { } snimka
                     && noviSnimki.TryGetValue(snimka, out var nova)
                         ? nova
                         : null,
                 PackSize = star.PackSize,
+                WeightGrams = star.WeightGrams,
+                LengthCm = star.LengthCm,
+                WidthCm = star.WidthCm,
+                HeightCm = star.HeightCm,
                 IsActive = star.IsActive,
 
                 // Позицията, не старото число: при равни числа редът е по
                 // номера, а копието номера няма.
                 SortOrder = poziciya,
-            });
+            };
+
+            _context.ProductVariants.Add(variant);
+            _kniga.DobaviNachalo(variant);
 
             foreach (var os in star.Values)
             {
@@ -187,15 +219,8 @@ public class ProductCopier
             }
 
             // Историята започва от днес (Р45): старите цени са на оригинала.
-            _context.ProductPriceHistory.Add(new ProductPriceHistory
-            {
-                Id = Guid.CreateVersion7(),
-                ProductVariantId = id,
-                Price = cena,
-                SalePrice = star.SalePrice,
-                ChangedAt = _chasovnik.Now,
-                ChangedByUserId = _potrebitel.UserId,
-            });
+            _context.ProductPriceHistory.Add(
+                ProductPriceHistory.Of(variant, _chasovnik.Now, _potrebitel.UserId));
         }
     }
 
@@ -226,6 +251,26 @@ public class ProductCopier
             {
                 ProductId = pasva ? copyId : vrazka.ProductId,
                 CompatibleWithProductId = pasva ? vrazka.CompatibleWithProductId : copyId,
+                SortOrder = vrazka.SortOrder,
+            });
+        }
+    }
+
+    /// <summary>
+    /// И тук двете посоки (Р212): каквото оригиналът предлага, предлага и копието, а
+    /// който предлага оригинала, предлага и него.
+    /// </summary>
+    private void DobaviVrazki(ProductCopySource original, Guid copyId)
+    {
+        foreach (var vrazka in original.Links)
+        {
+            var predlaga = vrazka.ProductId == original.ProductId;
+
+            _context.ProductLinks.Add(new ProductLink
+            {
+                ProductId = predlaga ? copyId : vrazka.ProductId,
+                LinkedProductId = predlaga ? vrazka.LinkedProductId : copyId,
+                Kind = vrazka.Kind,
                 SortOrder = vrazka.SortOrder,
             });
         }

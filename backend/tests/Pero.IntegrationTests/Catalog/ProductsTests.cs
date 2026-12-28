@@ -457,7 +457,7 @@ public class ProductsTests
             Variant(baza, produkt.Id, "00000000-0000-0000-0000-000000000172", "PR17-VTORI", 1, true);
             Variant(baza, produkt.Id, "00000000-0000-0000-0000-000000000171", "PR17-PARVI", 1, true);
 
-            // Изключен, но с номер: търсенето го намира, значи и броят го брои.
+            // Изключен, но с номер: търсенето го намира, а редът не го брои (Р211).
             Variant(baza, produkt.Id, "00000000-0000-0000-0000-000000000170", "PR17-IZKL", 2, false);
 
             Tag(baza, produkt.Id, "Ябълка pr17", 1, true);
@@ -472,8 +472,8 @@ public class ProductsTests
         Assert.Equal("SEO заглавие pr17", red.MetaTitle);
         Assert.Equal("SEO описание pr17", red.MetaDescription);
         Assert.Equal("PR17-PARVI", red.FirstSku);
-        Assert.Equal(3, red.SkuCount);
-        Assert.Equal(4, red.VariantCount);
+        Assert.Equal(2, red.SkuCount);
+        Assert.Equal(3, red.VariantCount);
         Assert.Equal(["Изключен pr17", "Азбука pr17", "Ябълка pr17"], red.TagNames);
     }
 

@@ -170,6 +170,24 @@ export function vzemiSavmestimostta(produkt: string): Promise<ProductCompatibili
   return api.get<ProductCompatibilityResult>(`/api/products/${produkt}/compatibility`);
 }
 
+/**
+ * Сменя само консумативите. „Пасва на“ не се вижда в „Свързани продукти“, затова се чете
+ * точно преди записа и се връща, каквото е: прочетено по-рано, то може да е старо и
+ * записът би изтрил закаченото междувременно от другата страна.
+ */
+export async function zadaiKonsumativite(
+  produkt: string,
+  consumables: string[],
+): Promise<ProductCompatibilityResult> {
+  const { fitsOn } = await vzemiSavmestimostta(produkt);
+
+  return zadaiSavmestimostta(
+    produkt,
+    fitsOn.map(({ id }) => id),
+    consumables,
+  );
+}
+
 export function zadaiSavmestimostta(
   produkt: string,
   fitsOn: string[],
@@ -179,4 +197,27 @@ export function zadaiSavmestimostta(
     fitsOn,
     consumables,
   });
+}
+
+// --- Свързани продукти ----------------------------------------------------
+
+/**
+ * „От по-висок клас“ и „Допълващи продукти“ (Р212). Един продукт може да е и в двата:
+ * единият се показва на страницата, другият в количката.
+ */
+export interface ProductLinksResult {
+  upsells: CompatibleProduct[];
+  complements: CompatibleProduct[];
+}
+
+export function vzemiVrazkite(produkt: string): Promise<ProductLinksResult> {
+  return api.get<ProductLinksResult>(`/api/products/${produkt}/links`);
+}
+
+export function zadaiVrazkite(
+  produkt: string,
+  upsells: string[],
+  complements: string[],
+): Promise<ProductLinksResult> {
+  return api.put<ProductLinksResult>(`/api/products/${produkt}/links`, { upsells, complements });
 }

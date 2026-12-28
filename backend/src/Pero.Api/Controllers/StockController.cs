@@ -45,11 +45,8 @@ public class StockController : ApiControllerBase
         Ok(await _sklad.MovementsAsync(productVariantId, cancellationToken));
 
     /// <summary>
-    /// Корекция: подава се ЖЕЛАНАТА наличност (Р144).
-    ///
-    /// Тялото иска `newStock`, не `delta` — нарочно, и това е видимо в самото
-    /// име: човек, който брои склада, знае колко е преброил, не колко е
-    /// разликата.
+    /// Корекция: подава се ПРЕБРОЕНОТО на рафта (Р205), не разликата и не числото
+    /// за продажба. Запазеното в поръчки го вади сървърът.
     /// </summary>
     [HttpPost("{productVariantId:guid}/adjust")]
     public async Task<IActionResult> Adjust(
@@ -64,6 +61,19 @@ public class StockController : ApiControllerBase
         WriteOffStockRequest request,
         CancellationToken cancellationToken) =>
         Otgovor(await _sklad.WriteOffAsync(productVariantId, request, cancellationToken));
+
+    /// <summary>Получена стока: бройките се добавят (Р209).</summary>
+    [HttpPost("{productVariantId:guid}/receive")]
+    public async Task<IActionResult> Receive(
+        Guid productVariantId,
+        ReceiveStockRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _sklad.ReceiveAsync(productVariantId, request, cancellationToken));
+
+    /// <summary>Доставчиците за списъка в „Получена стока“.</summary>
+    [HttpGet("/api/suppliers")]
+    public async Task<IActionResult> Suppliers(CancellationToken cancellationToken) =>
+        Ok(await _sklad.SuppliersAsync(cancellationToken));
 
     /// <summary>Вариантите под прага, подредени по спешност — и за таблото в Етап 14.</summary>
     [HttpGet("low")]
@@ -82,7 +92,11 @@ public class StockController : ApiControllerBase
         // 409, не 400: заявката е наред, но състоянието на склада не я
         // позволява. Разликата личи и в екрана — 400 се чете като „сбъркал
         // си полето“, а тук полето е вярно.
-        StockMovementCodes.NegativeResult => Fail(StatusCodes.Status409Conflict, kod, greshka),
+        StockMovementCodes.NegativeResult
+            or StockMovementCodes.BelowReserved
+            or StockMovementCodes.Changed
+            or StockMovementCodes.NotTracked =>
+            Fail(StatusCodes.Status409Conflict, kod, greshka),
 
         _ => Fail(StatusCodes.Status400BadRequest, kod, greshka),
     };

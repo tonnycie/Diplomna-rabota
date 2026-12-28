@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pero.Application.Stock;
 using Pero.Domain.Catalog;
 using Pero.Domain.Orders;
+using Pero.Domain.Stock;
 using Pero.IntegrationTests.Infrastructure;
 
 namespace Pero.IntegrationTests.Catalog;
@@ -360,9 +361,11 @@ public class ProductDeleteTests
         Assert.False(await IztriyAsync(klient, produkt));
     }
 
+    /// <summary>Без началната наличност: тя не е история (Р206).</summary>
     private Task<int> DvizheniyaAsync(Guid variant) =>
         _fabrika.VBazataAsync(baza =>
-            baza.StockMovements.CountAsync(red => red.ProductVariantId == variant));
+            baza.StockMovements.CountAsync(red => red.ProductVariantId == variant
+                && red.Kind != StockMovementKind.Initial));
 
     /// <summary>
     /// Направо в базата: поръчка през магазина винаги оставя и движение, а тук

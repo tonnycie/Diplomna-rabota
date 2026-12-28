@@ -12,6 +12,26 @@ namespace Pero.Domain.Catalog;
 public static class VariantPrice
 {
     /// <summary>
+    /// Отворен ли е прозорецът на промоцията. Празно начало или край значи
+    /// „отворен от тази страна“, а крайният момент още е вътре.
+    /// </summary>
+    public static bool IsOnSale(
+        decimal? promo, DateTimeOffset? ot, DateTimeOffset? do_, DateTimeOffset sega) =>
+        promo is not null
+        && (ot is not { } nachalo || sega >= nachalo)
+        && (do_ is not { } kray || sega <= kray);
+
+    /// <summary>
+    /// До кога се брои, или `null`: няма промоция, не е започнала, свършила е
+    /// или е без край. Едно правило за всяка страница, която ще показва
+    /// оставащото време. Насрочената не излиза: предстоящо намаление не е
+    /// публично.
+    /// </summary>
+    public static DateTimeOffset? ActiveUntil(
+        decimal? promo, DateTimeOffset? ot, DateTimeOffset? do_, DateTimeOffset sega) =>
+        IsOnSale(promo, ot, do_, sega) ? do_ : null;
+
+    /// <summary>
     /// Промоционалната цена, когато прозорецът ѝ е отворен, инак редовната.
     ///
     /// Празно начало или край значи „отворен от тази страна“: промоция без
@@ -22,23 +42,6 @@ public static class VariantPrice
         decimal? promo,
         DateTimeOffset? ot,
         DateTimeOffset? do_,
-        DateTimeOffset sega)
-    {
-        if (promo is not { } promoCena)
-        {
-            return cena;
-        }
-
-        if (ot is { } nachalo && sega < nachalo)
-        {
-            return cena;
-        }
-
-        if (do_ is { } kray && sega > kray)
-        {
-            return cena;
-        }
-
-        return promoCena;
-    }
+        DateTimeOffset sega) =>
+        IsOnSale(promo, ot, do_, sega) ? promo!.Value : cena;
 }

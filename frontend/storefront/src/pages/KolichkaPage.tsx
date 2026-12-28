@@ -3,6 +3,7 @@ import { evro, leva } from '@shared/pari';
 import type { Adres } from '../adres';
 import { redZaSroka, useOpciiZaPorachka } from '../api/dostavka';
 import { mozheDaProdalzhi, tekstNaPreduprezhdenie, type RedVKolichkata } from '../api/kolichka';
+import { DopalniPorachkata } from '../components/kolichka/DopalniPorachkata';
 import { Stapki } from '../components/kolichka/Stapki';
 import { LentaDostavka } from '../components/kolichka/LentaDostavka';
 import { useKolichkata } from '../kolichka/Kolichkata';
@@ -165,6 +166,10 @@ export function KolichkaPage({ adres }: { adres: Adres }) {
             <li>2 години гаранция</li>
           </ul>
         </aside>
+
+        {/* След обобщението в кода, а на широк екран е в лявата колона, под редовете: на
+            телефон осем карти иначе избутват бутона за поръчка далеч надолу. */}
+        <DopalniPorachkata produkti={kolichka.items.map((red) => red.productId)} />
       </div>
     </main>
   );

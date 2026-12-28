@@ -3,6 +3,7 @@ using Hangfire;
 using Hangfire.SqlServer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -37,7 +38,13 @@ public static class DependencyInjection
 
         services.AddSingleton<IDateTime, DateTimeService>();
 
-        services.AddDbContext<PeroDbContext>(options => options.UseSqlServer(connectionString));
+        // При връзка с MARS EF предупреждава при всеки запис в изрична транзакция,
+        // че няма точки за връщане. Нашите транзакции се връщат цели или никак,
+        // значи точки не им трябват, а дневникът би се напълнил с това.
+        services.AddDbContext<PeroDbContext>(options => options
+            .UseSqlServer(connectionString)
+            .ConfigureWarnings(preduprezhdeniya =>
+                preduprezhdeniya.Ignore(SqlServerEventId.SavepointsDisabledBecauseOfMARS)));
 
         services.AddScoped<IPeroDbContext>(provider => provider.GetRequiredService<PeroDbContext>());
 

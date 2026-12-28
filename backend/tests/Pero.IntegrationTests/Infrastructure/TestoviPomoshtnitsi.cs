@@ -427,7 +427,23 @@ public sealed record ProduktDetailTyalo(
     int SortOrder,
     ProduktLipsaTyalo[] PublishGaps,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+
+    // Една за целия продукт (Р204).
+    ProduktCenaTyalo? Pricing,
+    DateTimeOffset ServerNow);
+
+/// <summary>Цената на продукта: датите за човека, моментите за броенето.</summary>
+public sealed record ProduktCenaTyalo(
+    decimal Price,
+    decimal? SalePrice,
+    DateOnly? SaleFrom,
+    DateOnly? SaleTo,
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt,
+
+    // Вариантите сега са с различни цени: записът ще ги изравни.
+    bool PriceVaries);
 
 /// <summary>Стойността на вариант по една ос.</summary>
 public sealed record VariantOsTyalo(
@@ -472,7 +488,9 @@ public sealed record IstoriyaTyalo(
     DateTimeOffset ChangedAt,
     decimal Price,
     decimal? SalePrice,
-    Guid? ChangedByUserId);
+    Guid? ChangedByUserId,
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt);
 
 /// <summary>Един ред от галерията на продукта.</summary>
 public sealed record SnimkaTyalo(
@@ -536,6 +554,11 @@ public sealed record SavmestimTyalo(
 public sealed record SavmestimostTyalo(
     SavmestimTyalo[] FitsOn,
     SavmestimTyalo[] Consumables);
+
+/// <summary>„От по-висок клас“ и „Допълващи продукти“ (Р212).</summary>
+public sealed record VrazkiTyalo(
+    SavmestimTyalo[] Upsells,
+    SavmestimTyalo[] Complements);
 
 public static class TestoviPomoshtnitsi
 {

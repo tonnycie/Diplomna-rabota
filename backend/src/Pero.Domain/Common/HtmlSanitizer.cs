@@ -4,8 +4,9 @@ using System.Text;
 namespace Pero.Domain.Common;
 
 /// <summary>
-/// Изчиства описанието на продукта до ограничен набор от етикети (решение Р46).
-/// Описанието на файл минава през същия разбор, но с по-широк списък (Р190).
+/// Изчиства двете описания на продукта до ограничен набор от етикети (решения
+/// Р46 и Р198). Описанието на файл минава през същия разбор, но със свой списък
+/// (Р190).
 ///
 /// **Какво пази и какво не.** Първата защита не е тук, а в правата: описание
 /// пише само влязъл управител или администратор. Този изчистител пази от
@@ -23,36 +24,51 @@ namespace Pero.Domain.Common;
 ///
 /// Адресите в `a` минават през проверка: само `http`, `https`, `mailto` и
 /// относителен път. `javascript:` е класическият начин връзка да изпълни код.
+///
+/// Списъкът на продукта е точно онова, което редакторът в панела може да
+/// произведе (Р196). Разшириш ли единия, разшири и другия: иначе човекът вижда
+/// на екрана нещо, което записът тихо маха.
 /// </summary>
 public static class HtmlSanitizer
 {
-    /// <summary>
-    /// Разрешените етикети. Ф1.2 иска „удебеляване, списъци, връзки“;
-    /// проучването иска подзаглавия в описанието — затова `h3` и `h4`, но не
-    /// `h1` и `h2`: те принадлежат на страницата, не на текста в нея.
-    /// </summary>
-    private static readonly HashSet<string> Razresheni = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "p", "br", "strong", "em", "ul", "ol", "li", "a", "h3", "h4",
-    };
+    /// <summary>Етикетите, които важат и за продукта, и за файла.</summary>
+    private static readonly string[] Obshti =
+        ["p", "br", "strong", "em", "ul", "ol", "li", "a", "h3", "h4"];
 
     /// <summary>
-    /// Описанието на файл в библиотеката: горните и още пет, колкото бутони има
-    /// над полето му. Списъкът на продукта не се разширява с тях, защото неговото
-    /// описание стои на страницата в магазина.
+    /// Описанията на продукта (Р46, Р196): общите и онова, за което има бутон в
+    /// лентата на редактора.
+    /// </summary>
+    private static readonly HashSet<string> RazresheniZaProdukt =
+        new(Obshti, StringComparer.OrdinalIgnoreCase)
+        {
+            "h1", "h2", "h5", "h6", "blockquote", "del", "hr", Span,
+        };
+
+    /// <summary>
+    /// Описанието на файл в библиотеката (Р190): общите и още пет, колкото бутони
+    /// има над полето му. Не се строи от списъка на продукта, за да не се
+    /// разширява заедно с него.
     /// </summary>
     private static readonly HashSet<string> RazresheniZaFayl =
-        new(Razresheni, StringComparer.OrdinalIgnoreCase)
+        new(Obshti, StringComparer.OrdinalIgnoreCase)
         {
             "blockquote", "del", "ins", "code", Snimka,
         };
 
+    /// <summary>
+    /// „Прочети повече“ (Р197): както в WordPress, коментар в самия текст.
+    /// </summary>
+    public const string ReadMoreMarker = "<!--more-->";
+
     private const string Snimka = "img";
+
+    private const string Span = "span";
 
     /// <summary>Етикети без затварящ. Стекът не ги помни.</summary>
     private static readonly HashSet<string> Prazni = new(StringComparer.OrdinalIgnoreCase)
     {
-        "br",
+        "br", "hr",
     };
 
     /// <summary>
@@ -73,13 +89,20 @@ public static class HtmlSanitizer
     /// </summary>
     private const int MaxVlozhenost = 20;
 
-    /// <summary>Описанието на продукта (Р46).</summary>
-    public static string Clean(string? vhod) => Clean(vhod, Razresheni);
+    /// <summary>Отворен етикет. Падналият не е в изхода, но си чака затварящия.</summary>
+    private readonly record struct Otvoren(string Ime, bool Padnal);
 
-    /// <summary>Описанието на файл в библиотеката (Р190).</summary>
-    public static string CleanFileDescription(string? vhod) => Clean(vhod, RazresheniZaFayl);
+    /// <summary>Описанието и краткото описание на продукта (Р46, Р196, Р198).</summary>
+    public static string Clean(string? vhod) => Clean(vhod, RazresheniZaProdukt, zaProdukt: true);
 
-    private static string Clean(string? vhod, HashSet<string> razresheni)
+    /// <summary>
+    /// Описанието на файл в библиотеката (Р190). Без `style` и без „Прочети
+    /// повече“: в неговото поле няма бутони за тях.
+    /// </summary>
+    public static string CleanFileDescription(string? vhod) =>
+        Clean(vhod, RazresheniZaFayl, zaProdukt: false);
+
+    private static string Clean(string? vhod, HashSet<string> razresheni, bool zaProdukt)
     {
         if (string.IsNullOrWhiteSpace(vhod))
         {
@@ -87,7 +110,8 @@ public static class HtmlSanitizer
         }
 
         var izhod = new StringBuilder(vhod.Length);
-        var otvoreni = new Stack<string>();
+        var otvoreni = new Stack<Otvoren>();
+        var imaMarker = false;
         var nomer = 0;
 
         while (nomer < vhod.Length)
@@ -113,10 +137,23 @@ public static class HtmlSanitizer
                 continue;
             }
 
-            // Коментар, DOCTYPE, CDATA — пада цялото.
+            // Коментар, DOCTYPE, CDATA — пада цялото. Единственото изключение е
+            // „Прочети повече“ (Р197): само първият маркер и само на най-горното
+            // ниво, защото магазинът дели текста на него.
             if (nomer + 1 < vhod.Length && vhod[nomer + 1] == '!')
             {
-                nomer = SledKomentar(vhod, nomer);
+                var sled = SledKomentar(vhod, nomer);
+
+                if (zaProdukt
+                    && !imaMarker
+                    && otvoreni.All(etiket => etiket.Padnal)
+                    && EMarker(vhod.AsSpan(nomer, sled - nomer)))
+                {
+                    izhod.Append(ReadMoreMarker);
+                    imaMarker = true;
+                }
+
+                nomer = sled;
 
                 continue;
             }
@@ -130,7 +167,7 @@ public static class HtmlSanitizer
 
             if (nomer + 1 < vhod.Length && char.IsAsciiLetter(vhod[nomer + 1]))
             {
-                nomer = OtvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni);
+                nomer = OtvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni, zaProdukt);
 
                 continue;
             }
@@ -144,11 +181,25 @@ public static class HtmlSanitizer
         // останалата страница.
         while (otvoreni.Count > 0)
         {
-            izhod.Append("</").Append(otvoreni.Pop()).Append('>');
+            Zatvori(otvoreni.Pop(), izhod);
         }
 
         return izhod.ToString().Trim();
     }
+
+    private static void Zatvori(Otvoren etiket, StringBuilder izhod)
+    {
+        if (!etiket.Padnal)
+        {
+            izhod.Append("</").Append(etiket.Ime).Append('>');
+        }
+    }
+
+    private static bool EMarker(ReadOnlySpan<char> komentar) =>
+        komentar.Length > "<!---->".Length
+        && komentar.StartsWith("<!--", StringComparison.Ordinal)
+        && komentar.EndsWith("-->", StringComparison.Ordinal)
+        && komentar[4..^3].Trim().Equals("more", StringComparison.Ordinal);
 
     private static int SledKomentar(string vhod, int nachalo)
     {
@@ -168,7 +219,7 @@ public static class HtmlSanitizer
         string vhod,
         int nachalo,
         StringBuilder izhod,
-        Stack<string> otvoreni,
+        Stack<Otvoren> otvoreni,
         HashSet<string> razresheni)
     {
         var sled = ImeNaEtiket(vhod, nachalo + 2, out var ime);
@@ -181,7 +232,7 @@ public static class HtmlSanitizer
         var ugalnik = vhod.IndexOf('>', sled);
         var prodalzhava = ugalnik < 0 ? vhod.Length : ugalnik + 1;
 
-        if (!razresheni.Contains(ime) || !otvoreni.Contains(ime, StringComparer.OrdinalIgnoreCase))
+        if (!razresheni.Contains(ime) || !otvoreni.Any(etiket => Sashtiyat(etiket.Ime, ime)))
         {
             // Затварящ без отварящ. Пада — инак изходът носи етикет, който
             // затваря нещо в страницата наоколо.
@@ -193,9 +244,9 @@ public static class HtmlSanitizer
         {
             var otgore = otvoreni.Pop();
 
-            izhod.Append("</").Append(otgore).Append('>');
+            Zatvori(otgore, izhod);
 
-            if (string.Equals(otgore, ime, StringComparison.OrdinalIgnoreCase))
+            if (Sashtiyat(otgore.Ime, ime))
             {
                 break;
             }
@@ -208,8 +259,9 @@ public static class HtmlSanitizer
         string vhod,
         int nachalo,
         StringBuilder izhod,
-        Stack<string> otvoreni,
-        HashSet<string> razresheni)
+        Stack<Otvoren> otvoreni,
+        HashSet<string> razresheni,
+        bool zaProdukt)
     {
         var sled = ImeNaEtiket(vhod, nachalo + 1, out var ime);
 
@@ -235,7 +287,7 @@ public static class HtmlSanitizer
             return prodalzhava;
         }
 
-        if (string.Equals(ime, Snimka, StringComparison.OrdinalIgnoreCase))
+        if (Sashtiyat(ime, Snimka))
         {
             DobaviSnimka(atributi, izhod);
 
@@ -254,9 +306,29 @@ public static class HtmlSanitizer
             return prodalzhava;
         }
 
-        izhod.Append('<').Append(ime.ToLowerInvariant());
+        ime = ime.ToLowerInvariant();
 
-        if (string.Equals(ime, "a", StringComparison.OrdinalIgnoreCase)
+        var stil = zaProdukt
+            ? HtmlStyle.Clean(ime, WebUtility.HtmlDecode(atributi.GetValueOrDefault("style")))
+            : null;
+
+        if (ime == Span && stil is null)
+        {
+            // Без цвят `span` не значи нищо. Помни се като паднал: иначе неговият
+            // затварящ етикет би затворил външния, който има цвят.
+            otvoreni.Push(new Otvoren(ime, Padnal: true));
+
+            return prodalzhava;
+        }
+
+        izhod.Append('<').Append(ime);
+
+        if (stil is not null)
+        {
+            izhod.Append(" style=\"").Append(stil).Append('"');
+        }
+
+        if (ime == "a"
             && atributi.TryGetValue("href", out var adres)
             && BezopasenAdres(adres))
         {
@@ -264,16 +336,23 @@ public static class HtmlSanitizer
                 .Append(WebUtility.HtmlEncode(WebUtility.HtmlDecode(adres)))
                 .Append('"');
 
-            // Връзка от описание води навън. `noopener` затваря достъпа до
-            // прозореца, `nofollow` не предава класиране на чужда страница.
-            izhod.Append(" rel=\"nofollow noopener\"");
+            // Навън: `noopener` затваря достъпа до прозореца, `nofollow` не
+            // предава класиране на чужда страница. Към нашите страници няма
+            // `rel`: с него магазинът би казал на Google да не ги следва.
+            if (!EVatreshen(adres))
+            {
+                izhod.Append(" rel=\"nofollow noopener\"");
+            }
         }
 
         izhod.Append('>');
-        otvoreni.Push(ime.ToLowerInvariant());
+        otvoreni.Push(new Otvoren(ime, Padnal: false));
 
         return prodalzhava;
     }
+
+    private static bool Sashtiyat(string edno, string drugo) =>
+        string.Equals(edno, drugo, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Снимката излиза само с адреса и текста си. При лош адрес пада цялата:
@@ -477,6 +556,20 @@ public static class HtmlSanitizer
         return OtMrezhataIliPat(izchisten)
             || izchisten.StartsWith('#')
             || izchisten.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Страница от магазина или място в същата страница. „//“ и „/\“ са чужд
+    /// сайт: браузърът ги чете като „https://“.
+    /// </summary>
+    private static bool EVatreshen(string adres)
+    {
+        var izchisten = Izchisten(adres);
+
+        return izchisten.StartsWith('#')
+            || (izchisten.StartsWith('/')
+                && !izchisten.StartsWith("//", StringComparison.Ordinal)
+                && !izchisten.StartsWith("/\\", StringComparison.Ordinal));
     }
 
     /// <summary>

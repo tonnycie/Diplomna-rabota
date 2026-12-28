@@ -25,6 +25,9 @@ public enum ProductSection
     /// <summary>18 обърнато. „Подходящо за“ — за самия консуматив.</summary>
     FitsWith,
 
+    /// <summary>„От по-висок клас“: избраното на ръка предложение (Р212).</summary>
+    Upsells,
+
     /// <summary>19. Алтернативи.</summary>
     Alternatives,
 }
@@ -38,6 +41,7 @@ public enum ProductSection
 /// <param name="CompatibleCount">Колко консуматива са закачени за продукта.</param>
 /// <param name="FitsWithCount">За колко продукта е подходящ той самият.</param>
 /// <param name="AlternativeCount">Колко алтернативи е намерила заявката.</param>
+/// <param name="UpsellCount">Колко карти има „От по-висок клас“ (Р212).</param>
 public readonly record struct ProductFacts(
     ProductKind Kind,
     bool HasVariantAxes,
@@ -46,7 +50,8 @@ public readonly record struct ProductFacts(
     bool HasAxisHelp,
     int CompatibleCount,
     int FitsWithCount,
-    int AlternativeCount);
+    int AlternativeCount,
+    int UpsellCount);
 
 /// <summary>
 /// Матрицата „секция × тип продукт“ (глава 11.3 от проучването), като чиста
@@ -109,8 +114,8 @@ public static class ProductSections
         // консуматива — патронче не се гравира.
         ProductSection.Engraving => kind is not ProductKind.Consumable,
 
-        // Акценти, алтернативи: всички типове.
-        ProductSection.Highlights or ProductSection.Alternatives => true,
+        // Акценти, по-висок клас, алтернативи: всички типове.
+        ProductSection.Highlights or ProductSection.Upsells or ProductSection.Alternatives => true,
 
         // Помощ при избора: при луксозния инструмент (перото) и при
         // консуматива (съвместимостта). При останалите няма какво да се
@@ -141,6 +146,7 @@ public static class ProductSections
         ProductSection.ChoiceHelp => fakti.HasAxisHelp,
         ProductSection.Compatible => fakti.CompatibleCount > 0,
         ProductSection.FitsWith => fakti.FitsWithCount > 0,
+        ProductSection.Upsells => fakti.UpsellCount > 0,
         ProductSection.Alternatives => fakti.AlternativeCount > 0,
         _ => false,
     };

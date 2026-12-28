@@ -1,3 +1,4 @@
+using Pero.Application.Catalog;
 using Pero.Application.Common.Models;
 
 namespace Pero.Application.Carts;
@@ -10,7 +11,7 @@ namespace Pero.Application.Carts;
 /// анонимен посетител има свой запис в базата. Услугата не знае нищо за
 /// бисквитки и токени — контролерът ги превръща в собственик.
 ///
-/// Всеки метод връща ЦЯЛАТА количка (Р102). Отделен лек отговор за брояча би
+/// Всяка операция връща ЦЯЛАТА количка (Р102). Отделен лек отговор за брояча би
 /// значел второ пресмятане на същите числа и два повода те да се разминат.
 /// </summary>
 public interface ICartService
@@ -20,6 +21,15 @@ public interface ICartService
     /// през `/kolichka`, оставя ред в базата. Връща празен изглед.
     /// </summary>
     Task<Result<CartView>> GetAsync(
+        CartOwner owner,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// „Допълни поръчката“ (Р213). Отделно от <see cref="CartView"/>: предложенията
+    /// не са част от количката и не се смятат при всяко нейно действие. И те, като
+    /// четенето, не създават запис.
+    /// </summary>
+    Task<IReadOnlyList<CatalogCard>> SuggestionsAsync(
         CartOwner owner,
         CancellationToken cancellationToken = default);
 

@@ -40,6 +40,10 @@ export interface VariantPriceHistoryItem {
   price: number;
   salePrice: number | null;
   changedByUserId: string | null;
+
+  /** Записаният период. Празен е и при ред отпреди Р203. */
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
 }
 
 export interface VariantAxisInput {

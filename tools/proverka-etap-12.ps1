@@ -207,6 +207,7 @@ JOIN (
     GROUP BY i.ProductVariantId
 ) r ON r.ProductVariantId = v.Id;
 
+DELETE FROM StockMovements WHERE OrderId IN (SELECT Id FROM Orders WHERE Email LIKE '$PREFIKS-%');
 DELETE FROM CouponRedemptions WHERE OrderId IN (SELECT Id FROM Orders WHERE Email LIKE '$PREFIKS-%');
 DELETE FROM IdempotencyKeys WHERE OrderId IN (SELECT Id FROM Orders WHERE Email LIKE '$PREFIKS-%');
 DELETE FROM OrderItems WHERE OrderId IN (SELECT Id FROM Orders WHERE Email LIKE '$PREFIKS-%');

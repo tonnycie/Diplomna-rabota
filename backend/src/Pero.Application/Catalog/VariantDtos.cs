@@ -31,7 +31,12 @@ public record VariantPriceHistoryItem(
     DateTimeOffset ChangedAt,
     decimal Price,
     decimal? SalePrice,
-    Guid? ChangedByUserId);
+    Guid? ChangedByUserId,
+
+    // Записаният период (Р203). Празен е и при ред отпреди M0020: тогава никой
+    // не го е пазил.
+    DateTimeOffset? SaleStartsAt,
+    DateTimeOffset? SaleEndsAt);
 
 /// <summary>Една ос в заявката: атрибутът и стойността по него.</summary>
 public record VariantAxisInput(Guid AttributeId, Guid AttributeValueId);

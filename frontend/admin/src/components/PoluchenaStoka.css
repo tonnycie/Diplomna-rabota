@@ -1,0 +1,9 @@
+.poluchena .forma__dve {
+  align-items: end;
+}
+
+/* Подравнени отдолу са само докато няма отказ: иначе съобщението под едното поле
+   избутва другото. */
+.poluchena .forma__dve:has(.forma__greshka) {
+  align-items: start;
+}

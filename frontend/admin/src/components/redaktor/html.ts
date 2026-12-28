@@ -1,0 +1,143 @@
+import { patVMagazina } from '../../vitrina';
+
+/*
+ * HTML-ът на влизане в редактора и на излизане от него. Чисти функции, без TipTap.
+ *
+ * Списъкът с позволеното е на сървъра (`HtmlSanitizer`, Р196). Тук се пази само
+ * едно: излезлото от редактора да мине през него непроменено.
+ */
+
+/** Адресите, които пуска `HtmlSanitizer.BezopasenAdres`. TipTap сам пуска и `tel:`, и `ftp:`. */
+export function dobarAdres(adres: string | undefined): boolean {
+  return /^(https?:\/\/|mailto:|\/|#)/i.test((adres ?? '').replace(/[\s\u0000-\u001f]/g, ''));
+}
+
+/** Схема като „tel:“. „pero.bg:8080“ и „localhost:5173“ са адрес с порт. */
+const SHEMA = /^(?![^/:]*\.[^/:]*:\d)(?!localhost:\d)[a-z][a-z0-9+.-]*:/i;
+
+/** Какво пише, когато `opraviAdres` не познае адреса. */
+export const LOSH_ADRES =
+  'Адресът започва с https://, с mailto: или с „/“ за страница от магазина.';
+
+/**
+ * Написаното в полето „Адрес“ като адрес за връзка, или null, когато не е такъв.
+ * Човекът пише „pero.bg/x“ и имейл, а не пълния им вид.
+ */
+export function opraviAdres(napisano: string): string | null {
+  const adres = napisano.trim();
+
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(adres)) {
+    return `mailto:${adres}`;
+  }
+
+  if (/^(\/|#|mailto:.)/i.test(adres)) {
+    return adres;
+  }
+
+  if (/^https?:\/\//i.test(adres)) {
+    return URL.canParse(adres) ? patVMagazina(adres) : null;
+  }
+
+  // Без схема е сайт само ако прилича на такъв: „pero“ и „виж тук“ не са.
+  const sait = `https://${adres}`;
+
+  return !SHEMA.test(adres) && /^(localhost|[^\s/]+\.[^\s/]+)/i.test(adres)
+    && !/\s/.test(adres) && URL.canParse(sait)
+    ? patVMagazina(sait)
+    : null;
+}
+
+const platno = document.createElement('canvas').getContext('2d');
+
+/** Всеки цвят, който браузърът разбира, като `#rrggbb`. Непознатият и прозрачният дават null. */
+export function kamHex(cvyat: string): string | null {
+  if (!platno || cvyat === '' || !CSS.supports('color', cvyat)) {
+    return null;
+  }
+
+  platno.fillStyle = cvyat;
+
+  return /^#[0-9a-f]{6}$/.test(platno.fillStyle) ? platno.fillStyle : null;
+}
+
+const MARKER = '<div data-poveche=""></div>';
+
+/** ProseMirror не вижда коментари, затова маркерът влиза в редактора като елемент. */
+export function vRedaktora(html: string): string {
+  return html.replace(/<!--\s*more\s*-->/g, MARKER);
+}
+
+/**
+ * Онова, което отива на сървъра: маркерът е коментар, цветът е `#rrggbb` (Chrome го дава като
+ * `rgb(…)`), а празният абзац накрая, който добавя TipTap, го няма.
+ */
+export function otRedaktora(html: string): string {
+  const dvoyka = (chislo: string) => Number(chislo).toString(16).padStart(2, '0');
+
+  return html
+    .replaceAll(MARKER, '<!--more-->')
+    .replace(
+      /(<span style="color: )rgb\((\d+), (\d+), (\d+)\)/g,
+      (_, predi: string, r: string, g: string, b: string) =>
+        `${predi}#${dvoyka(r)}${dvoyka(g)}${dvoyka(b)}`,
+    )
+    .replace(/(<p[^>]*><\/p>)+$/, '');
+}
+
+/** Кое се чете и под какво име го търси TipTap. */
+const OSTAVAT = [
+  ['font-weight', 'font-weight'],
+  ['font-style', 'font-style'],
+  ['text-decoration-line', 'text-decoration'],
+] as const;
+
+/**
+ * Поставеното отвън пази удебеляване, наклон и зачертаване, но не и чуждите цветове и
+ * подравняване. Копираното от наш редактор остава цяло.
+ */
+export function chistoPostavyane(html: string): string {
+  if (html.includes('data-pm-slice')) {
+    return html;
+  }
+
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+
+  // Таблицата не се пази. Без интервала „Тегло“ и „20 г“ от съседни клетки се слепват.
+  for (const kletka of body.querySelectorAll('td, th')) {
+    kletka.append(' ');
+  }
+
+  for (const element of body.querySelectorAll<HTMLElement>('[style]')) {
+    // Заглавието е дебело само по себе си: сайтовете го казват и в `style`.
+    const pazi = /^H[1-6]$/.test(element.tagName) ? [] : OSTAVAT;
+    const stil = pazi.map(([ot, kato]) => [kato, element.style.getPropertyValue(ot)] as const);
+
+    // Google Docs огражда всичко в `<b style="font-weight:normal">`.
+    if (element.matches('b, strong') && /^(normal|[1-4]00)$/.test(element.style.fontWeight)) {
+      element.replaceWith(...element.childNodes);
+      continue;
+    }
+
+    element.removeAttribute('style');
+
+    for (const [ime, stoynost] of stil) {
+      element.style.setProperty(ime, stoynost);
+    }
+  }
+
+  return body.innerHTML;
+}
+
+/**
+ * Само за таба „Код“: всеки блок е на свой ред. Точката губи своя `<p>`, но само
+ * когато в нея няма друго: точка с вложен списък остава цяла.
+ */
+export function naRedove(html: string): string {
+  return html
+    .replace(/<li><p>((?:(?!<\/?p[ >]).)*)<\/p><\/li>/g, '<li>$1</li>')
+    .replace(
+      /(<\/(?:p|h[1-6]|ul|ol|li|blockquote)>|<hr ?\/?>|<!--more-->|<(?:ul|ol|blockquote)>)(?!\n|<\/li>)/g,
+      '$1\n',
+    )
+    .trim();
+}

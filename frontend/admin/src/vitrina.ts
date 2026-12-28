@@ -42,3 +42,22 @@ export function kamKategoriya(slug: string): string {
 export function kamFayl(url: string): string {
   return `${OSNOVA}${url}`;
 }
+
+/** Адрес от описание, отворен от панела: „/marka/pero“ е страница от магазина, не оттук. */
+export function adresZaOtvaryane(adres: string): string {
+  return /^\/(?![/\\])/.test(adres) ? `${OSNOVA}${adres}` : adres;
+}
+
+/**
+ * Пълен адрес на нашия магазин като път: „/marka/pero“. Записан цял, той би сочил
+ * към разработката и след качването, а и сървърът би го броил за чужд сайт (Р196).
+ * Чуждият адрес се връща какъвто е.
+ */
+export function patVMagazina(adres: string): string {
+  if (new URL(adres).host !== new URL(OSNOVA).host) {
+    return adres;
+  }
+
+  // Една черта отпред, колкото и да са: с две браузърът чете чужд сайт.
+  return adres.replace(/^https?:\/\/[^/?#]*\/*/i, '/');
+}

@@ -1,0 +1,64 @@
+/* С два класа: иначе кой от двата файла е последен, решава билдът. */
+.prod-strana__telo.prod-nal {
+  gap: 10px;
+}
+
+.prod-nal__chisla {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  margin: 0;
+}
+
+.prod-nal__red {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prod-nal__red dt {
+  color: var(--ink2);
+}
+
+.prod-nal__red dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Първото е това, което клиентът може да купи. */
+.prod-nal__red:first-child dt {
+  color: var(--ink);
+}
+
+.prod-nal__sastoyanie {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.prod-nal__sastoyanie::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  content: '';
+}
+
+.prod-nal__sastoyanie--malko::before {
+  background: var(--gold);
+}
+
+.prod-nal__sastoyanie--nyama::before {
+  background: var(--error);
+}
+
+.prod-nal__data {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+}

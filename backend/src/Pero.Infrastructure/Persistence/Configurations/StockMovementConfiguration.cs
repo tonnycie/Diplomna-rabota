@@ -8,11 +8,16 @@ public class StockMovementConfiguration : IEntityTypeConfiguration<StockMovement
 {
     public void Configure(EntityTypeBuilder<StockMovement> builder)
     {
-        builder.ToTable("StockMovements");
+        // Доставна цена при корекция би влязла в сметка, в която не ѝ е мястото
+        // (Р209), а книгата не се редактира.
+        builder.ToTable("StockMovements", tablica => tablica.HasCheckConstraint(
+            "CK_StockMovements_DostavkaSamoPriPoluchavane",
+            $"[Kind] = '{StockMovementKind.Receipt}' OR ([UnitCost] IS NULL AND [SupplierId] IS NULL)"));
 
         builder.Property(red => red.Kind).HasMaxLength(20).IsRequired();
         builder.Property(red => red.Reason).HasMaxLength(500);
         builder.Property(red => red.UserEmail).HasMaxLength(256);
+        builder.Property(red => red.UnitCost).HasPrecision(18, 2);
 
         // Историята на ЕДИН вариант, най-новото първо — това е заявката на
         // екрана `/sklad/:variantId` и на диалога с движенията.
@@ -45,5 +50,13 @@ public class StockMovementConfiguration : IEntityTypeConfiguration<StockMovement
             .WithMany()
             .HasForeignKey(red => red.OrderId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        // Доставчик с доставки не се трие: редът в книгата би останал без „от
+        // кого“.
+        builder
+            .HasOne<Supplier>()
+            .WithMany()
+            .HasForeignKey(red => red.SupplierId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

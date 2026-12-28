@@ -1,0 +1,23 @@
+/* „Прочети повече“ в описанията (Р197). */
+
+.tekst-poveche {
+  width: 100%;
+}
+
+.tekst-poveche .tekst-html + .tekst-html {
+  margin-top: 1em;
+}
+
+.tekst-poveche__but {
+  min-height: 24px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

@@ -1,5 +1,6 @@
 import { evro } from '@shared/pari';
 
+import type { CenaZaZapis } from '../cenaVPole';
 import { api } from './client';
 import type { PagedResult } from './client';
 
@@ -40,12 +41,85 @@ export interface ProductListItem {
 
   /** Поредният номер. На екрана е „ID“; ключът и адресите са с `id` (Р177). */
   number: number;
+
+  /** `false`: бройките не се следят и `totalStock` не значи нищо (Р207). */
+  tracksStock: boolean;
 }
 
 /** Една липса за публикуване: полето и обяснението. */
 export interface ProductPublishGap {
   field: string;
   message: string;
+}
+
+/**
+ * Една цена за целия продукт (Р201, Р204). Датите са по български ден, за полетата;
+ * моментите са за оставащото време (Р202).
+ */
+export interface ProductPricing {
+  price: number;
+  salePrice: number | null;
+  saleFrom: string | null;
+  saleTo: string | null;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+
+  /** Вариантите сега са с различни цени и записът ще ги изравни. */
+  priceVaries: boolean;
+}
+
+/**
+ * „Инвентар“ на продукт с един вариант (Р205–Р210). Без следене трите числа са `null`:
+ * старото не значи нищо.
+ */
+export interface ProductInventory {
+  variantId: string;
+  sku: string | null;
+  gtin: string | null;
+  mpn: string | null;
+  trackStock: boolean;
+  onShelf: number | null;
+  reserved: number | null;
+  forSale: number | null;
+  lowStockThreshold: number | null;
+
+  /** `InStock` или `OutOfStock`; решава само без следене. */
+  stockStatus: string;
+  expectedOn: string | null;
+}
+
+/** Каквото се праща. Непипаното количество е `null`, а не записаното число. */
+export type ProductInventoryUpdate = Omit<
+  ProductInventory,
+  'variantId' | 'reserved' | 'forSale'
+> & {
+  /** Рафтът, който е стоял на екрана, когато човекът е започнал да го сменя. */
+  seenOnShelf: number | null;
+  reason: string | null;
+};
+
+/** „Доставка“ на продукт с един вариант (Р214). `null` в поле значи „не е мерено“. */
+export interface ProductShipping {
+  variantId: string;
+  weightGrams: number | null;
+  lengthCm: number | null;
+  widthCm: number | null;
+  heightCm: number | null;
+}
+
+/** Тук `null` в поле значи „изчисти го“. */
+export type ProductShippingUpdate = Omit<ProductShipping, 'variantId'>;
+
+/** Кутията „Наличност“. При няколко варианта числата са сборът на активните. */
+export interface ProductStockSummary {
+  tracked: boolean;
+  state: 'InStock' | 'Low' | 'OutOfStock';
+  variantCount: number;
+  forSale: number | null;
+  reserved: number | null;
+  onShelf: number | null;
+  soldLast30Days: number;
+  expectedOn: string | null;
 }
 
 export interface ProductDetail {
@@ -86,6 +160,19 @@ export interface ProductDetail {
 
   createdAt: string;
   updatedAt: string | null;
+
+  /** `null` само при продукт без нито един вариант. */
+  pricing: ProductPricing | null;
+
+  /** Часът на сървъра. Оставащото време се мери спрямо него. */
+  serverNow: string;
+
+  /** `null`, когато вариантите не са точно един (Р208). */
+  inventory: ProductInventory | null;
+  stockSummary: ProductStockSummary;
+
+  /** По същото правило като `inventory` (Р214). */
+  shipping: ProductShipping | null;
 }
 
 export interface ProductCreate {
@@ -119,12 +206,21 @@ export interface ProductCreate {
   copyFromId?: string;
 }
 
-/** Без полетата на първия вариант: той се променя през екрана „Варианти“. */
+/** Без полетата на първия вариант. Цената се променя през `pricing`, за всички наведнъж. */
 export type ProductUpdate = Omit<
   ProductCreate,
   'sku' | 'price' | 'stock' | 'copyFromId'
 > & {
   sortOrder?: number | null;
+
+  /** `null` значи „не пипай цената“ (Р201). Задължително, за да не се забрави. */
+  pricing: CenaZaZapis | null;
+
+  /** `null` значи „не пипай инвентара“ (Р208). Задължително по същата причина. */
+  inventory: ProductInventoryUpdate | null;
+
+  /** `null` значи „не пипай доставката“ (Р214). */
+  shipping: ProductShippingUpdate | null;
 };
 
 /**
@@ -133,8 +229,8 @@ export type ProductUpdate = Omit<
  * изключват според него, затова е поле, което се избира при въвеждането.
  */
 export const VIDOVE_PRODUKTI = [
-  { kod: 'Instrument', etiket: 'A · Луксозен инструмент с вариации' },
-  { kod: 'InstrumentSimple', etiket: 'B · Достъпен инструмент без вариации' },
+  { kod: 'Instrument', etiket: 'A · Луксозен инструмент' },
+  { kod: 'InstrumentSimple', etiket: 'B · Достъпен инструмент' },
   { kod: 'Consumable', etiket: 'C · Консуматив' },
   { kod: 'GiftSet', etiket: 'D · Комплект' },
   { kod: 'Accessory', etiket: 'E · Аксесоар' },

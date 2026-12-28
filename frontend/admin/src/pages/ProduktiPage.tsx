@@ -134,16 +134,20 @@ const KOLONI: (TableColumn<ProductListItem> & { visible: boolean })[] = [
     visible: true,
     sortable: true,
     align: 'right',
-    render: (red) => (
-      <span className={red.belowThreshold ? 'prod-nalichnost--nisko' : undefined}>
-        {red.totalStock}
-        {/* Броят варианти стои до наличността, а не в своя колона: „12 в 6
-            варианта“ е едно изречение, което редакторът чете наведнъж. */}
-        {red.variantCount > 1 && (
-          <span className="prod-varianti"> в {red.variantCount} варианта</span>
-        )}
-      </span>
-    ),
+    render: (red) =>
+      // Без следене `totalStock` е 0, но продуктът може и да се продава (Р207).
+      !red.tracksStock ? (
+        <span className="prod-varianti">не се следи</span>
+      ) : (
+        <span className={red.belowThreshold ? 'prod-nalichnost--nisko' : undefined}>
+          {red.totalStock}
+          {/* Броят варианти стои до наличността, а не в своя колона: „12 в 6
+              варианта“ е едно изречение, което редакторът чете наведнъж. */}
+          {red.variantCount > 1 && (
+            <span className="prod-varianti"> в {red.variantCount} варианта</span>
+          )}
+        </span>
+      ),
   },
   {
     key: PODREDBA_PRODUKTI.price,

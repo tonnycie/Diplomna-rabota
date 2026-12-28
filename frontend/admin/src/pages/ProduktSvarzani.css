@@ -1,0 +1,39 @@
+/* Списъкът е на свой ред, под надписа и полето: името, стрелките и „Махни“ не се събират в
+   ширината на едно поле. Дясното отрицателно поле е мястото на въпросителната, което тук
+   не трябва. */
+.prod-svarz__spisak {
+  flex: 0 0 calc(100% + 38px);
+  margin-right: -38px;
+}
+
+.prod-svarz__deystviya {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.prod-svarz__deystviya .forma__but {
+  padding: 6px 11px;
+  font-size: 13px;
+}
+
+.prod-svarz__nyama {
+  margin: 0;
+  padding-top: 10px;
+  color: var(--ink2);
+}
+
+/* На телефон бутоните слизат под името: до него му остава една дума. */
+@container (width < 420px) {
+  .prod-svarz__spisak > li {
+    flex-wrap: wrap;
+  }
+
+  .prod-svarz__spisak .prod-savmestimost__ime {
+    flex-basis: calc(100% - 52px);
+  }
+
+  .prod-svarz__deystviya {
+    margin-left: auto;
+  }
+}

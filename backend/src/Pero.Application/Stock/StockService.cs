@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Pero.Application.Catalog;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
-using Pero.Domain.Audit;
 using Pero.Domain.Catalog;
 using Pero.Domain.Stock;
 
@@ -11,80 +10,55 @@ namespace Pero.Application.Stock;
 /// <summary>
 /// Складът: четене на наличностите и ръчните движения (Етап 13).
 ///
-/// Движенията от поръчка НЕ минават оттук — те се пишат от `OrderService` и
-/// `OrderAdminService`, вътре в техните транзакции. Тук са само онези, които
-/// човек прави нарочно: корекция и отписване.
-///
-/// Разделението не е произволно. Движение от поръчка без поръчката е
-/// безсмислено и обратно; извикване на отделна услуга би значело втора
-/// транзакция, а втора транзакция значи наличност, свалена без поръчка, в
-/// деня, в който първата падне.
+/// Самата промяна е в <see cref="StockLedger"/>, общ за всички (Р206). Тук са
+/// само онези движения, които човек прави нарочно: корекция, отписване и
+/// получена стока. Поръчката и отказът ползват същата книга вътре в своите
+/// транзакции: движение от поръчка без поръчката е безсмислено и обратно.
 /// </summary>
 public class StockService : IStockService
 {
     private readonly IPeroDbContext _context;
-    private readonly ICurrentUser _tekusht;
-    private readonly IAuditLog _dnevnik;
-    private readonly IDateTime _clock;
+    private readonly StockLedger _kniga;
 
-    public StockService(
-        IPeroDbContext context,
-        ICurrentUser tekusht,
-        IAuditLog dnevnik,
-        IDateTime clock)
+    public StockService(IPeroDbContext context, StockLedger kniga)
     {
         _context = context;
-        _tekusht = tekusht;
-        _dnevnik = dnevnik;
-        _clock = clock;
+        _kniga = kniga;
     }
 
     public async Task<StockPage> ListAsync(
         StockFilters filtri,
         CancellationToken cancellationToken = default)
     {
-        var zayavka =
-            from variant in _context.ProductVariants.AsNoTracking()
-            join produkt in _context.Products.AsNoTracking()
-                on variant.ProductId equals produkt.Id
-
-            // Продуктът в кошчето и изчерпаният не се продават и не се броят
-            // (Р173, Р178). Книгата на движенията им обаче остава: тя обяснява
-            // минали числа.
-            where produkt.Status != ProductStatus.Trashed
-                && produkt.Status != ProductStatus.Discontinued
-            select new
-            {
-                variant.Id,
-                variant.ProductId,
-                ProduktIme = produkt.Name,
-                ProduktSlug = produkt.Slug,
-                variant.Sku,
-                variant.Stock,
-                variant.LowStockThreshold,
-                variant.IsActive,
-            };
+        // Продуктът в кошчето и изчерпаният не се продават и не се броят
+        // (Р173, Р178). Книгата на движенията им обаче остава: тя обяснява
+        // минали числа. Изключен вариант също не се брои на рафта (Р211).
+        var zayavka = _context.ProductVariants
+            .AsNoTracking()
+            .Where(VariantsInUse.VUpotreba)
+            .Where(variant => variant.Product!.Status != ProductStatus.Trashed
+                && variant.Product.Status != ProductStatus.Discontinued);
 
         if (!string.IsNullOrWhiteSpace(filtri.Tarsene))
         {
-            var tarsene = filtri.Tarsene.Trim();
+            var tarsene = $"%{filtri.Tarsene.Trim()}%";
 
-            zayavka = zayavka.Where(red =>
-                EF.Functions.Like(red.ProduktIme, $"%{tarsene}%")
-                || (red.Sku != null && EF.Functions.Like(red.Sku, $"%{tarsene}%")));
+            zayavka = zayavka.Where(variant =>
+                EF.Functions.Like(variant.Product!.Name, tarsene)
+                || (variant.Sku != null && EF.Functions.Like(variant.Sku, tarsene)));
         }
 
         // Двата филтъра се ПРЕСИЧАТ, не се обединяват: „под прага и изчерпан“
-        // е изчерпан с праг, а не всичко от двете.
+        // е изчерпан с праг, а не всичко от двете. „Изчерпан“ е „не може да се
+        // купи“ (Р207), значи и вариант без следене, спрян със статуса.
         if (filtri.SamoIzcherpani)
         {
-            zayavka = zayavka.Where(red => red.Stock <= 0);
+            zayavka = zayavka.Where(StockAvailability.Neprodavaem);
         }
 
         if (filtri.SamoPodPraga)
         {
-            zayavka = zayavka.Where(red =>
-                red.LowStockThreshold != null && red.Stock <= red.LowStockThreshold);
+            zayavka = zayavka.Where(StockAvailability.PodPragaSi);
         }
 
         var obshto = await zayavka.CountAsync(cancellationToken);
@@ -92,41 +66,19 @@ public class StockService : IStockService
         var stranica = Math.Max(filtri.Page, 1);
         var golemina = Math.Clamp(filtri.PageSize, 1, 200);
 
-        var redove = await zayavka
-            .OrderBy(red => red.Stock)
-            .ThenBy(red => red.ProduktIme)
-            .ThenBy(red => red.Sku)
+        // Без следене най-отдолу и без старото число: то не бива да ги подрежда.
+        var idta = await zayavka
+            .OrderByDescending(variant => variant.TrackStock)
+            .ThenBy(variant => variant.TrackStock ? variant.Stock : 0)
+            .ThenBy(variant => variant.Product!.Name)
+            .ThenBy(variant => variant.Sku)
             .Skip((stranica - 1) * golemina)
             .Take(golemina)
+            .Select(variant => variant.Id)
             .ToListAsync(cancellationToken);
 
-        var etiketi = await VariantLabels.ZaVariantiteAsync(
-            _context,
-            redove.Select(red => red.Id).ToList(),
-            cancellationToken);
-
-        var izgledi = redove
-            .Select(red =>
-            {
-                var fakti = new NalichnostFakti(red.Sku, red.Stock, red.LowStockThreshold);
-
-                return new StockRow(
-                    red.Id,
-                    red.ProductId,
-                    red.ProduktIme,
-                    red.ProduktSlug,
-                    etiketi.GetValueOrDefault(red.Id),
-                    red.Sku,
-                    red.Stock,
-                    red.LowStockThreshold,
-                    red.IsActive,
-                    LowStock.PodPraga(fakti),
-                    LowStock.Izcherpan(fakti),
-                    LowStock.Speshnost(fakti));
-            })
-            .ToList();
-
-        return new StockPage(izgledi, obshto, stranica, golemina);
+        return new StockPage(
+            await RedoveAsync(idta, cancellationToken), obshto, stranica, golemina);
     }
 
     public async Task<IReadOnlyList<StockMovementView>> MovementsAsync(
@@ -141,6 +93,9 @@ public class StockService : IStockService
             join porachka in _context.Orders.AsNoTracking()
                 on dvizhenie.OrderId equals porachka.Id into porachki
             from porachka in porachki.DefaultIfEmpty()
+            join edin in _context.Suppliers.AsNoTracking()
+                on dvizhenie.SupplierId equals edin.Id into dostavchici
+            from dostavchik in dostavchici.DefaultIfEmpty()
             orderby dvizhenie.CreatedAt descending, dvizhenie.Id descending
             select new StockMovementView(
                 dvizhenie.Id,
@@ -151,7 +106,9 @@ public class StockService : IStockService
                 dvizhenie.OrderId,
                 porachka != null ? porachka.Number : null,
                 dvizhenie.UserEmail,
-                dvizhenie.CreatedAt);
+                dvizhenie.CreatedAt,
+                dvizhenie.UnitCost,
+                dostavchik != null ? dostavchik.Name : null);
 
         return await redove.Take(200).ToListAsync(cancellationToken);
     }
@@ -162,12 +119,8 @@ public class StockService : IStockService
         CancellationToken cancellationToken = default) =>
         PrimeniAsync(
             productVariantId,
-            nalichnost => StockMovementRules.SmetniKorekciya(
-                nalichnost,
-                request.NewStock,
-                request.Reason),
-            StockMovementKind.Adjustment,
-            request.Reason,
+            nivo => _kniga.PrebroyAsync(
+                nivo, request.NewStock, request.SeenOnShelf, request.Reason, cancellationToken),
             cancellationToken);
 
     public Task<Result<StockRow>> WriteOffAsync(
@@ -176,40 +129,81 @@ public class StockService : IStockService
         CancellationToken cancellationToken = default) =>
         PrimeniAsync(
             productVariantId,
-            nalichnost => StockMovementRules.Smetni(new DvizhenieFakti(
-                StockMovementKind.Writeoff,
-                request.Quantity,
-                nalichnost,
-                request.Reason)),
-            StockMovementKind.Writeoff,
-            request.Reason,
+            nivo => _kniga.OtpishiAsync(
+                nivo, request.Quantity, request.Reason, cancellationToken),
             cancellationToken);
+
+    public Task<Result<StockRow>> ReceiveAsync(
+        Guid productVariantId,
+        ReceiveStockRequest request,
+        CancellationToken cancellationToken = default) =>
+        PrimeniAsync(
+            productVariantId,
+            async nivo =>
+            {
+                // Доставчикът е след варианта, никога преди него: две доставки от
+                // един нов доставчик иначе се чакат взаимно.
+                var (nameren, dostavchik) = await DostavchikatAsync(request, cancellationToken);
+
+                if (!nameren)
+                {
+                    return Result<StockLevel>.Failure(
+                        "stock.supplier_not_found", "Няма такъв доставчик.");
+                }
+
+                var polucheno = await _kniga.PoluchiAsync(
+                    nivo,
+                    request.Quantity,
+                    new StockDelivery(request.UnitCost, dostavchik),
+                    request.Note,
+                    cancellationToken);
+
+                if (polucheno.Succeeded)
+                {
+                    // Очакваното е дошло. Следващата дата се въвежда наново.
+                    await _context.ProductVariants
+                        .Where(red => red.Id == productVariantId)
+                        .ExecuteUpdateAsync(
+                            red => red.SetProperty(x => x.ExpectedOn, (DateOnly?)null),
+                            cancellationToken);
+                }
+
+                return polucheno;
+            },
+            cancellationToken);
+
+    public async Task<IReadOnlyList<SupplierItem>> SuppliersAsync(
+        CancellationToken cancellationToken = default) =>
+        await _context.Suppliers
+            .AsNoTracking()
+            .OrderBy(dostavchik => dostavchik.Name)
+            .Select(dostavchik => new SupplierItem(dostavchik.Id, dostavchik.Name))
+            .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<LowStockRow>> LowStockAsync(
         CancellationToken cancellationToken = default)
     {
         // Изключените варианти не влизат: търговецът ги е спрял нарочно и
-        // напомняне за тях е шум. Изчерпаните БЕЗ праг също не влизат —
-        // вариант без праг не се следи (Р150). Продуктите в кошчето и
-        // изчерпаните пропадат по същата причина като изключените (Р173, Р178);
-        // оттук идва и дневното писмо.
-        var redove = await (
-            from variant in _context.ProductVariants.AsNoTracking()
-            join produkt in _context.Products.AsNoTracking()
-                on variant.ProductId equals produkt.Id
-            where produkt.Status != ProductStatus.Trashed
-                && produkt.Status != ProductStatus.Discontinued
-                && variant.IsActive
-                && variant.LowStockThreshold != null
-                && variant.Stock <= variant.LowStockThreshold
-            select new
+        // напомняне за тях е шум. Изчерпаните БЕЗ праг също не влизат: празен
+        // праг значи „без предупреждение“ (Р150). Вариант без следене няма число,
+        // което да падне под праг (Р207). Продуктите в кошчето и изчерпаните
+        // пропадат по същата причина като изключените (Р173, Р178); оттук идва и
+        // дневното писмо.
+        var redove = await _context.ProductVariants
+            .AsNoTracking()
+            .Where(variant => variant.IsActive
+                && variant.Product!.Status != ProductStatus.Trashed
+                && variant.Product.Status != ProductStatus.Discontinued)
+            .Where(StockAvailability.PodPragaSi)
+            .Select(variant => new
             {
                 variant.Id,
-                produkt.Name,
+                variant.Product!.Name,
                 variant.Sku,
                 variant.Stock,
                 variant.LowStockThreshold,
-            }).ToListAsync(cancellationToken);
+            })
+            .ToListAsync(cancellationToken);
 
         var etiketi = await VariantLabels.ZaVariantiteAsync(
             _context,
@@ -227,105 +221,153 @@ public class StockService : IStockService
     }
 
     /// <summary>
-    /// Общият път на ръчните движения: прочети, провери правилото, запиши
-    /// реда И новата наличност в ЕДНА транзакция.
-    ///
-    /// Вариантът се чете СЪС следене (без `AsNoTracking`), защото се променя;
-    /// правилото се смята върху прочетената стойност, а не върху подадена
-    /// отвън — подадената може да е остаряла с няколко секунди, точно колкото
-    /// трае отварянето на диалога.
+    /// Избраният, намереният по име или новият доставчик. `Nameren` е `false` само
+    /// при непознат идентификатор; без доставчик е законно.
+    /// </summary>
+    private async Task<(bool Nameren, Guid? Id)> DostavchikatAsync(
+        ReceiveStockRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.SupplierId is { } izbran)
+        {
+            return (
+                await _context.Suppliers.AnyAsync(red => red.Id == izbran, cancellationToken),
+                izbran);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.NewSupplierName))
+        {
+            return (true, null);
+        }
+
+        var ime = request.NewSupplierName.Trim();
+
+        if (await PoImeAsync(ime, cancellationToken) is { } sashtestvuvasht)
+        {
+            return (true, sashtestvuvasht);
+        }
+
+        var nov = new Supplier { Id = Guid.CreateVersion7(), Name = ime };
+
+        _context.Suppliers.Add(nov);
+
+        try
+        {
+            // Записва се веднага, за да се види тук, а не в края, дали някой друг
+            // не го е създал в същия миг. Транзакцията остава отворена.
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return (true, nov.Id);
+        }
+        catch (DbUpdateException)
+        {
+            // Излиза от следените: иначе следващият запис пак би го опитал.
+            _context.Suppliers.Remove(nov);
+
+            if (await PoImeAsync(ime, cancellationToken) is { } chuzhd)
+            {
+                return (true, chuzhd);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Сравнението на базата не различава главни и малки букви.</summary>
+    private async Task<Guid?> PoImeAsync(string ime, CancellationToken cancellationToken) =>
+        await _context.Suppliers
+            .Where(dostavchik => dostavchik.Name == ime)
+            .Select(dostavchik => (Guid?)dostavchik.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// Общият път на ръчните движения: заключва варианта, пуска движението и
+    /// записва всичко в ЕДНА транзакция. Отказ я връща цялата.
     /// </summary>
     private async Task<Result<StockRow>> PrimeniAsync(
         Guid productVariantId,
-        Func<int, DvizhenieIzhod> pravilo,
-        string vid,
-        string? prichina,
+        Func<StockLevel, Task<Result<StockLevel>>> dvizhenie,
         CancellationToken cancellationToken)
     {
-        var variant = await _context.ProductVariants
-            .FirstOrDefaultAsync(red => red.Id == productVariantId, cancellationToken);
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
 
-        if (variant is null)
+        var nivo = await _kniga.ZaklyuchiAsync(productVariantId, cancellationToken);
+
+        if (nivo is null)
         {
             return Result<StockRow>.Failure("stock.variant_not_found", "Няма такъв вариант.");
         }
 
-        var izhod = pravilo(variant.Stock);
+        var izhod = await dvizhenie(nivo);
 
-        // Корекция към СЪЩОТО число не е грешка, а липса на промяна: човекът е
-        // преброил склада и числото е съвпаднало. Екранът го предлага попълнено
-        // с текущата наличност, значи „Запази“ без промяна е едно натискане
-        // разстояние — а „Нулево количество“ в червено на място, където всичко
-        // е наред, учи търговеца да не вярва на съобщенията. Отписването на
-        // нула си остава отказ: то е искане, не потвърждение.
-        if (!izhod.Valid
-            && izhod.Kod == StockMovementCodes.ZeroQuantity
-            && vid == StockMovementKind.Adjustment)
+        if (!izhod.Succeeded)
         {
-            return Result<StockRow>.Success(await RedAsync(variant, cancellationToken));
+            return Result<StockRow>.Failure(izhod.Code!, izhod.Error!);
         }
-
-        if (!izhod.Valid)
-        {
-            return Result<StockRow>.Failure(izhod.Kod, izhod.Saobshtenie);
-        }
-
-        var sega = _clock.Now;
-
-        variant.Stock = izhod.NalichnostSled;
-
-        _context.StockMovements.Add(new StockMovement
-        {
-            Id = Guid.CreateVersion7(),
-            ProductVariantId = variant.Id,
-            Kind = vid,
-            Quantity = izhod.Promyana,
-            StockAfter = izhod.NalichnostSled,
-            Reason = prichina?.Trim(),
-            OrderId = null,
-            UserId = _tekusht.UserId,
-            UserEmail = _tekusht.Email,
-            CreatedAt = sega,
-        });
-
-        _dnevnik.Add(
-            vid == StockMovementKind.Writeoff ? AuditActions.StockWrittenOff : AuditActions.StockAdjusted,
-            "product_variant",
-            variant.Id.ToString(),
-            new { variant.Sku, izhod.Promyana, izhod.NalichnostSled, prichina },
-            _tekusht.UserId,
-            _tekusht.Email);
 
         await _context.SaveChangesAsync(cancellationToken);
+        await tranzakciya.CommitAsync(cancellationToken);
 
-        return Result<StockRow>.Success(await RedAsync(variant, cancellationToken));
+        return Result<StockRow>.Success(
+            (await RedoveAsync([productVariantId], cancellationToken))[0]);
     }
 
-    /// <summary>Редът на един вариант, какъвто го чака екранът след действие.</summary>
-    private async Task<StockRow> RedAsync(
-        ProductVariant variant,
+    /// <summary>
+    /// Редовете на избраните варианти, в подадения ред. Наличността и запазеното
+    /// идват от една заявка (Р205).
+    /// </summary>
+    private async Task<IReadOnlyList<StockRow>> RedoveAsync(
+        IReadOnlyList<Guid> idta,
         CancellationToken cancellationToken)
     {
-        var produkt = await _context.Products
+        var varianti = _context.ProductVariants
             .AsNoTracking()
-            .Where(red => red.Id == variant.ProductId)
-            .Select(red => new { red.Name, red.Slug })
-            .FirstAsync(cancellationToken);
+            .Where(variant => idta.Contains(variant.Id));
 
-        var fakti = new NalichnostFakti(variant.Sku, variant.Stock, variant.LowStockThreshold);
+        var opisaniya = await varianti
+            .Select(variant => new
+            {
+                variant.Id,
+                variant.ProductId,
+                variant.Product!.Name,
+                variant.Product.Slug,
+                variant.IsActive,
+            })
+            .ToDictionaryAsync(red => red.Id, cancellationToken);
 
-        return new StockRow(
-            variant.Id,
-            variant.ProductId,
-            produkt.Name,
-            produkt.Slug,
-            await VariantLabels.ZaVariantAsync(_context, variant.Id, cancellationToken),
-            variant.Sku,
-            variant.Stock,
-            variant.LowStockThreshold,
-            variant.IsActive,
-            LowStock.PodPraga(fakti),
-            LowStock.Izcherpan(fakti),
-            LowStock.Speshnost(fakti));
+        var niva = await StockLedger.Nivata(_context, varianti)
+            .ToDictionaryAsync(nivo => nivo.VariantId, cancellationToken);
+
+        var etiketi = await VariantLabels.ZaVariantiteAsync(_context, idta, cancellationToken);
+
+        // Вариант, изтрит между двете заявки, просто отпада от страницата.
+        return [.. idta
+            .Where(id => opisaniya.ContainsKey(id) && niva.ContainsKey(id))
+            .Select(id =>
+            {
+                var opisanie = opisaniya[id];
+                var nivo = niva[id];
+
+                return new StockRow(
+                    id,
+                    opisanie.ProductId,
+                    opisanie.Name,
+                    opisanie.Slug,
+                    etiketi.GetValueOrDefault(id),
+                    nivo.Sku,
+                    StockAvailability.Pokazano(nivo.Facts),
+                    nivo.LowStockThreshold,
+                    opisanie.IsActive,
+                    StockAvailability.PodPraga(nivo.Facts),
+                    !StockAvailability.MozheDaSeKupi(nivo.Facts),
+                    nivo.TrackStock
+                        ? LowStock.Speshnost(new NalichnostFakti(
+                            nivo.Sku, nivo.Stock, nivo.LowStockThreshold))
+                        : double.MaxValue,
+                    nivo.TrackStock ? nivo.Reserved : null,
+                    nivo.TrackStock ? nivo.OnShelf : null,
+                    nivo.TrackStock,
+                    nivo.StockStatus.ToString());
+            })];
     }
 }

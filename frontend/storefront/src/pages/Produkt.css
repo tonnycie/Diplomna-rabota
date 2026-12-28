@@ -346,8 +346,9 @@
   margin-top: 36px;
 }
 
+/* „>“, защото Заглавие 2 от самото описание има свой вид в `tekst-html.css`. */
 .akcenti h2,
-.opisanie h2,
+.opisanie > h2,
 .spec h2,
 .pravno h2,
 .svarzani h2 {

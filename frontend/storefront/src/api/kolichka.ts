@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { evro } from '@shared/pari';
 
 import { apiDelete, apiGet, apiPost, apiPut } from './client';
+import type { Karta } from './katalog';
 
 /**
  * Количката (Етап 10).
@@ -38,8 +40,10 @@ export interface RedVKolichkata {
   engravingPrice: number | null;
   engravingExtraDays: number;
   available: boolean;
+  /** 0 и когато бройките не се следят. Колко може да се вземе, казва `maxQuantity`. */
   stock: number;
   warning: PreduprezhdenieNaReda;
+  maxQuantity: number;
 }
 
 export interface LentaBezplatnaDostavka {
@@ -89,6 +93,19 @@ export function izprazniKolichkata(): Promise<Kolichka> {
   return apiDelete<Kolichka>('/api/cart');
 }
 
+/**
+ * „Допълни поръчката“ (Р213). Сървърът сам знае чия е количката, а продуктите в нея са в
+ * ключа, за да се пита пак, щом те се сменят: само с името махнат ред би оставил старите
+ * предложения.
+ */
+export function usePredlozheniya(produkti: string[]) {
+  return useQuery({
+    queryKey: ['cart', 'suggestions', produkti],
+    queryFn: () => apiGet<Karta[]>('/api/cart/suggestions'),
+    enabled: produkti.length > 0,
+  });
+}
+
 /** Празната количка, за първото рендиране преди отговора. */
 export const PRAZNA_KOLICHKA: Kolichka = {
   items: [],
@@ -120,9 +137,9 @@ export function tekstNaPreduprezhdenie(red: RedVKolichkata): string | null {
     case 'Izcherpan':
       return 'Изчерпан е. Премахни го, за да продължиш.';
     case 'NedostatachnaNalichnost':
-      return red.stock === 1
+      return red.maxQuantity === 1
         ? 'Остава само 1 брой. Намали количеството.'
-        : `Остават само ${red.stock} броя. Намали количеството.`;
+        : `Остават само ${red.maxQuantity} броя. Намали количеството.`;
     case 'PromenenaCena':
       return `Цената се промени от ${evro(red.priceAtAdd)} на ${evro(red.unitPrice)}.`;
     default:

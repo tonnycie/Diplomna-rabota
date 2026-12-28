@@ -1,5 +1,7 @@
 using FluentValidation;
 using Pero.Domain.Catalog;
+using Pero.Domain.Common;
+using Pero.Domain.Stock;
 
 namespace Pero.Application.Catalog;
 
@@ -24,7 +26,7 @@ public class ProductCreateRequestValidator : AbstractValidator<ProductCreateRequ
         RuleFor(request => request.BrandId)
             .NotEqual(Guid.Empty).WithMessage("Марката е задължителна.");
 
-        RuleFor(request => request.ShortDescription).MaximumLength(600);
+        ProveriKratkoto(RuleFor(request => request.ShortDescription));
         RuleFor(request => request.MetaTitle).MaximumLength(200);
         RuleFor(request => request.MetaDescription).MaximumLength(400);
         RuleFor(request => request.ManufacturerName).MaximumLength(300);
@@ -43,6 +45,18 @@ public class ProductCreateRequestValidator : AbstractValidator<ProductCreateRequ
 
         ProveriGravirane(this);
     }
+
+    /// <summary>
+    /// Таванът е върху онова, което ще се види (Р198): човекът вижда думи, не
+    /// етикети, и не може да се съобрази с число, което зависи от удебеляването.
+    /// </summary>
+    internal static void ProveriKratkoto<T>(IRuleBuilder<T, string?> pravilo) =>
+        pravilo
+            .Must(html => HtmlText.Plain(HtmlSanitizer.Clean(html)).Length
+                <= Product.ShortDescriptionMaxLength)
+            .WithMessage(
+                $"Краткото описание е до {Product.ShortDescriptionMaxLength} знака, "
+                + "без да се брои форматирането.");
 
     /// <summary>
     /// Правилата за гравирането. Същото съображение като при мерната единица
@@ -97,7 +111,7 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
         RuleFor(request => request.BrandId)
             .NotEqual(Guid.Empty).WithMessage("Марката е задължителна.");
 
-        RuleFor(request => request.ShortDescription).MaximumLength(600);
+        ProductCreateRequestValidator.ProveriKratkoto(RuleFor(request => request.ShortDescription));
         RuleFor(request => request.MetaTitle).MaximumLength(200);
         RuleFor(request => request.MetaDescription).MaximumLength(400);
         RuleFor(request => request.ManufacturerName).MaximumLength(300);
@@ -111,7 +125,161 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
             .When(request => request.SortOrder != null);
 
         ProductCreateRequestValidator.ProveriGravirane(this);
+
+        When(request => request.Pricing is not null, ProveriCenata);
+        When(request => request.Inventory is not null, ProveriInventara);
+        When(request => request.Shipping is not null, ProveriDostavkata);
     }
+
+    /// <summary>
+    /// „Доставка“ (Р214), с плоски имена на полетата както при цената. Втори знак
+    /// след запетаята е отказ, а не закръгляне: колоната би направила 16,55 на 16,6,
+    /// без никой да е питан.
+    /// </summary>
+    private void ProveriDostavkata()
+    {
+        RuleFor(request => request.Shipping!.WeightGrams)
+            .Must(teglo => teglo is not { } gramove
+                || (gramove is >= 1 and <= CatalogLimits.TegloMaksimumGramove
+                    && decimal.Truncate(gramove) == gramove))
+            .WithMessage("Теглото е в грамове, цяло число от 1 до 999 999.")
+            .OverridePropertyName(nameof(ProductShippingRequest.WeightGrams));
+
+        RuleFor(request => request.Shipping!.LengthCm)
+            .Must(VerenRazmer).WithMessage(GreshenRazmer)
+            .OverridePropertyName(nameof(ProductShippingRequest.LengthCm));
+
+        RuleFor(request => request.Shipping!.WidthCm)
+            .Must(VerenRazmer).WithMessage(GreshenRazmer)
+            .OverridePropertyName(nameof(ProductShippingRequest.WidthCm));
+
+        RuleFor(request => request.Shipping!.HeightCm)
+            .Must(VerenRazmer).WithMessage(GreshenRazmer)
+            .OverridePropertyName(nameof(ProductShippingRequest.HeightCm));
+    }
+
+    private const string GreshenRazmer =
+        "Размерът е в сантиметри, от 0,1 до 999,9, с до един знак след запетаята.";
+
+    private static bool VerenRazmer(decimal? razmer) =>
+        razmer is not { } santimetri
+        || (santimetri is >= 0.1m and <= CatalogLimits.RazmerMaksimumSm
+            && decimal.Round(santimetri, 1) == santimetri);
+
+    /// <summary>
+    /// „Инвентар“ (Р208), с плоски имена на полетата както при цената. Което не
+    /// се ползва, не се и проверява: без следене количеството и причината, при
+    /// следене статусът.
+    /// </summary>
+    private void ProveriInventara()
+    {
+        RuleFor(request => request.Inventory!.Sku)
+            .Must(kod => Dalzhina(kod) <= ProductVariant.SkuMaxLength)
+            .WithMessage($"Кодът е до {ProductVariant.SkuMaxLength} знака.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.Sku));
+
+        RuleFor(request => request.Inventory!.Gtin)
+            .Cascade(CascadeMode.Stop)
+            .Must(gtin => Proveren(gtin) != GtinCheck.Length)
+            .WithMessage("Баркодът е с 8, 12, 13 или 14 цифри. ISBN се пише с 13.")
+            .Must(gtin => Proveren(gtin) != GtinCheck.CheckDigit)
+            .WithMessage("Последната цифра не излиза. Провери баркода.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.Gtin));
+
+        RuleFor(request => request.Inventory!.Mpn)
+            .Must(nomer => Dalzhina(nomer) <= ProductVariant.MpnMaxLength)
+            .WithMessage($"Номерът е до {ProductVariant.MpnMaxLength} знака.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.Mpn));
+
+        When(request => request.Inventory!.TrackStock, () =>
+        {
+            RuleFor(request => request.Inventory!.OnShelf)
+                .Must(broy => broy is null || StockLimits.VernoKolichestvo(broy.Value))
+                .WithMessage(StockLimits.KolichestvoSaobshtenie)
+                .OverridePropertyName(nameof(ProductInventoryRequest.OnShelf));
+
+            RuleFor(request => request.Inventory!.Reason)
+                .Must(prichina => Dalzhina(prichina) <= StockLimits.TekstDo)
+                .WithMessage(StockLimits.TekstSaobshtenie)
+                .OverridePropertyName(nameof(ProductInventoryRequest.Reason));
+        }).Otherwise(() =>
+            RuleFor(request => request.Inventory!.StockStatus)
+                .Must(status => Enum.GetNames<StockStatus>().Contains(status, StringComparer.Ordinal))
+                .WithMessage("Избери „В наличност“ или „Изчерпан“.")
+                .OverridePropertyName(nameof(ProductInventoryRequest.StockStatus)));
+
+        RuleFor(request => request.Inventory!.LowStockThreshold)
+            .Must(prag => prag is null or >= 0)
+            .WithMessage("Прагът е нула или повече.")
+            .OverridePropertyName(nameof(ProductInventoryRequest.LowStockThreshold));
+
+        RuleFor(request => request.Inventory!.ExpectedOn)
+            .Must(VerniyatVek).WithMessage(GreshnaGodina)
+            .OverridePropertyName(nameof(ProductInventoryRequest.ExpectedOn));
+    }
+
+    /// <summary>Мери се каквото ще се запише: без интервалите отпред и отзад.</summary>
+    private static int Dalzhina(string? tekst) => tekst?.Trim().Length ?? 0;
+
+    private static GtinCheck Proveren(string? napisano) =>
+        Gtin.Izchisti(napisano) is { } gtin ? Gtin.Proveri(gtin) : GtinCheck.Ok;
+
+    /// <summary>
+    /// Цената от „Основни“ (Р201). Имената на грешките са без „Pricing.“: панелът
+    /// прави малка само първата буква и иначе полето не би се намерило.
+    ///
+    /// Всяко правило спира на първата си грешка: под полето има място за една.
+    /// </summary>
+    private void ProveriCenata()
+    {
+        RuleFor(request => request.Pricing!.Price)
+            .Cascade(CascadeMode.Stop)
+            .Must(cena => cena > 0m)
+            .WithMessage("Въведи редовна цена, по-голяма от нула.")
+            .Must(SDveCifri).WithMessage(MnogoCifri)
+            .OverridePropertyName(nameof(ProductPricingRequest.Price));
+
+        RuleFor(request => request.Pricing!.SalePrice)
+            .Cascade(CascadeMode.Stop)
+            .Must((request, promo) => promo is not null
+                || request.Pricing is { SaleFrom: null, SaleTo: null })
+            .WithMessage("Въведи промоционална цена или изчисти датите.")
+            .Must(promo => promo is null or > 0m)
+            .WithMessage("Промоционалната цена трябва да е по-голяма от нула.")
+            .Must(SDveCifri).WithMessage(MnogoCifri)
+
+            // Без редовна цена няма с какво да се сравни: отказът е при нея.
+            .Must((request, promo) => promo is null
+                || request.Pricing!.Price is not > 0m
+                || promo < request.Pricing.Price)
+            .WithMessage("Промоционалната цена трябва да е по-ниска от редовната.")
+            .OverridePropertyName(nameof(ProductPricingRequest.SalePrice));
+
+        RuleFor(request => request.Pricing!.SaleFrom)
+            .Must(VerniyatVek).WithMessage(GreshnaGodina)
+            .OverridePropertyName(nameof(ProductPricingRequest.SaleFrom));
+
+        RuleFor(request => request.Pricing!.SaleTo)
+            .Cascade(CascadeMode.Stop)
+            .Must(VerniyatVek).WithMessage(GreshnaGodina)
+            .Must((request, kray) => !VerniyatVek(request.Pricing!.SaleFrom)
+                || kray is null
+                || request.Pricing.SaleFrom is not { } nachalo
+                || kray >= nachalo)
+            .WithMessage("Краят е преди началото.")
+            .OverridePropertyName(nameof(ProductPricingRequest.SaleTo));
+    }
+
+    private const string MnogoCifri = "Цената е с най-много две цифри след запетаята.";
+
+    private const string GreshnaGodina = "Провери годината.";
+
+    /// <summary>Базата пази стотинки: третата цифра би се закръглила мълчаливо.</summary>
+    private static bool SDveCifri(decimal? cena) =>
+        cena is not { } suma || decimal.Round(suma, 2) == suma;
+
+    /// <summary>„27“ в полето за година пристига като 0027.</summary>
+    private static bool VerniyatVek(DateOnly? data) => data is null or { Year: >= 2020 and <= 2100 };
 }
 
 public class ProductTrashRequestValidator : AbstractValidator<ProductTrashRequest>

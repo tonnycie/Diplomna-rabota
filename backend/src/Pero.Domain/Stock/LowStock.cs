@@ -2,7 +2,7 @@ namespace Pero.Domain.Stock;
 
 /// <param name="Sku">Артикулният номер — онова, по което човек търси в склада.</param>
 /// <param name="Nalichnost">Колко бройки има сега.</param>
-/// <param name="Prag">Прагът на варианта; `null` значи „не се следи“.</param>
+/// <param name="Prag">Прагът на варианта; `null` значи „без предупреждение“.</param>
 public readonly record struct NalichnostFakti(
     string? Sku,
     int Nalichnost,
@@ -13,8 +13,9 @@ public readonly record struct NalichnostFakti(
 ///
 /// Прагът е на ВАРИАНТА (`LowStockThreshold`, от Етап 5), не общ за магазина:
 /// един брой от писалка за 300 € е нормално, един брой от патрончета за 3 € е
-/// пропуск. Вариант без праг не се следи — това е изричен избор на търговеца,
-/// а не липса на настройка.
+/// пропуск. Вариант без праг не иска внимание — това е изричен избор на
+/// търговеца, а не липса на настройка. Дали бройките изобщо се следят, е друг
+/// въпрос и го решава <see cref="StockAvailability"/> (Р207).
 /// </summary>
 public static class LowStock
 {

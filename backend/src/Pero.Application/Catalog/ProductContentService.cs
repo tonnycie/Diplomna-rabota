@@ -432,6 +432,7 @@ public class ProductContentService : IProductContentService
         // Съставен ключ: разлика, не изтриване и създаване наново. Същата
         // причина като при спецификациите и при филтрите на категория.
         Zameni(
+            _context.ProductCompatibility,
             redove.Where(vrazka => vrazka.ProductId == productId).ToList(),
             pasvaNa,
             vrazka => vrazka.CompatibleWithProductId,
@@ -439,9 +440,11 @@ public class ProductContentService : IProductContentService
             {
                 ProductId = productId,
                 CompatibleWithProductId = drug,
-            });
+            },
+            (vrazka, poziciya) => vrazka.SortOrder = poziciya);
 
         Zameni(
+            _context.ProductCompatibility,
             redove.Where(vrazka => vrazka.CompatibleWithProductId == productId).ToList(),
             konsumativi,
             vrazka => vrazka.ProductId,
@@ -449,7 +452,8 @@ public class ProductContentService : IProductContentService
             {
                 ProductId = drug,
                 CompatibleWithProductId = productId,
-            });
+            },
+            (vrazka, poziciya) => vrazka.SortOrder = poziciya);
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -457,24 +461,126 @@ public class ProductContentService : IProductContentService
             await SavmestimiAsync(productId, cancellationToken));
     }
 
+    // --- Свързани продукти --------------------------------------------------
+
+    public async Task<Result<ProductLinksResult>> LinksAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<ProductLinksResult>.Failure("product.not_found", "Няма такъв продукт.");
+        }
+
+        return Result<ProductLinksResult>.Success(
+            await VrazkiteAsync(productId, cancellationToken));
+    }
+
+    public async Task<Result<ProductLinksResult>> SetLinksAsync(
+        Guid productId,
+        ProductLinksRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<ProductLinksResult>.Failure("product.not_found", "Няма такъв продукт.");
+        }
+
+        // Един продукт може да е и в двата списъка (Р212), затова тук няма отказ,
+        // какъвто има при съвместимостта.
+        var drugi = request.Upsells.Concat(request.Complements).Distinct().ToList();
+
+        if (drugi.Contains(productId))
+        {
+            return Result<ProductLinksResult>.Failure(
+                "product.links_invalid", "Продукт не може да сочи към себе си.");
+        }
+
+        var namereni = await _context.Products
+            .Where(red => drugi.Contains(red.Id))
+            .CountAsync(cancellationToken);
+
+        if (namereni != drugi.Count)
+        {
+            return Result<ProductLinksResult>.Failure(
+                "product.links_invalid", "Един от посочените продукти го няма.");
+        }
+
+        var redove = await _context.ProductLinks
+            .Where(vrazka => vrazka.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var (vid, poiskani) in new[]
+        {
+            (ProductLinkKind.Upsell, request.Upsells),
+            (ProductLinkKind.Complement, request.Complements),
+        })
+        {
+            Zameni(
+                _context.ProductLinks,
+                redove.Where(vrazka => vrazka.Kind == vid).ToList(),
+                poiskani,
+                vrazka => vrazka.LinkedProductId,
+                drug => new ProductLink { ProductId = productId, LinkedProductId = drug, Kind = vid },
+                (vrazka, poziciya) => vrazka.SortOrder = poziciya);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<ProductLinksResult>.Success(
+            await VrazkiteAsync(productId, cancellationToken));
+    }
+
+    private async Task<ProductLinksResult> VrazkiteAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var vrazki = await _context.ProductLinks
+            .AsNoTracking()
+            .Where(vrazka => vrazka.ProductId == productId)
+            .OrderBy(vrazka => vrazka.SortOrder)
+            // Копието стои на мястото на оригинала си (Р180), тоест със същото число.
+            // Без втори ключ двете биха се разменяли от четене на четене.
+            .ThenBy(vrazka => vrazka.LinkedProduct!.Number)
+            .Select(vrazka => new { vrazka.Kind, vrazka.LinkedProductId, vrazka.SortOrder })
+            .ToListAsync(cancellationToken);
+
+        var danni = await DanniZaProduktiAsync(
+            vrazki.Select(vrazka => vrazka.LinkedProductId).Distinct().ToList(), cancellationToken);
+
+        IReadOnlyList<CompatibleProductItem> Spisak(ProductLinkKind vid) => Podredi(
+            vrazki
+                .Where(vrazka => vrazka.Kind == vid)
+                .Select(vrazka => (vrazka.LinkedProductId, vrazka.SortOrder))
+                .ToList(),
+            danni);
+
+        return new ProductLinksResult(
+            Spisak(ProductLinkKind.Upsell), Spisak(ProductLinkKind.Complement));
+    }
+
     // --- Помощници --------------------------------------------------------
 
     /// <summary>
     /// Разликата между наличните редове и поисканите ид-та, с подредба по
-    /// реда в списъка. Общо за двете посоки, защото разминаване между тях
-    /// значи списък, който се подрежда в едната посока и не в другата.
+    /// реда в списъка. Общо за двете посоки на съвместимостта и за двата вида
+    /// връзки, защото разминаване между тях значи списък, който се подрежда на
+    /// едното място и не на другото.
     /// </summary>
-    private void Zameni(
-        List<ProductCompatibility> nalichni,
+    private static void Zameni<TVrazka>(
+        DbSet<TVrazka> tablica,
+        List<TVrazka> nalichni,
         IReadOnlyList<Guid> poiskani,
-        Func<ProductCompatibility, Guid> drugata,
-        Func<Guid, ProductCompatibility> nov)
+        Func<TVrazka, Guid> drugata,
+        Func<Guid, TVrazka> nov,
+        Action<TVrazka, int> naMyasto)
+        where TVrazka : class
     {
         var ostavat = poiskani.ToHashSet();
 
         foreach (var vrazka in nalichni.Where(red => !ostavat.Contains(drugata(red))))
         {
-            _context.ProductCompatibility.Remove(vrazka);
+            tablica.Remove(vrazka);
         }
 
         for (var poziciya = 0; poziciya < poiskani.Count; poziciya++)
@@ -483,16 +589,16 @@ public class ProductContentService : IProductContentService
 
             if (veche is not null)
             {
-                veche.SortOrder = poziciya;
+                naMyasto(veche, poziciya);
 
                 continue;
             }
 
             var red = nov(poiskani[poziciya]);
 
-            red.SortOrder = poziciya;
+            naMyasto(red, poziciya);
 
-            _context.ProductCompatibility.Add(red);
+            tablica.Add(red);
         }
     }
 

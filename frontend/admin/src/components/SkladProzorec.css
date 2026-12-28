@@ -1,0 +1,120 @@
+/*
+  Четирите прозореца на склада: „Получена стока“, „Корекция“, „Отписване“ и „Движения“.
+
+  По-едри са от другите диалози в панела: в тях се преписва от фактура и се чете
+  книгата, често прав до рафта. Затова размерите са тук, а не в общия
+  `taks-forma__dialog`. Двата класа са заедно, за да не решава редът, в който се
+  зареждат файловете.
+*/
+
+.taks-forma__dialog.sklad-proz {
+  width: min(700px, 94vw);
+  padding: 28px;
+}
+
+.taks-forma__dialog.sklad-proz h2 {
+  margin-bottom: 10px;
+  font-size: 25px;
+}
+
+.sklad-proz .forma__opisanie {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.sklad-proz__poleta {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 22px;
+}
+
+.sklad-proz .forma__pole {
+  gap: 8px;
+}
+
+.sklad-proz .forma__etiket {
+  font-size: 15.5px;
+}
+
+.sklad-proz .forma__vhod {
+  padding: 13px 15px;
+  font-size: 17px;
+}
+
+.sklad-proz .forma__podskazka,
+.sklad-proz .forma__greshka {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.sklad-proz .forma__but {
+  padding: 12px 24px;
+  font-size: 15.5px;
+}
+
+.sklad-proz .por-deyst {
+  margin: 26px 0 0;
+}
+
+.sklad-proz .taks-forma__dialog-butoni {
+  margin-top: 26px;
+}
+
+/* --- „Движения“ ------------------------------------------------------------ */
+
+.sklad-proz .por-det__redove {
+  margin-top: 16px;
+}
+
+.sklad-proz .por-det__redove td {
+  padding: 14px 12px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.sklad-proz .por-det__redove th {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.sklad-proz .por-det__redove :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.sklad-proz .por-det__redove :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.sklad-proz .por-det__redove .por-det__dyasno {
+  text-align: right;
+}
+
+.sklad-proz .por-sp__drebno {
+  font-size: 14.5px;
+}
+
+@media (max-width: 560px) {
+  .taks-forma__dialog.sklad-proz {
+    padding: 20px 18px;
+  }
+
+  .sklad-proz .por-det__redove :is(th, td) {
+    padding-inline: 4px;
+  }
+
+  .sklad-proz .por-det__redove td {
+    font-size: 15px;
+  }
+
+  /* Само „Защо“ е свободен текст и може да се пренесе насред дума. */
+  .sklad-proz .por-det__redove td:nth-child(2) {
+    overflow-wrap: anywhere;
+  }
+
+  .sklad-proz .por-det__redove th {
+    font-size: 11px;
+    letter-spacing: 0;
+    white-space: normal;
+  }
+}

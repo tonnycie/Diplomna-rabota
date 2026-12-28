@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Audit;
 using Pero.Domain.Common;
@@ -34,6 +35,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     /// Втората е шум: менят се сами при всеки вход или неуспешен опит и биха
     /// задръстили дневника със записи без човешки смисъл. Входът се записва
     /// изрично, с причината си — не през промяната на `LastLoginAt`.
+    /// Последната повтаря друга: `ShortDescriptionText` е смятана от
+    /// `ShortDescription` и всяка промяна би се записвала два пъти (Р198).
     /// Ако ВСИЧКО променено е оттук, записът се пропуска изцяло.
     /// </summary>
     private static readonly HashSet<string> SkritiKoloni = new(StringComparer.Ordinal)
@@ -50,6 +53,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
         "NormalizedEmail",
         "NormalizedUserName",
         "UpdatedAt",
+
+        nameof(Product.ShortDescriptionText),
     };
 
     private static readonly JsonSerializerOptions Nastroyki = new()
@@ -115,6 +120,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductCompatibility> ProductCompatibility => Set<ProductCompatibility>();
 
+    public DbSet<ProductLink> ProductLinks => Set<ProductLink>();
+
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
 
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
@@ -151,6 +158,14 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     /// <summary>Книгата на склада (Етап 13, Р144) — append-only.</summary>
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+
+    public IDbContextTransaction? CurrentTransaction => Database.CurrentTransaction;
+
+    public Task<IDbContextTransaction> BeginTransactionAsync(
+        CancellationToken cancellationToken = default) =>
+        Database.BeginTransactionAsync(cancellationToken);
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

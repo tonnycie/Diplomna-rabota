@@ -46,7 +46,10 @@ export function ZonaNaDeystvieto({ stranica, variant, gravirane, adres }: Props)
     setBroy(1);
   }, [variant.id]);
 
-  const tavan = Math.min(99, Math.max(1, variant.stock));
+  // Таванът идва от сървъра (Р207), не се смята от `stock`: без следене той е 0, а
+  // продуктът се продава. Поне едно, за да има полето законна стойност и при
+  // изчерпан.
+  const tavan = Math.max(1, variant.maxQuantity);
   const mozhe = variant.inStock && !rabota;
 
   async function dobaviSega() {

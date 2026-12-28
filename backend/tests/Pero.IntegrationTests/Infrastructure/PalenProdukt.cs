@@ -96,11 +96,14 @@ public sealed record PalenProdukt(
             packSize = 6,
             isActive = true,
         });
+
+        // Бройките остават, каквито ги е дала матрицата: сменено число е движение в
+        // склада (Р208), а продукт с движение вече има история и не се трие.
         await klient.ZapishiAsync<VariantTyalo>($"/api/variants/{novi[1].Id}", new
         {
             sku = novi[1].Sku,
             price = 899.00m,
-            stock = 2,
+            stock = 4,
             isActive = false,
         });
 

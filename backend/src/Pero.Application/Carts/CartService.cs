@@ -6,6 +6,7 @@ using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 using Pero.Domain.Settings;
+using Pero.Domain.Stock;
 
 using DomainFreeShipping = Pero.Domain.Carts.FreeShipping;
 
@@ -16,17 +17,20 @@ namespace Pero.Application.Carts;
 ///
 /// Всеки изход минава през <see cref="IzgledAsync"/>: петте операции
 /// приключват с четене на цялата количка (Р102), значи няма втори път, по
-/// който число да стигне до екрана.
+/// който число да стигне до екрана. Предложенията (Р213) са карти от каталога и не
+/// носят число на количката.
 /// </summary>
 public class CartService : ICartService
 {
     private readonly IPeroDbContext _context;
     private readonly IDateTime _clock;
+    private readonly CatalogCards _karti;
 
-    public CartService(IPeroDbContext context, IDateTime clock)
+    public CartService(IPeroDbContext context, IDateTime clock, CatalogCards karti)
     {
         _context = context;
         _clock = clock;
+        _karti = karti;
     }
 
     public async Task<Result<CartView>> GetAsync(
@@ -41,6 +45,79 @@ public class CartService : ICartService
                 : await IzgledAsync(kolichka.Id, cancellationToken));
     }
 
+    public async Task<IReadOnlyList<CatalogCard>> SuggestionsAsync(
+        CartOwner owner,
+        CancellationToken cancellationToken = default)
+    {
+        if (await NameriAsync(owner, cancellationToken) is not { } kolichka)
+        {
+            return [];
+        }
+
+        var redove = await _context.CartItems
+            .AsNoTracking()
+            .Where(red => red.CartId == kolichka.Id)
+            .OrderBy(red => red.CreatedAt)
+            .Select(red => red.ProductVariant!.ProductId)
+            .ToListAsync(cancellationToken);
+
+        // Един продукт може да е на два реда, с два надписа за гравиране (Р98).
+        var vKolichkata = redove.Distinct().ToList();
+
+        if (vKolichkata.Count == 0)
+        {
+            return [];
+        }
+
+        var dopalvashti = await _context.ProductLinks
+            .AsNoTracking()
+            .Where(vrazka => vrazka.Kind == ProductLinkKind.Complement
+                && vKolichkata.Contains(vrazka.ProductId))
+            .OrderBy(vrazka => vrazka.SortOrder)
+            .ThenBy(vrazka => vrazka.LinkedProduct!.Number)
+            .Select(vrazka => new { Na = vrazka.ProductId, Predlozhen = vrazka.LinkedProductId })
+            .ToListAsync(cancellationToken);
+
+        // Консумативът е `ProductId`, а продуктът от количката е инструментът, на
+        // който пасва (Р44).
+        var konsumativi = await _context.ProductCompatibility
+            .AsNoTracking()
+            .Where(vrazka => vKolichkata.Contains(vrazka.CompatibleWithProductId))
+            .OrderBy(vrazka => vrazka.SortOrder)
+            .ThenBy(vrazka => vrazka.Product!.Number)
+            .Select(vrazka => new
+            {
+                Na = vrazka.CompatibleWithProductId,
+                Predlozhen = vrazka.ProductId,
+            })
+            .ToListAsync(cancellationToken);
+
+        var poProdukt = dopalvashti.ToLookup(red => red.Na, red => red.Predlozhen);
+        var rezerva = konsumativi.ToLookup(red => red.Na, red => red.Predlozhen);
+
+        // Дали има допълващи, казва списъкът, не състоянието им: скрит за седмица
+        // допълващ не бива да пуска консумативи, които никой не е избирал за тук.
+        var kandidati = vKolichkata
+            .SelectMany(produkt => poProdukt.Contains(produkt) ? poProdukt[produkt] : rezerva[produkt])
+            .Except(vKolichkata)
+            .ToList();
+
+        var publikuvani = await _context.Products
+            .AsNoTracking()
+            .Where(produkt => kandidati.Contains(produkt.Id)
+                && produkt.Status == ProductStatus.Published)
+            .Select(produkt => produkt.Id)
+            .ToListAsync(cancellationToken);
+
+        return await _karti.KartiAsync(
+            kandidati
+                .Where(publikuvani.Contains)
+                .Take(CatalogLimits.PredlozheniyaVKolichkata)
+                .ToList(),
+            null,
+            cancellationToken);
+    }
+
     public async Task<Result<CartView>> AddAsync(
         CartOwner owner,
         AddToCartRequest request,
@@ -52,7 +129,10 @@ public class CartService : ICartService
             .Select(red => new
             {
                 red.Id,
+                red.TrackStock,
                 red.Stock,
+                red.LowStockThreshold,
+                red.StockStatus,
                 red.IsActive,
                 red.Price,
                 red.SalePrice,
@@ -88,7 +168,10 @@ public class CartService : ICartService
                     + $"{CartLimits.MaksimumKolichestvoNaRed} броя.");
         }
 
-        if (variant.Stock <= 0)
+        var nalichnost = new StockFacts(
+            variant.TrackStock, variant.Stock, variant.LowStockThreshold, variant.StockStatus);
+
+        if (!StockAvailability.MozheDaSeKupi(nalichnost))
         {
             return Result<CartView>.Failure(
                 "cart.out_of_stock",
@@ -148,7 +231,7 @@ public class CartService : ICartService
             {
                 CartId = kolichka.Id,
                 ProductVariantId = variant.Id,
-                Quantity = Math.Min(request.Quantity, variant.Stock),
+                Quantity = Math.Min(request.Quantity, StockAvailability.NayMnogo(nalichnost)),
                 EngravingText = gravirane.Tekst,
                 PriceAtAdd = edinichna,
             });
@@ -436,7 +519,10 @@ public class CartService : ICartService
                     red.ProductVariant!.SalePrice,
                     red.ProductVariant!.SaleStartsAt,
                     red.ProductVariant!.SaleEndsAt,
+                    red.ProductVariant!.TrackStock,
                     red.ProductVariant!.Stock,
+                    red.ProductVariant!.LowStockThreshold,
+                    red.ProductVariant!.StockStatus,
                     red.ProductVariant!.IsActive,
                     red.ProductVariant!.ProductImageId,
                 },
@@ -486,9 +572,15 @@ public class CartService : ICartService
 
             var edinichna = CartMath.EdinichnaCena(cenaNaVariant, cenaNaGravirane);
 
+            var nalichnost = new StockFacts(
+                red.Variant.TrackStock,
+                red.Variant.Stock,
+                red.Variant.LowStockThreshold,
+                red.Variant.StockStatus);
+
             var preduprezhdenie = Preduprezhdenie(
                 dostapen,
-                red.Variant.Stock,
+                nalichnost,
                 red.Quantity,
                 edinichna,
                 red.PriceAtAdd);
@@ -520,8 +612,9 @@ public class CartService : ICartService
                     ? 0
                     : red.Produkt.EngravingExtraDays ?? 0,
                 Available: dostapen,
-                Stock: red.Variant.Stock,
-                Warning: preduprezhdenie.ToString()));
+                Stock: StockAvailability.Pokazano(nalichnost),
+                Warning: preduprezhdenie.ToString(),
+                MaxQuantity: StockAvailability.NayMnogo(nalichnost)));
 
             fakti.Add(new CartLineFacts(red.Quantity, edinichna, dostapen));
         }
@@ -555,7 +648,7 @@ public class CartService : ICartService
     /// </summary>
     private static CartLineWarning Preduprezhdenie(
         bool dostapen,
-        int nalichnost,
+        StockFacts nalichnost,
         int kolichestvo,
         decimal edinichna,
         decimal priDobavyane)
@@ -565,12 +658,12 @@ public class CartService : ICartService
             return CartLineWarning.Nedostapen;
         }
 
-        if (nalichnost <= 0)
+        if (!StockAvailability.MozheDaSeKupi(nalichnost))
         {
             return CartLineWarning.Izcherpan;
         }
 
-        if (kolichestvo > nalichnost)
+        if (!StockAvailability.Stiga(nalichnost, kolichestvo))
         {
             return CartLineWarning.NedostatachnaNalichnost;
         }
