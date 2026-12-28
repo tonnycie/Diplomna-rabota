@@ -543,6 +543,59 @@ NULL, а SQL Server брои NULL-овете за еднакви — значи 
 съвместимостта. Връзка към себе си отказва услугата. Пишат само три места:
 `ProductContentService`, `ProductCopier` и `ProductService.DeleteAsync`.
 
+### Bundles
+
+„Често купувани заедно“ (Р218), миграция `M0024_Bundles`. Бъндълът е
+**глобален**: прави се веднъж и се закача към много продукти.
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | Guid v7 |
+| `Title` | `nvarchar(200)` | заглавието |
+| `Status` | `nvarchar(16)` | `Draft` или `Published`, като низ — без кошче (Р218) |
+| `PrimaryDiscountPercent` | `int` | намалението на основния продукт; `CK_Bundles_PrimaryDiscountPercent` (0–100) |
+| `AllowCustomize` | `bit` | клиентът ще маха отметки, цената ще се преизчислява — само флаг |
+| `DefaultChecked` | `bit` | отметките по подразбиране |
+| `HideOutOfStock` | `bit` | изчерпаният се крие изцяло — и от показването, и от цената |
+| `CreatedAt`, `UpdatedAt` | `datetimeoffset` | както при купоните |
+
+### BundleItems
+
+Съставът на бъндъла: какво има в него и с какво намаление.
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `BundleId` | `uniqueidentifier` | към `Bundles`, `Cascade` |
+| `ProductId` | `uniqueidentifier` | към `Products`, `Cascade`, с индекс |
+| `DiscountPercent` | `int` | `CK_BundleItems_DiscountPercent` (0–100) |
+| `SortOrder` | `int` | редът във формата |
+
+Съставен ключ (`BundleId`, `ProductId`): продукт влиза в бъндъл веднъж (Р219).
+
+### ProductBundles
+
+Закачанията: кой продукт показва кой бъндъл в таба „Често купувани“.
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `ProductId` | `uniqueidentifier` | към `Products`, `Cascade` |
+| `BundleId` | `uniqueidentifier` | към `Bundles`, `Cascade`, с индекс |
+| `SortOrder` | `int` | мястото в таба; редът е редът на закачане |
+
+Съставен ключ (`ProductId`, `BundleId`). Съставът и закачанията са две
+таблици нарочно: „какво има в бъндъла“ и „на чия страница виси“ са различни
+въпроси — съставът носи намаление, закачането не.
+
+Какво пази самата база: дублите (двата съставни ключа), намаления извън
+0–100 (двете `CK_`), осиротели редове (четирите чужди ключа). За разлика от
+`ProductLinks` тук **и двете каскади минават**: всяка от двете таблици има по
+ЕДИН път към `Products` и по един към `Bundles`. „Публикуван без продукти“ и
+„закачен към продукт от състава си“ ги пази услугата (Р219), с тестове и с
+проверки „трябва да е 0“ в `Claude outputs/zayavki-za-chesto-kupuvani.sql`.
+Пишат само четири места: `BundleService`, `ProductContentService`
+(закачанията), `ProductService.DeleteAsync` (изпразненият публикуван става
+чернова) и `ProductCopier` (копието взима закачанията, не съставите).
+
 ### ProductTags
 
 | Колона | Тип | Бележка |

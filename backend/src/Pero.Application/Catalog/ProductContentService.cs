@@ -10,11 +10,16 @@ public class ProductContentService : IProductContentService
 {
     private readonly IPeroDbContext _context;
     private readonly ICategoryService _kategorii;
+    private readonly BundleReader _bandali;
 
-    public ProductContentService(IPeroDbContext context, ICategoryService kategorii)
+    public ProductContentService(
+        IPeroDbContext context,
+        ICategoryService kategorii,
+        BundleReader bandali)
     {
         _context = context;
         _kategorii = kategorii;
+        _bandali = bandali;
     }
 
     // --- Галерия ----------------------------------------------------------
@@ -531,6 +536,103 @@ public class ProductContentService : IProductContentService
             await VrazkiteAsync(productId, cancellationToken));
     }
 
+    // --- Често купувани заедно ---------------------------------------------
+
+    public async Task<Result<IReadOnlyList<BundleDetail>>> BundlesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        return Result<IReadOnlyList<BundleDetail>>.Success(
+            await ZakachenitEAsync(productId, cancellationToken));
+    }
+
+    public async Task<Result<IReadOnlyList<BundleDetail>>> SetBundlesAsync(
+        Guid productId,
+        ProductBundlesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        var poiskani = request.BundleIds;
+
+        var namereni = await _context.Bundles
+            .CountAsync(bandal => poiskani.Contains(bandal.Id), cancellationToken);
+
+        if (namereni != poiskani.Distinct().Count())
+        {
+            // Стойност в тялото сочи към бъндъл, който го няма — 400, не
+            // 404: ресурсът на този адрес (продуктът) си е на мястото.
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "bundle.not_found", "Един от посочените бъндъли го няма.");
+        }
+
+        // Бъндъл, който СЪДЪРЖА този продукт, не се закача към него (Р219):
+        // „купи писалката заедно с нея самата“ не е предложение. Обратната
+        // посока на същото правило пази `BundleService.UpdateAsync`.
+        var sadarzhaGo = await _context.BundleItems
+            .AnyAsync(
+                red => poiskani.Contains(red.BundleId) && red.ProductId == productId,
+                cancellationToken);
+
+        if (sadarzhaGo)
+        {
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "bundle.contains_product", "Бъндълът съдържа самия продукт.");
+        }
+
+        var redove = await _context.ProductBundles
+            .Where(red => red.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        // Разлика, не „изтрий и напиши наново“ — същата причина като при
+        // съвместимостта: съставният ключ и необещаният ред на командите.
+        Zameni(
+            _context.ProductBundles,
+            redove,
+            poiskani,
+            red => red.BundleId,
+            bandal => new ProductBundle { ProductId = productId, BundleId = bandal },
+            (red, poziciya) => red.SortOrder = poziciya);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<IReadOnlyList<BundleDetail>>.Success(
+            await ZakachenitEAsync(productId, cancellationToken));
+    }
+
+    private async Task<IReadOnlyList<BundleDetail>> ZakachenitEAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var redove = await _context.ProductBundles
+            .AsNoTracking()
+            .Where(red => red.ProductId == productId)
+            .OrderBy(red => red.SortOrder)
+            .ThenBy(red => red.BundleId)
+            .Select(red => red.BundleId)
+            .ToListAsync(cancellationToken);
+
+        var detaili = (await _bandali.DetailiAsync(redove, cancellationToken))
+            .ToDictionary(bandal => bandal.Id);
+
+        // Редът на закачане, не редът на четене: табът показва списъка така,
+        // както собственикът го е наредил.
+        return redove
+            .Where(detaili.ContainsKey)
+            .Select(id => detaili[id])
+            .ToList();
+    }
+
     private async Task<ProductLinksResult> VrazkiteAsync(
         Guid productId,
         CancellationToken cancellationToken)
@@ -830,53 +932,12 @@ public class ProductContentService : IProductContentService
             .Select(vrazka => danni[vrazka.Id] with { SortOrder = vrazka.SortOrder })
             .ToList();
 
-    private async Task<Dictionary<Guid, CompatibleProductItem>> DanniZaProduktiAsync(
+    // Тялото е в `ProductCardData`: същата заявка пълни и редовете на
+    // бъндъла (Р218), а две копия биха се разминали при първата промяна.
+    private Task<Dictionary<Guid, CompatibleProductItem>> DanniZaProduktiAsync(
         List<Guid> idta,
-        CancellationToken cancellationToken)
-    {
-        if (idta.Count == 0)
-        {
-            return [];
-        }
-
-        var redove = await _context.Products
-            .AsNoTracking()
-            .Where(produkt => idta.Contains(produkt.Id))
-            .Select(produkt => new
-            {
-                produkt.Id,
-                produkt.Name,
-                produkt.Slug,
-                produkt.Kind,
-                produkt.Status,
-                BrandName = produkt.Brand == null ? null : produkt.Brand.Name,
-                MainImage = produkt.Images
-                    .OrderByDescending(snimka => snimka.Role == ProductImageRole.Main)
-                    .ThenBy(snimka => snimka.SortOrder)
-                    .Select(snimka => (Guid?)snimka.MediaAssetId)
-                    .FirstOrDefault(),
-                MinPrice = produkt.Variants
-                    .Where(variant => variant.IsActive)
-                    .Min(variant => (decimal?)variant.Price),
-            })
-            .ToListAsync(cancellationToken);
-
-        return redove.ToDictionary(
-            produkt => produkt.Id,
-            produkt => new CompatibleProductItem(
-                produkt.Id,
-                produkt.Name,
-                produkt.Slug,
-                produkt.Kind.ToString(),
-                produkt.Status.ToString(),
-                produkt.BrandName,
-                produkt.MainImage,
-                produkt.MainImage is { } snimka
-                    ? MediaUrls.Za(snimka, MediaVariants.Thumb)
-                    : null,
-                produkt.MinPrice,
-                0));
-    }
+        CancellationToken cancellationToken) =>
+        ProductCardData.ZaProduktiAsync(_context, idta, cancellationToken);
 
     private static ProductImageRole? Rolya(string? stoynost) =>
         Enum.TryParse<ProductImageRole>(stoynost, ignoreCase: true, out var rolya)

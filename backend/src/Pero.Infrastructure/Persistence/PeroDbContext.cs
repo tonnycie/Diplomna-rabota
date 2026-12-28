@@ -122,6 +122,12 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductLink> ProductLinks => Set<ProductLink>();
 
+    public DbSet<Bundle> Bundles => Set<Bundle>();
+
+    public DbSet<BundleItem> BundleItems => Set<BundleItem>();
+
+    public DbSet<ProductBundle> ProductBundles => Set<ProductBundle>();
+
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
 
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();

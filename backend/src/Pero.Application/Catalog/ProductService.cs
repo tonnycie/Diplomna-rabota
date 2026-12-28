@@ -1034,9 +1034,42 @@ public class ProductService : IProductService
         }
 
         await _kniga.MahniNachalotoAsync(varianti, cancellationToken);
+
+        // Бъндълите, в чийто СЪСТАВ е продуктът, се помнят отсега: каскадата
+        // ще им изтрие редовете, а после се пита кой е останал празен.
+        var vSastavaNa = await _context.BundleItems
+            .Where(red => red.ProductId == id)
+            .Select(red => red.BundleId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
         _context.Products.Remove(produkt);
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Р219: публикуван бъндъл, останал БЕЗ НИТО ЕДИН продукт, става
+        // чернова — в същата транзакция, та магазинът никога да не види
+        // публикувано „предложение“ без редове. Редовете на състава и
+        // закачанията ги чисти каскадата (по един път към всяка таблица).
+        if (vSastavaNa.Count > 0)
+        {
+            var izprazneni = await _context.Bundles
+                .Where(bandal => vSastavaNa.Contains(bandal.Id)
+                    && bandal.Status == BundleStatus.Published
+                    && !bandal.Items.Any())
+                .ToListAsync(cancellationToken);
+
+            if (izprazneni.Count > 0)
+            {
+                foreach (var bandal in izprazneni)
+                {
+                    bandal.Status = BundleStatus.Draft;
+                }
+
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         await tranzakciya.CommitAsync(cancellationToken);
 
         return Result<ProductDeleteResult>.Success(new ProductDeleteResult(Deleted: true));

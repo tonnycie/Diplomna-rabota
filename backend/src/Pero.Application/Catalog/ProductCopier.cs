@@ -7,14 +7,18 @@ using Pero.Domain.Catalog;
 
 namespace Pero.Application.Catalog;
 
-/// <summary>Всичко, което виси на оригинала и минава в копието.</summary>
+/// <summary>
+/// Всичко, което виси на оригинала и минава в копието.
+/// Новото поле стои НАЙ-ОТЗАД: записите се четат по позиция.
+/// </summary>
 public sealed record ProductCopySource(
     Guid ProductId,
     IReadOnlyList<ProductImage> Images,
     IReadOnlyList<ProductVariant> Variants,
     IReadOnlyList<ProductAttributeValue> Specs,
     IReadOnlyList<ProductCompatibility> Compatibility,
-    IReadOnlyList<ProductLink> Links);
+    IReadOnlyList<ProductLink> Links,
+    IReadOnlyList<ProductBundle> Bundles);
 
 /// <summary>
 /// Копирането на онова, което не е във формата за нов продукт (Р180): галерия,
@@ -109,8 +113,17 @@ public class ProductCopier
                 || vrazka.LinkedProductId == originalId)
             .ToListAsync(cancellationToken);
 
+        // Само ЗАКАЧАНИЯТА на оригинала (Р219): какво предлага страницата му.
+        // Съставите не се четат нарочно — копието не влиза в ничий бъндъл,
+        // защото „включва и копието“ е търговско решение, което собственикът
+        // взима сам, а подареният дубъл в състава е дубъл в предложението.
+        var bandali = await _context.ProductBundles
+            .AsNoTracking()
+            .Where(red => red.ProductId == originalId)
+            .ToListAsync(cancellationToken);
+
         return Result<ProductCopySource>.Success(new ProductCopySource(
-            originalId, snimki, varianti, svoystva, savmestimost, vrazki));
+            originalId, snimki, varianti, svoystva, savmestimost, vrazki, bandali));
     }
 
     /// <summary>
@@ -125,6 +138,7 @@ public class ProductCopier
         DobaviSvoystva(original.Specs, copyId);
         DobaviSavmestimost(original, copyId);
         DobaviVrazki(original, copyId);
+        DobaviBandali(original, copyId);
     }
 
     /// <summary>Връща старото ид на реда → новото: вариантите сочат към тези редове.</summary>
@@ -272,6 +286,24 @@ public class ProductCopier
                 LinkedProductId = predlaga ? vrazka.LinkedProductId : copyId,
                 Kind = vrazka.Kind,
                 SortOrder = vrazka.SortOrder,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Закачанията минават в копието (Р219): страницата му предлага същите
+    /// бъндъли като оригинала. В съставите копието НЕ влиза — `BundleItems`
+    /// не се пипа (виж бележката в `ReadAsync`).
+    /// </summary>
+    private void DobaviBandali(ProductCopySource original, Guid copyId)
+    {
+        foreach (var red in original.Bundles)
+        {
+            _context.ProductBundles.Add(new ProductBundle
+            {
+                ProductId = copyId,
+                BundleId = red.BundleId,
+                SortOrder = red.SortOrder,
             });
         }
     }

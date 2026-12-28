@@ -49,4 +49,14 @@ public interface IProductContentService
         Guid productId,
         ProductLinksRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Закачените бъндъли, по реда на закачане (Р218, Р220).</summary>
+    Task<Result<IReadOnlyList<BundleDetail>>> BundlesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<BundleDetail>>> SetBundlesAsync(
+        Guid productId,
+        ProductBundlesRequest request,
+        CancellationToken cancellationToken = default);
 }

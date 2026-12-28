@@ -23,6 +23,11 @@ internal static class TaxonomyStatus
         "product.not_found" => StatusCodes.Status404NotFound,
         "product_variant.not_found" => StatusCodes.Status404NotFound,
 
+        // Бъндълите (Р218). В ЕДНО място е 400, не 404: непознато ид в
+        // `bundleIds` при закачане е стойност в тялото, като „media.not_found“
+        // — и `ProductContentController` го презаписва сам.
+        "bundle.not_found" => StatusCodes.Status404NotFound,
+
         // 409: заявката е разбираема и данните са наред, но противоречи на
         // състоянието. Панелът го показва като въпрос („премести ли ги
         // първо?“), не като грешка в поле.

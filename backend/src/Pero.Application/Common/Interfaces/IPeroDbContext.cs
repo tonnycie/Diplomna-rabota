@@ -106,6 +106,15 @@ public interface IPeroDbContext
     /// <summary>„От по-висок клас“ и „Допълващи продукти“ (Р212).</summary>
     DbSet<ProductLink> ProductLinks { get; }
 
+    /// <summary>Бъндълите „Често купувани заедно“ — глобални (Р218).</summary>
+    DbSet<Bundle> Bundles { get; }
+
+    /// <summary>Съставът на бъндъла: продукт, намаление, място (Р218).</summary>
+    DbSet<BundleItem> BundleItems { get; }
+
+    /// <summary>Закачанията: кой продукт показва кой бъндъл (Р218).</summary>
+    DbSet<ProductBundle> ProductBundles { get; }
+
     /// <summary>Таговете на продукта — третата ос получава употреба.</summary>
     DbSet<ProductTag> ProductTags { get; }
 

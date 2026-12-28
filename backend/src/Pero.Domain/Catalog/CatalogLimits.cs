@@ -89,6 +89,15 @@ public static class CatalogLimits
     /// </summary>
     public const int MinimumZnaciZaTarsene = 3;
 
+    /// <summary>
+    /// Най-много продукти в състава на един бъндъл (Р219). Десет, одобрено от
+    /// собственика: бъндълът е малка група допълващи се неща — писалка,
+    /// пълнители, мастило, тетрадка — а таблицата в таба и попъпът за
+    /// закачане ги рисуват целите, със снимка на всеки ред. Над десетина
+    /// реда това вече е каталог, не предложение.
+    /// </summary>
+    public const int ProduktiVBandal = 10;
+
     /// <summary>Нови продукти на началната страница: два реда по четири.</summary>
     public const int NoviProduktiNaNachalnata = 8;
 

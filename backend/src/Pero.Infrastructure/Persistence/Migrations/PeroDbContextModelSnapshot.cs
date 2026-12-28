@@ -383,6 +383,72 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.ToTable("Brands", (string)null);
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.Bundle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("AllowCustomize")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("DefaultChecked")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("HideOutOfStock")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PrimaryDiscountPercent")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Bundles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Bundles_PrimaryDiscountPercent", "[PrimaryDiscountPercent] >= 0 AND [PrimaryDiscountPercent] <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.BundleItem", b =>
+                {
+                    b.Property<Guid>("BundleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("DiscountPercent")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("BundleId", "ProductId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("BundleItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BundleItems_DiscountPercent", "[DiscountPercent] >= 0 AND [DiscountPercent] <= 100");
+                        });
+                });
+
             modelBuilder.Entity("Pero.Domain.Catalog.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -713,6 +779,24 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ProductAttributeValues_EdnaStoynost", "([AttributeValueId] IS NOT NULL AND [RawValue] IS NULL) OR ([AttributeValueId] IS NULL AND [RawValue] IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductBundle", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BundleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProductId", "BundleId");
+
+                    b.HasIndex("BundleId");
+
+                    b.ToTable("ProductBundles", (string)null);
                 });
 
             modelBuilder.Entity("Pero.Domain.Catalog.ProductCompatibility", b =>
@@ -2540,6 +2624,25 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Navigation("Attribute");
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.BundleItem", b =>
+                {
+                    b.HasOne("Pero.Domain.Catalog.Bundle", "Bundle")
+                        .WithMany("Items")
+                        .HasForeignKey("BundleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Pero.Domain.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Bundle");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Pero.Domain.Catalog.Category", b =>
                 {
                     b.HasOne("Pero.Domain.Catalog.Category", "Parent")
@@ -2627,6 +2730,25 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Navigation("Attribute");
 
                     b.Navigation("AttributeValue");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductBundle", b =>
+                {
+                    b.HasOne("Pero.Domain.Catalog.Bundle", "Bundle")
+                        .WithMany()
+                        .HasForeignKey("BundleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Pero.Domain.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Bundle");
 
                     b.Navigation("Product");
                 });
@@ -2928,6 +3050,11 @@ namespace Pero.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Pero.Domain.Catalog.Brand", b =>
                 {
                     b.Navigation("Series");
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.Bundle", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Pero.Domain.Catalog.Category", b =>

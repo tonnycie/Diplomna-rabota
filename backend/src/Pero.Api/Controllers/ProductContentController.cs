@@ -75,6 +75,28 @@ public class ProductContentController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _sadarzhanie.SetLinksAsync(productId, request, cancellationToken));
 
+    [HttpGet("api/products/{productId:guid}/bundles")]
+    public async Task<IActionResult> Bundles(Guid productId, CancellationToken cancellationToken) =>
+        Otgovor(await _sadarzhanie.BundlesAsync(productId, cancellationToken));
+
+    [HttpPut("api/products/{productId:guid}/bundles")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> SetBundles(
+        Guid productId,
+        ProductBundlesRequest request,
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _sadarzhanie.SetBundlesAsync(productId, request, cancellationToken);
+
+        // „bundle.not_found“ ТУК е 400, не 404-то от `TaxonomyStatus`:
+        // ресурсът на адреса (продуктът) си е на мястото, а стойност в
+        // тялото сочи към бъндъл, който го няма — както „media.not_found“
+        // при галерията.
+        return !rezultat.Succeeded && rezultat.Code == "bundle.not_found"
+            ? Fail(StatusCodes.Status400BadRequest, rezultat.Code, rezultat.Error)
+            : Otgovor(rezultat);
+    }
+
     private IActionResult Otgovor<T>(Result<T> rezultat) => rezultat.Succeeded
         ? Ok(rezultat.Value)
         : Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);
