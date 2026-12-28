@@ -41,12 +41,12 @@ public class ProductShippingTests
             Ochakvano(produkt, "27", "16.5", "7.0", "4.1"),
             (await DetaylAsync(scena, produkt))["shipping"]!.ToJsonString());
 
-        // Най-отзад в отговора: новите полета не местят старите. След Р225
-        // последното е `scheduledFor`, а `shipping` и `hasVariations` стоят
-        // точно преди него.
+        // Най-отзад в отговора: новите полета не местят старите. След Р229
+        // последни са наборите `categoryIds` и `brandIds`, а `shipping`,
+        // `hasVariations` и `scheduledFor` стоят точно преди тях.
         Assert.Equal(
-            ["shipping", "hasVariations", "scheduledFor"],
-            zapisan.Skip(zapisan.Count - 3).Select(pole => pole.Key));
+            ["shipping", "hasVariations", "scheduledFor", "categoryIds", "brandIds"],
+            zapisan.Skip(zapisan.Count - 5).Select(pole => pole.Key));
     }
 
     /// <summary>

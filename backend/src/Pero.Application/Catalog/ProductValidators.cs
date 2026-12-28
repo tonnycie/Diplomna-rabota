@@ -44,6 +44,36 @@ public class ProductCreateRequestValidator : AbstractValidator<ProductCreateRequ
             .GreaterThanOrEqualTo(0).WithMessage("Наличността не може да е отрицателна.");
 
         ProveriGravirane(this);
+        ProveriNaborite(this);
+    }
+
+    /// <summary>
+    /// Наборите категории и марки (Р229). `null` значи „само основната“ и не
+    /// се проверява; подаденият списък е пълният набор — празен е грешка, а
+    /// основната трябва да е вътре, инак инвариантът „основната е сред
+    /// връзките“ пада още на входа. Дубликатите не са грешка: услугата ги
+    /// дедупликира, както при таговете.
+    /// </summary>
+    internal static void ProveriNaborite<T>(AbstractValidator<T> validator)
+        where T : INabori
+    {
+        validator.RuleFor(request => request.CategoryIds)
+            .Cascade(CascadeMode.Stop)
+            .Must(spisak => spisak is null || spisak.Count > 0)
+            .WithMessage("Избери поне една категория.")
+            .Must((request, spisak) => spisak is null
+                || request.CategoryId == Guid.Empty
+                || spisak.Contains(request.CategoryId))
+            .WithMessage("Основната категория трябва да е сред избраните.");
+
+        validator.RuleFor(request => request.BrandIds)
+            .Cascade(CascadeMode.Stop)
+            .Must(spisak => spisak is null || spisak.Count > 0)
+            .WithMessage("Избери поне една марка.")
+            .Must((request, spisak) => spisak is null
+                || request.BrandId == Guid.Empty
+                || spisak.Contains(request.BrandId))
+            .WithMessage("Основната марка трябва да е сред избраните.");
     }
 
     /// <summary>
@@ -125,6 +155,7 @@ public class ProductUpdateRequestValidator : AbstractValidator<ProductUpdateRequ
             .When(request => request.SortOrder != null);
 
         ProductCreateRequestValidator.ProveriGravirane(this);
+        ProductCreateRequestValidator.ProveriNaborite(this);
 
         When(request => request.Pricing is not null, ProveriCenata);
         When(request => request.Inventory is not null, ProveriInventara);

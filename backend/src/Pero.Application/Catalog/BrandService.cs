@@ -277,9 +277,14 @@ public class BrandService : IBrandService
         }
 
         // Етап 5: продукт без марка не съществува (чуждият ключ е
-        // задължителен), затова марка с продукти не се трие.
+        // задължителен), затова марка с продукти не се трие. Броят се и
+        // връзките (Р229): продукт може да носи марката и без тя да му е
+        // основната, а изтриването би го свалило от страницата ѝ.
         var brayProdukti = await _context.Products
-            .CountAsync(produkt => produkt.BrandId == id, cancellationToken);
+            .CountAsync(produkt => produkt.BrandId == id
+                || _context.ProductBrands.Any(vrazka =>
+                    vrazka.ProductId == produkt.Id && vrazka.BrandId == id),
+                cancellationToken);
 
         if (brayProdukti > 0)
         {

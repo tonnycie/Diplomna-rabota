@@ -124,6 +124,12 @@ public interface IPeroDbContext
     /// <summary>Таговете на продукта — третата ос получава употреба.</summary>
     DbSet<ProductTag> ProductTags { get; }
 
+    /// <summary>Категориите на продукта; основната остава в `Products.CategoryId` (Р229).</summary>
+    DbSet<ProductCategory> ProductCategories { get; }
+
+    /// <summary>Марките на продукта; основната остава в `Products.BrandId` (Р229).</summary>
+    DbSet<ProductBrand> ProductBrands { get; }
+
     /// <summary>Адресната книга на клиента (Етап 9, Р86).</summary>
     DbSet<CustomerAddress> CustomerAddresses { get; }
 

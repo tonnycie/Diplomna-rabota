@@ -77,6 +77,8 @@ public class ProductService : IProductService
                 // Пътят на категорията е префикс на пътищата на поддървото ѝ
                 // (Етап 3). Без това филтърът „Писалки“ скрива всичко в
                 // „Писалки / Lamy“ — тоест лъже при всяко дърво с две нива.
+                // По връзките (Р229): филтърът намира продукта по всяка от
+                // категориите му, не само по основната.
                 var pat = await _context.Categories
                     .AsNoTracking()
                     .Where(red => red.Id == kategoriya)
@@ -84,19 +86,25 @@ public class ProductService : IProductService
                     .FirstOrDefaultAsync(cancellationToken);
 
                 produkti = string.IsNullOrEmpty(pat)
-                    ? produkti.Where(produkt => produkt.CategoryId == kategoriya)
-                    : produkti.Where(produkt =>
-                        produkt.Category != null && produkt.Category.Path.StartsWith(pat));
+                    ? produkti.Where(produkt => _context.ProductCategories.Any(vrazka =>
+                        vrazka.ProductId == produkt.Id && vrazka.CategoryId == kategoriya))
+                    : produkti.Where(produkt => _context.ProductCategories.Any(vrazka =>
+                        vrazka.ProductId == produkt.Id
+                        && vrazka.Category != null
+                        && vrazka.Category.Path.StartsWith(pat)));
             }
             else
             {
-                produkti = produkti.Where(produkt => produkt.CategoryId == kategoriya);
+                produkti = produkti.Where(produkt => _context.ProductCategories.Any(vrazka =>
+                    vrazka.ProductId == produkt.Id && vrazka.CategoryId == kategoriya));
             }
         }
 
         if (query.BrandId is { } marka)
         {
-            produkti = produkti.Where(produkt => produkt.BrandId == marka);
+            // По връзките (Р229), както категорията.
+            produkti = produkti.Where(produkt => _context.ProductBrands.Any(vrazka =>
+                vrazka.ProductId == produkt.Id && vrazka.BrandId == marka));
         }
 
         if (query.TagId is { } tag)
@@ -253,6 +261,19 @@ public class ProductService : IProductService
             .Select(vrazka => vrazka.TagId)
             .ToListAsync(cancellationToken);
 
+        // Наборите (Р229): винаги попълнени, по една заявка — както таговете.
+        var kategorii = await _context.ProductCategories
+            .AsNoTracking()
+            .Where(vrazka => vrazka.ProductId == id)
+            .Select(vrazka => vrazka.CategoryId)
+            .ToListAsync(cancellationToken);
+
+        var marki = await _context.ProductBrands
+            .AsNoTracking()
+            .Where(vrazka => vrazka.ProductId == id)
+            .Select(vrazka => vrazka.BrandId)
+            .ToListAsync(cancellationToken);
+
         var lipsi = await LipsiAsync(produkt, cancellationToken);
         var varianti = await Podredeni(id)
             .AsNoTracking()
@@ -315,7 +336,9 @@ public class ProductService : IProductService
             nalichnost,
             dostavka,
             imaVariacii,
-            produkt.ScheduledFor));
+            produkt.ScheduledFor,
+            kategorii,
+            marki));
     }
 
     /// <summary>
@@ -468,8 +491,11 @@ public class ProductService : IProductService
             original = prochetenoto.Value;
         }
 
+        var kategorii = Nabor(request.CategoryId, request.CategoryIds);
+        var marki = Nabor(request.BrandId, request.BrandIds);
+
         var prechka = await ProveriVrazkiteAsync(
-            request.CategoryId, request.BrandId, request.ProductSeriesId, request.TagIds,
+            kategorii, request.BrandId, marki, request.ProductSeriesId, request.TagIds,
             cancellationToken);
 
         if (prechka is not null)
@@ -539,6 +565,11 @@ public class ProductService : IProductService
         {
             _context.ProductTags.Add(new ProductTag { ProductId = id, TagId = tag });
         }
+
+        // Връзките (Р229) влизат в същия запис като продукта: няма миг, в
+        // който основната да е без ред в таблиците на наборите.
+        await ZadayKategoriiAsync(id, kategorii, cancellationToken);
+        await ZadayMarkiAsync(id, marki, cancellationToken);
 
         try
         {
@@ -614,8 +645,11 @@ public class ProductService : IProductService
 
         var vid = Enum.Parse<ProductKind>(request.Kind, ignoreCase: true);
 
+        var kategorii = Nabor(request.CategoryId, request.CategoryIds);
+        var marki = Nabor(request.BrandId, request.BrandIds);
+
         var prechka = await ProveriVrazkiteAsync(
-            request.CategoryId, request.BrandId, request.ProductSeriesId, request.TagIds,
+            kategorii, request.BrandId, marki, request.ProductSeriesId, request.TagIds,
             cancellationToken);
 
         if (prechka is not null)
@@ -728,6 +762,12 @@ public class ProductService : IProductService
         {
             await ZadayTagoveAsync(id, request.TagIds, cancellationToken);
         }
+
+        // Наборите вървят ВИНАГИ, за разлика от таговете: `null` в заявката
+        // значи „само основната“ (Р229). Основната се пише само заедно с
+        // връзките, в една транзакция — инвариантът живее тук.
+        await ZadayKategoriiAsync(id, kategorii, cancellationToken);
+        await ZadayMarkiAsync(id, marki, cancellationToken);
 
         if (request.Pricing is { } cena)
         {
@@ -1500,19 +1540,50 @@ public class ProductService : IProductService
             .ToList();
     }
 
+    /// <summary>
+    /// Пълният набор от заявката (Р229): `null` значи „само основната“, а
+    /// подаденият списък се дедупликира (като при таговете) и основната влиза
+    /// винаги — инвариантът „основната е сред връзките“ се осигурява и тук,
+    /// не само във валидатора. Основната е първа, после редът на списъка.
+    /// </summary>
+    private static List<Guid> Nabor(Guid osnovna, IReadOnlyList<Guid>? spisak)
+    {
+        var nabor = new List<Guid> { osnovna };
+
+        foreach (var id in spisak ?? [])
+        {
+            if (!nabor.Contains(id))
+            {
+                nabor.Add(id);
+            }
+        }
+
+        return nabor;
+    }
+
     private async Task<(string Kod, string Greshka)?> ProveriVrazkiteAsync(
-        Guid categoryId,
+        IReadOnlyCollection<Guid> categoryIds,
         Guid brandId,
+        IReadOnlyCollection<Guid> brandIds,
         Guid? seriesId,
         IReadOnlyList<Guid>? tagIds,
         CancellationToken cancellationToken)
     {
-        if (!await _context.Categories.AnyAsync(red => red.Id == categoryId, cancellationToken))
+        // Наборите идват дедупликирани от `Nabor`: всяко ид от тях минава
+        // същата проверка като някогашната единствена категория и марка, със
+        // заварените кодове.
+        var namereniKategorii = await _context.Categories
+            .CountAsync(red => categoryIds.Contains(red.Id), cancellationToken);
+
+        if (namereniKategorii != categoryIds.Count)
         {
             return ("category.not_found", "Избраната категория не съществува.");
         }
 
-        if (!await _context.Brands.AnyAsync(red => red.Id == brandId, cancellationToken))
+        var namereniMarki = await _context.Brands
+            .CountAsync(red => brandIds.Contains(red.Id), cancellationToken);
+
+        if (namereniMarki != brandIds.Count)
         {
             return ("brand.not_found", "Избраната марка не съществува.");
         }
@@ -1565,6 +1636,69 @@ public class ProductService : IProductService
         foreach (var tag in iskani.Where(red => !nalichni.Contains(red)))
         {
             _context.ProductTags.Add(new ProductTag { ProductId = productId, TagId = tag });
+        }
+    }
+
+    /// <summary>
+    /// Синхронизира връзките с категориите (Р229) по образеца на
+    /// <see cref="ZadayTagoveAsync"/>: маха само свалените, добавя само
+    /// новите. Наборът идва готов от <see cref="Nabor"/> — с основната вътре.
+    /// Това е ЕДИНСТВЕНОТО място, което пише в `ProductCategories`.
+    /// </summary>
+    private async Task ZadayKategoriiAsync(
+        Guid productId,
+        IReadOnlyList<Guid> categoryIds,
+        CancellationToken cancellationToken)
+    {
+        var sega = await _context.ProductCategories
+            .Where(vrazka => vrazka.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        var iskani = categoryIds.Distinct().ToHashSet();
+
+        foreach (var vrazka in sega.Where(red => !iskani.Contains(red.CategoryId)))
+        {
+            _context.ProductCategories.Remove(vrazka);
+        }
+
+        var nalichni = sega.Select(red => red.CategoryId).ToHashSet();
+
+        foreach (var kategoriya in iskani.Where(red => !nalichni.Contains(red)))
+        {
+            _context.ProductCategories.Add(new ProductCategory
+            {
+                ProductId = productId,
+                CategoryId = kategoriya,
+            });
+        }
+    }
+
+    /// <summary>Същото за марките; единственото място, което пише в `ProductBrands`.</summary>
+    private async Task ZadayMarkiAsync(
+        Guid productId,
+        IReadOnlyList<Guid> brandIds,
+        CancellationToken cancellationToken)
+    {
+        var sega = await _context.ProductBrands
+            .Where(vrazka => vrazka.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        var iskani = brandIds.Distinct().ToHashSet();
+
+        foreach (var vrazka in sega.Where(red => !iskani.Contains(red.BrandId)))
+        {
+            _context.ProductBrands.Remove(vrazka);
+        }
+
+        var nalichni = sega.Select(red => red.BrandId).ToHashSet();
+
+        foreach (var marka in iskani.Where(red => !nalichni.Contains(red)))
+        {
+            _context.ProductBrands.Add(new ProductBrand
+            {
+                ProductId = productId,
+                BrandId = marka,
+            });
         }
     }
 

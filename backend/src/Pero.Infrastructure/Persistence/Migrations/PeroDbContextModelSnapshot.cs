@@ -784,6 +784,21 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductBrand", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BrandId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ProductId", "BrandId");
+
+                    b.HasIndex("BrandId");
+
+                    b.ToTable("ProductBrands", (string)null);
+                });
+
             modelBuilder.Entity("Pero.Domain.Catalog.ProductBundle", b =>
                 {
                     b.Property<Guid>("ProductId")
@@ -800,6 +815,21 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.HasIndex("BundleId");
 
                     b.ToTable("ProductBundles", (string)null);
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductCategory", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ProductId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("ProductCategories", (string)null);
                 });
 
             modelBuilder.Entity("Pero.Domain.Catalog.ProductCompatibility", b =>
@@ -2773,6 +2803,25 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductBrand", b =>
+                {
+                    b.HasOne("Pero.Domain.Catalog.Brand", "Brand")
+                        .WithMany()
+                        .HasForeignKey("BrandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pero.Domain.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Brand");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Pero.Domain.Catalog.ProductBundle", b =>
                 {
                     b.HasOne("Pero.Domain.Catalog.Bundle", "Bundle")
@@ -2788,6 +2837,25 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Bundle");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductCategory", b =>
+                {
+                    b.HasOne("Pero.Domain.Catalog.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pero.Domain.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
 
                     b.Navigation("Product");
                 });

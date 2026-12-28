@@ -439,7 +439,11 @@ public sealed record ProduktDetailTyalo(
     bool HasVariations = false,
 
     // Кога е насрочен да излезе (Р225). Пак със стойност по подразбиране.
-    DateTimeOffset? ScheduledFor = null);
+    DateTimeOffset? ScheduledFor = null,
+
+    // Наборите категории и марки (Р229). Пак със стойност по подразбиране.
+    Guid[]? CategoryIds = null,
+    Guid[]? BrandIds = null);
 
 /// <summary>Цената на продукта: датите за човека, моментите за броенето.</summary>
 public sealed record ProduktCenaTyalo(

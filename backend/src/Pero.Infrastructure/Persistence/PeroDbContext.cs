@@ -134,6 +134,10 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
 
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+
+    public DbSet<ProductBrand> ProductBrands => Set<ProductBrand>();
+
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
 
     public DbSet<Cart> Carts => Set<Cart>();

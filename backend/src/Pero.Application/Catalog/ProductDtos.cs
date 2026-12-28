@@ -109,7 +109,13 @@ public record ProductDetail(
 
     // Кога е насрочен да излезе (Р225); само при статус „Насрочен“. Също
     // НАЙ-ОТЗАД, по същата причина.
-    DateTimeOffset? ScheduledFor = null);
+    DateTimeOffset? ScheduledFor = null,
+
+    // Всички категории и марки на продукта (Р229), основната включително.
+    // Услугата ги попълва винаги; подразбирането е само заради позиционното
+    // четене на записа — както при `HasVariations` и `ScheduledFor`.
+    IReadOnlyList<Guid>? CategoryIds = null,
+    IReadOnlyList<Guid>? BrandIds = null);
 
 /// <summary>
 /// „Доставка“ на продукт с един вариант (Р214): тегло в грамове, размери в
@@ -216,6 +222,22 @@ public interface IGravirane
     int? EngravingExtraDays { get; }
 }
 
+/// <summary>
+/// Общото по наборите категории и марки (Р229) между създаването и промяната —
+/// по същата причина като <see cref="IGravirane"/>: правилата да се напишат
+/// веднъж и за двете заявки.
+/// </summary>
+public interface INabori
+{
+    Guid CategoryId { get; }
+
+    Guid BrandId { get; }
+
+    IReadOnlyList<Guid>? CategoryIds { get; }
+
+    IReadOnlyList<Guid>? BrandIds { get; }
+}
+
 public record ProductCreateRequest(
     string Name,
     string? Slug,
@@ -248,7 +270,14 @@ public record ProductCreateRequest(
     // Дублиране (Р180): галерията, вариантите, спецификациите и съвместимостта
     // се копират от този продукт. Когато той има повече от един вариант, трите
     // полета горе не се четат.
-    Guid? CopyFromId = null) : IGravirane;
+    Guid? CopyFromId = null,
+
+    // Пълните набори категории и марки (Р229). `null` значи „само основната“:
+    // наборът става `{ CategoryId }` / `{ BrandId }`, затова старите извиквания
+    // без списъци остават валидни. Подаденият списък е ПЪЛНИЯТ набор и трябва
+    // да съдържа основната. НАЙ-ОТЗАД: записите се четат по позиция.
+    IReadOnlyList<Guid>? CategoryIds = null,
+    IReadOnlyList<Guid>? BrandIds = null) : IGravirane, INabori;
 
 /// <summary>`SortOrder` празен значи „остави както е“ — иначе PUT без полето мести продукта.</summary>
 public record ProductUpdateRequest(
@@ -282,7 +311,12 @@ public record ProductUpdateRequest(
     ProductInventoryRequest? Inventory = null,
 
     // Празно значи „не пипай доставката“ (Р214).
-    ProductShippingRequest? Shipping = null) : IGravirane;
+    ProductShippingRequest? Shipping = null,
+
+    // Пълните набори категории и марки (Р229), както при създаването: `null`
+    // значи „само основната“. НАЙ-ОТЗАД: записите се четат по позиция.
+    IReadOnlyList<Guid>? CategoryIds = null,
+    IReadOnlyList<Guid>? BrandIds = null) : IGravirane, INabori;
 
 /// <summary>
 /// Теглото и размерите на единствения вариант (Р214). Тук `null` в поле значи

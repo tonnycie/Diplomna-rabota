@@ -405,6 +405,21 @@ public static class DemoKatalogSeeder
 
         context.Products.Add(produkt);
 
+        // Връзките (Р229, И12): сийднат продукт без ред в `ProductCategories`
+        // и `ProductBrands` чупи инварианта „основната е сред връзките“ още
+        // преди първия тест.
+        context.ProductCategories.Add(new ProductCategory
+        {
+            ProductId = produkt.Id,
+            CategoryId = kategoriya.Id,
+        });
+
+        context.ProductBrands.Add(new ProductBrand
+        {
+            ProductId = produkt.Id,
+            BrandId = marka.Id,
+        });
+
         return produkt;
     }
 
