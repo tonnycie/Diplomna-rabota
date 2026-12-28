@@ -41,6 +41,10 @@ export const NAVIGATION: NavItem[] = [
       // „Нов/Промо/Хит“ от Етап 18, а те са друго нещо.
       { path: '/tagove', label: 'Етикети', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
       { path: '/marki', label: 'Марки', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
+      // Бъндълите „Често купувани заедно“ (Р218). Без редактора, както при
+      // „Добави нов продукт“: връзка към екран, който винаги отказва писане,
+      // е по-лоша от липсваща.
+      { path: '/chesto-kupuvani', label: 'Често купувани заедно', roles: [ROLES.administrator, ROLES.manager] },
       // Заглушка до Етап 16 (виж App.tsx).
       { path: '/otzivi', label: 'Отзиви', roles: [ROLES.administrator, ROLES.manager] },
     ],

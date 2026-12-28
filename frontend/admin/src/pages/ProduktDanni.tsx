@@ -13,6 +13,7 @@ import type { DostavkaVPoleta } from '../dostavkaVPole';
 import { useSega } from '../hooks/useSega';
 import type { InventarVPoleta } from '../inventarVPole';
 import { ProduktAtributi } from './ProduktAtributi';
+import { ProduktChestoKupuvani } from './ProduktChestoKupuvani';
 import { ProduktDostavka } from './ProduktDostavka';
 import { ProduktInventar } from './ProduktInventar';
 import { ProduktSekciya } from './ProduktSekciya';
@@ -21,7 +22,13 @@ import '../components/templates/FormPage.css';
 import './ProduktDanni.css';
 
 /** Табовете, които работят. */
-export type TabNaDannite = 'osnovni' | 'inventar' | 'dostavka' | 'svarzani' | 'atributi';
+export type TabNaDannite =
+  | 'osnovni'
+  | 'inventar'
+  | 'dostavka'
+  | 'svarzani'
+  | 'atributi'
+  | 'chesto-kupuvani';
 
 /**
  * Кое поле в кой таб е. Отказът отваря таба му: поле, което не се вижда, не може да
@@ -43,6 +50,7 @@ export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
   dostavka: ['weightGrams', 'lengthCm', 'widthCm', 'heightCm'],
   svarzani: [],
   atributi: [],
+  'chesto-kupuvani': [],
 };
 
 const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
@@ -75,7 +83,11 @@ const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
       'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'
       + 'M11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
   },
-  { label: 'Често купувани', path: 'M5 8h14l1 12H4zM9 8V6.5a3 3 0 0 1 6 0V8' },
+  {
+    id: 'chesto-kupuvani',
+    label: 'Често купувани',
+    path: 'M5 8h14l1 12H4zM9 8V6.5a3 3 0 0 1 6 0V8',
+  },
 ];
 
 type PoletaNaDannite = CeniVPoleta & InventarVPoleta & DostavkaVPoleta;
@@ -224,6 +236,20 @@ export function ProduktDanni({
           hidden={tab !== 'atributi'}
         >
           <ProduktAtributi product={product} active={tab === 'atributi'} editable={editable} />
+        </div>
+
+        <div
+          className="prod-danni__panel prod-danni__panel--pomosht"
+          role="tabpanel"
+          id="panel-chesto-kupuvani"
+          aria-labelledby="tab-chesto-kupuvani"
+          hidden={tab !== 'chesto-kupuvani'}
+        >
+          <ProduktChestoKupuvani
+            product={product}
+            active={tab === 'chesto-kupuvani'}
+            editable={editable}
+          />
         </div>
       </div>
     </ProduktSekciya>
