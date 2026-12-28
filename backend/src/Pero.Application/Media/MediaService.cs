@@ -219,7 +219,7 @@ public class MediaService : IMediaService
                 upload,
                 hesh,
                 (zapis, zapisani) => DobaviDokumentaAsync(
-                    zapis, baytove, tipNaDokument, zapisani, cancellationToken),
+                    zapis, baytove, tipNaDokument, upload.Spin, zapisani, cancellationToken),
                 cancellationToken);
         }
 
@@ -252,7 +252,7 @@ public class MediaService : IMediaService
             upload,
             hesh,
             (zapis, zapisani) => DobaviSnimkataAsync(
-                zapis, pamet, animirana: info.Frames > 1, zapisani, cancellationToken),
+                zapis, pamet, animirana: info.Frames > 1, upload.Spin, zapisani, cancellationToken),
             cancellationToken);
     }
 
@@ -463,6 +463,7 @@ public class MediaService : IMediaService
         MediaAsset zapis,
         MemoryStream pamet,
         bool animirana,
+        bool spin,
         List<string> zapisani,
         CancellationToken cancellationToken)
     {
@@ -474,7 +475,8 @@ public class MediaService : IMediaService
         var original = _procesor.Strip(pamet);
 
         zapis.Kind = MediaKind.Image;
-        zapis.StoredPath = MediaPaths.ForOriginal(zapis.Id, zapis.CreatedAt, original.Extension);
+        zapis.StoredPath = MediaPaths.ForOriginal(
+            zapis.Id, zapis.CreatedAt, original.Extension, spin);
         zapis.ContentType = original.ContentType;
         zapis.SizeBytes = original.Bytes.Length;
         zapis.Width = original.Width;
@@ -492,7 +494,7 @@ public class MediaService : IMediaService
                 MediaVariants.IsAnimated(variant));
 
             var pat = MediaPaths.ForRendition(
-                zapis.Id, zapis.CreatedAt, variant, versiya.Extension);
+                zapis.Id, zapis.CreatedAt, variant, versiya.Extension, spin);
 
             await ZapishiFaylAsync(pat, versiya.Bytes, zapisani, cancellationToken);
 
@@ -521,12 +523,13 @@ public class MediaService : IMediaService
         MediaAsset zapis,
         byte[] baytove,
         string tip,
+        bool spin,
         List<string> zapisani,
         CancellationToken cancellationToken)
     {
         zapis.Kind = MediaKind.Document;
         zapis.StoredPath = MediaPaths.ForOriginal(
-            zapis.Id, zapis.CreatedAt, DocumentSignatures.ExtensionFor(tip)!);
+            zapis.Id, zapis.CreatedAt, DocumentSignatures.ExtensionFor(tip)!, spin);
         zapis.ContentType = tip;
         zapis.SizeBytes = baytove.Length;
 

@@ -48,6 +48,38 @@ public record ProductImageInput(
 /// </summary>
 public record ProductImagesRequest(IReadOnlyList<ProductImageInput> Images);
 
+// --- 360° изглед ------------------------------------------------------------
+
+/// <summary>
+/// Един кадър от 360° галерията, както го чете панелът. По-прост от
+/// <see cref="ProductImageItem"/>: без роля, без alt текст и без варианти —
+/// кадърът е стъпка от завъртането, не самостоятелна снимка.
+/// </summary>
+public record ProductSpinImageItem(
+    Guid Id,
+    Guid MediaAssetId,
+    int SortOrder,
+    string Url,
+    string? ThumbUrl,
+    int Width,
+    int Height,
+
+    // Името на файла за човек: заглавието, а без него името при качването.
+    // X-ът в секцията го казва, както при галерията (Р228).
+    string FileName);
+
+/// <summary>Един ред в заявката. Празно `Id` значи нов кадър.</summary>
+public record ProductSpinImageInput(
+    Guid? Id,
+    Guid MediaAssetId);
+
+/// <summary>
+/// Всички кадри наведнъж: редът в списъка е редът на въртене. Празен списък
+/// маха всички кадри — 360° изгледът е по избор и „никакви“ е законно
+/// състояние, за разлика от галерията с главната снимка.
+/// </summary>
+public record ProductSpinImagesRequest(IReadOnlyList<ProductSpinImageInput> Images);
+
 // --- Спецификации ---------------------------------------------------------
 
 /// <summary>

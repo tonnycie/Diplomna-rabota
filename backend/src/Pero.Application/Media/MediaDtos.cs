@@ -54,8 +54,12 @@ public record MediaDetail(
 /// Файл за качване. Нарочно не е `IFormFile`: приложният слой не бива да
 /// знае, че отсреща има HTTP — утре същото качване може да дойде от фонов
 /// внос на каталог.
+///
+/// `Spin` значи кадър за 360° изглед: записът е същият ред в библиотеката,
+/// но файловете му стоят в под-папката `360` (виж `MediaPaths.SpinPodKoren`).
+/// НАЙ-ОТЗАД и със стойност по подразбиране: записите се четат по позиция.
 /// </summary>
-public record MediaUpload(string FileName, long Length, Stream Content);
+public record MediaUpload(string FileName, long Length, Stream Content, bool Spin = false);
 
 /// <summary>
 /// Резултатът от качване. `AlreadyExisted` казва, че файлът вече е бил в

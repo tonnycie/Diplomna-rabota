@@ -160,6 +160,112 @@ public class ProductContentService : IProductContentService
             await GaleriyaAsync(productId, cancellationToken));
     }
 
+    // --- 360° изглед --------------------------------------------------------
+
+    public async Task<Result<IReadOnlyList<ProductSpinImageItem>>> SpinImagesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        return Result<IReadOnlyList<ProductSpinImageItem>>.Success(
+            await KadriteAsync(productId, cancellationToken));
+    }
+
+    public async Task<Result<IReadOnlyList<ProductSpinImageItem>>> SetSpinImagesAsync(
+        Guid productId,
+        ProductSpinImagesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        var poiskani = request.Images;
+
+        // Кадрите трябва да са от библиотеката и да са снимки — документ не
+        // може да е кадър. Същата проверка като при галерията: чужд ключ няма
+        // нарочно (виж `ProductImage.MediaAssetId`).
+        var idtaNaFaylove = poiskani.Select(red => red.MediaAssetId).Distinct().ToList();
+
+        var namereni = await _context.MediaAssets
+            .Where(zapis => idtaNaFaylove.Contains(zapis.Id)
+                && zapis.Kind == MediaKind.Image)
+            .CountAsync(cancellationToken);
+
+        if (namereni != idtaNaFaylove.Count)
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "media.not_found", "Един от избраните кадри го няма в библиотеката.");
+        }
+
+        var sashtestvuvashti = await _context.ProductSpinImages
+            .Where(kadar => kadar.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        var poId = sashtestvuvashti.ToDictionary(kadar => kadar.Id);
+
+        // Подаден ред с чуждо ид не е липсващ ресурс на този адрес, а
+        // стойност в тялото, която сочи накъде ли не — затова 400, както при
+        // галерията.
+        var chuzhdo = poiskani
+            .Where(red => red.Id is { } id && !poId.ContainsKey(id))
+            .Select(red => red.Id!.Value)
+            .FirstOrDefault();
+
+        if (chuzhdo != Guid.Empty)
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "product.spin_image_not_found",
+                "Един от редовете не е от 360° галерията на този продукт.");
+        }
+
+        var ostavashti = poiskani
+            .Where(red => red.Id != null)
+            .Select(red => red.Id!.Value)
+            .ToHashSet();
+
+        // Вариантите не сочат към кадри, затова махането тук е без отказа
+        // „ползва се от вариант“, който пази галерията. Празен списък маха
+        // всичко: 360° изгледът е по избор.
+        _context.ProductSpinImages.RemoveRange(
+            sashtestvuvashti.Where(kadar => !ostavashti.Contains(kadar.Id)));
+
+        // Редът в списъка е редът на въртене: подредбата се ПРЕСМЯТА от
+        // позицията, не се подава — както при галерията.
+        for (var poziciya = 0; poziciya < poiskani.Count; poziciya++)
+        {
+            var red = poiskani[poziciya];
+
+            if (red.Id is { } id && poId.TryGetValue(id, out var kadar))
+            {
+                kadar.MediaAssetId = red.MediaAssetId;
+                kadar.SortOrder = poziciya;
+
+                continue;
+            }
+
+            _context.ProductSpinImages.Add(new ProductSpinImage
+            {
+                Id = Guid.CreateVersion7(),
+                ProductId = productId,
+                MediaAssetId = red.MediaAssetId,
+                SortOrder = poziciya,
+            });
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<IReadOnlyList<ProductSpinImageItem>>.Success(
+            await KadriteAsync(productId, cancellationToken));
+    }
+
     // --- Спецификации -----------------------------------------------------
 
     public async Task<Result<ProductSpecsResult>> SpecsAsync(
@@ -1106,6 +1212,62 @@ public class ProductContentService : IProductContentService
                     fayl?.Width ?? 0,
                     fayl?.Height ?? 0,
                     varianti.GetValueOrDefault(snimka.Id) ?? [],
+                    fayl?.Title ?? fayl?.OriginalFileName ?? string.Empty);
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Кадрите на 360° галерията, с данните на файловете с ЕДНА заявка — по
+    /// образеца на <see cref="GaleriyaAsync"/>: подзаявка на ред значи
+    /// двайсет и четири заявки за едно завъртане.
+    /// </summary>
+    private async Task<IReadOnlyList<ProductSpinImageItem>> KadriteAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var kadri = await _context.ProductSpinImages
+            .AsNoTracking()
+            .Where(kadar => kadar.ProductId == productId)
+            .OrderBy(kadar => kadar.SortOrder)
+            .ThenBy(kadar => kadar.Id)
+            .Select(kadar => new { kadar.Id, kadar.MediaAssetId, kadar.SortOrder })
+            .ToListAsync(cancellationToken);
+
+        var idtaNaFaylove = kadri.Select(kadar => kadar.MediaAssetId).Distinct().ToList();
+
+        var faylove = await _context.MediaAssets
+            .AsNoTracking()
+            .Where(zapis => idtaNaFaylove.Contains(zapis.Id))
+            .Select(zapis => new
+            {
+                zapis.Id,
+                zapis.Title,
+                zapis.OriginalFileName,
+                zapis.Width,
+                zapis.Height,
+                ImaMiniatyura = zapis.Renditions.Any(
+                    versiya => versiya.Variant == MediaVariants.Thumb),
+            })
+            .ToListAsync(cancellationToken);
+
+        var poFayl = faylove.ToDictionary(zapis => zapis.Id);
+
+        return kadri
+            .Select(kadar =>
+            {
+                var fayl = poFayl.GetValueOrDefault(kadar.MediaAssetId);
+
+                return new ProductSpinImageItem(
+                    kadar.Id,
+                    kadar.MediaAssetId,
+                    kadar.SortOrder,
+                    MediaUrls.Za(kadar.MediaAssetId),
+                    fayl?.ImaMiniatyura == true
+                        ? MediaUrls.Za(kadar.MediaAssetId, MediaVariants.Thumb)
+                        : null,
+                    fayl?.Width ?? 0,
+                    fayl?.Height ?? 0,
                     fayl?.Title ?? fayl?.OriginalFileName ?? string.Empty);
             })
             .ToList();

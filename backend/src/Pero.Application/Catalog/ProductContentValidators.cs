@@ -43,6 +43,32 @@ public class ProductImagesRequestValidator : AbstractValidator<ProductImagesRequ
     }
 }
 
+/// <summary>
+/// По стила на галерията, без ролята и alt текста: кадърът ги няма. Дали
+/// файлът съществува и е снимка, проверява услугата — валидаторът не пита
+/// базата.
+/// </summary>
+public class ProductSpinImagesRequestValidator : AbstractValidator<ProductSpinImagesRequest>
+{
+    public ProductSpinImagesRequestValidator()
+    {
+        RuleFor(request => request.Images).NotNull();
+
+        RuleForEach(request => request.Images)
+            .Must(red => red.MediaAssetId != Guid.Empty)
+            .WithMessage("Празно ид на кадър.");
+
+        // Един и същ файл два пъти би дал два еднакви кадъра един до друг:
+        // въртенето „засича“ на това място, без някъде да се е оплакало.
+        RuleFor(request => request.Images)
+            .Must(kadri => kadri == null || kadri
+                .Select(red => red.MediaAssetId)
+                .Distinct()
+                .Count() == kadri.Count)
+            .WithMessage("Един и същ кадър е сложен два пъти в 360° галерията.");
+    }
+}
+
 public class ProductSpecsRequestValidator : AbstractValidator<ProductSpecsRequest>
 {
     public ProductSpecsRequestValidator()

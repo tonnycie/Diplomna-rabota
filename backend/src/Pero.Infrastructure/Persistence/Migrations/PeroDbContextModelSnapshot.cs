@@ -1002,6 +1002,36 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductSeries", (string)null);
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductSpinImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("MediaAssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaAssetId");
+
+                    b.HasIndex("ProductId", "SortOrder");
+
+                    b.ToTable("ProductSpinImages", (string)null);
+                });
+
             modelBuilder.Entity("Pero.Domain.Catalog.ProductTag", b =>
                 {
                     b.Property<Guid>("ProductId")
@@ -2931,6 +2961,17 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Navigation("Brand");
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.ProductSpinImage", b =>
+                {
+                    b.HasOne("Pero.Domain.Catalog.Product", "Product")
+                        .WithMany("SpinImages")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Pero.Domain.Catalog.ProductTag", b =>
                 {
                     b.HasOne("Pero.Domain.Catalog.Product", "Product")
@@ -3191,6 +3232,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Pero.Domain.Catalog.Product", b =>
                 {
                     b.Navigation("Images");
+
+                    b.Navigation("SpinImages");
 
                     b.Navigation("Variants");
                 });

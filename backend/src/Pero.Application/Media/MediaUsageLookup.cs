@@ -40,6 +40,20 @@ public static class MediaUsageLookup
                 }),
             produkt => MediaUsage.Produkt(produkt.Name, produkt.VKoshcheto));
 
+        // Кадрите за 360° изглед: без тази проверка файл, ползван само от
+        // завъртане, би се изтрил „чисто“ и бутонът на витрината би въртял
+        // празни кадри (Д28 важи и тук).
+        await DobaviAsync(
+            context.Products
+                .Where(produkt => produkt.SpinImages.Any(red => red.MediaAssetId == snimka))
+                .OrderBy(produkt => produkt.Name)
+                .Select(produkt => new
+                {
+                    produkt.Name,
+                    VKoshcheto = produkt.Status == ProductStatus.Trashed,
+                }),
+            produkt => MediaUsage.Spin360(produkt.Name, produkt.VKoshcheto));
+
         // Снимка, вмъкната в текста на описанието (Р227): LIKE по ид-то като
         // низ, защото адресът в `src` е `/media/{id}/gallery`, а чужд ключ
         // няма. Двете описания са едно място на продукт.

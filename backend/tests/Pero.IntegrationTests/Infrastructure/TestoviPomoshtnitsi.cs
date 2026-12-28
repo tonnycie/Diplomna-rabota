@@ -641,7 +641,9 @@ public static class TestoviPomoshtnitsi
         HttpClient klient,
         string token,
         int shirochina,
-        int visochina)
+        int visochina,
+        bool spin = false,
+        string imeNaFayla = "snimka.jpg")
     {
         var sluchayni = Guid.NewGuid().ToByteArray();
 
@@ -656,9 +658,12 @@ public static class TestoviPomoshtnitsi
         var fayl = new ByteArrayContent(snimka.ToByteArray());
 
         fayl.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        forma.Add(fayl, "file", "snimka.jpg");
+        forma.Add(fayl, "file", imeNaFayla);
 
-        using var zayavka = Zayavka(HttpMethod.Post, "/api/media", accessToken: token);
+        using var zayavka = Zayavka(
+            HttpMethod.Post,
+            spin ? "/api/media?spin=true" : "/api/media",
+            accessToken: token);
 
         zayavka.Content = forma;
 

@@ -113,6 +113,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
+    public DbSet<ProductSpinImage> ProductSpinImages => Set<ProductSpinImage>();
+
     public DbSet<ProductAttributeValue> ProductAttributeValues =>
         Set<ProductAttributeValue>();
 

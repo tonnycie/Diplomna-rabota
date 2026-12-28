@@ -18,7 +18,11 @@ public sealed record ProductCopySource(
     IReadOnlyList<ProductAttributeValue> Specs,
     IReadOnlyList<ProductCompatibility> Compatibility,
     IReadOnlyList<ProductLink> Links,
-    IReadOnlyList<ProductBundle> Bundles);
+    IReadOnlyList<ProductBundle> Bundles,
+
+    // Кадрите за 360° изглед. Със стойност по подразбиране, за да не пипа
+    // старите тестове, които сглобяват записа без тях.
+    IReadOnlyList<ProductSpinImage>? SpinImages = null);
 
 /// <summary>
 /// Копирането на онова, което не е във формата за нов продукт (Р180): галерия,
@@ -96,6 +100,13 @@ public class ProductCopier
             .Where(snimka => snimka.ProductId == originalId)
             .ToListAsync(cancellationToken);
 
+        // 360 кадрите минават в копието като галерията: редовете, не файловете.
+        // Без това копието тихо губи завъртането, а никой не го е махал.
+        var kadri = await _context.ProductSpinImages
+            .AsNoTracking()
+            .Where(kadar => kadar.ProductId == originalId)
+            .ToListAsync(cancellationToken);
+
         var svoystva = await _context.ProductAttributeValues
             .AsNoTracking()
             .Where(svoystvo => svoystvo.ProductId == originalId)
@@ -128,7 +139,7 @@ public class ProductCopier
         // две еднакви кръгчета на страниците на целия модел.
 
         return Result<ProductCopySource>.Success(new ProductCopySource(
-            originalId, snimki, varianti, svoystva, savmestimost, vrazki, bandali));
+            originalId, snimki, varianti, svoystva, savmestimost, vrazki, bandali, kadri));
     }
 
     /// <summary>
@@ -144,6 +155,22 @@ public class ProductCopier
         DobaviSavmestimost(original, copyId);
         DobaviVrazki(original, copyId);
         DobaviBandali(original, copyId);
+        DobaviKadri(original.SpinImages ?? [], copyId);
+    }
+
+    /// <summary>Кадрите за 360° изглед: редовете към файловете, не самите файлове.</summary>
+    private void DobaviKadri(IReadOnlyList<ProductSpinImage> kadri, Guid copyId)
+    {
+        foreach (var kadar in kadri)
+        {
+            _context.ProductSpinImages.Add(new ProductSpinImage
+            {
+                Id = Guid.CreateVersion7(),
+                ProductId = copyId,
+                MediaAssetId = kadar.MediaAssetId,
+                SortOrder = kadar.SortOrder,
+            });
+        }
     }
 
     /// <summary>Връща старото ид на реда → новото: вариантите сочат към тези редове.</summary>

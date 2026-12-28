@@ -91,6 +91,9 @@ public interface IPeroDbContext
     /// <summary>Галерията, с подредба и роля на всяка снимка.</summary>
     DbSet<ProductImage> ProductImages { get; }
 
+    /// <summary>Кадрите за 360° изглед: редът е редът на въртене.</summary>
+    DbSet<ProductSpinImage> ProductSpinImages { get; }
+
     /// <summary>Спецификациите: стойност от речник или сурова стойност.</summary>
     DbSet<ProductAttributeValue> ProductAttributeValues { get; }
 

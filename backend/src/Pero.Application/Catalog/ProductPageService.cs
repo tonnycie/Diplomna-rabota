@@ -3,6 +3,7 @@ using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
+using Pero.Domain.Media;
 using Pero.Domain.Seo;
 using Pero.Domain.Stock;
 
@@ -89,6 +90,7 @@ public class ProductPageService : IProductPageService
 
         var galeriya = await GaleriyaAsync(produkt.Id, cancellationToken);
         var podredena = GalleryRules.Podredi(galeriya.Select(ToShot));
+        var zavartane = await ZavartaneAsync(produkt.Id, cancellationToken);
 
         var svoystva = await SvoystvaAsync(produkt.Id, cancellationToken);
         var akcenti = svoystva
@@ -213,7 +215,8 @@ public class ProductPageService : IProductPageService
             produkt.Status == ProductStatus.Draft,
             sega,
             poVisokKlas,
-            variacii));
+            variacii,
+            zavartane));
     }
 
     /// <inheritdoc />
@@ -660,6 +663,28 @@ public class ProductPageService : IProductPageService
                     EtiketNaRolyata(red.Role),
                     ImageAltText.Za(red.AltText, red.OtBibliotekata) ?? string.Empty);
             })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Адресите на кадрите за 360° изглед, по реда на въртене. Версията е
+    /// `gallery`: визуализаторът показва един кадър на цял панел, а `zoom` би
+    /// смъкнал двайсет и четири файла по мегабайт за едно завъртане.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> ZavartaneAsync(
+        Guid produkt,
+        CancellationToken cancellationToken)
+    {
+        var kadri = await _context.ProductSpinImages
+            .AsNoTracking()
+            .Where(kadar => kadar.ProductId == produkt)
+            .OrderBy(kadar => kadar.SortOrder)
+            .ThenBy(kadar => kadar.Id)
+            .Select(kadar => kadar.MediaAssetId)
+            .ToListAsync(cancellationToken);
+
+        return kadri
+            .Select(id => MediaUrls.Za(id, MediaVariants.Gallery))
             .ToList();
     }
 

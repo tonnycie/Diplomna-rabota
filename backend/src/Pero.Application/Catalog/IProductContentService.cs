@@ -23,6 +23,16 @@ public interface IProductContentService
         ProductImagesRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Кадрите за 360° изглед, по реда на въртене.</summary>
+    Task<Result<IReadOnlyList<ProductSpinImageItem>>> SpinImagesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<ProductSpinImageItem>>> SetSpinImagesAsync(
+        Guid productId,
+        ProductSpinImagesRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<Result<ProductSpecsResult>> SpecsAsync(
         Guid productId,
         CancellationToken cancellationToken = default);

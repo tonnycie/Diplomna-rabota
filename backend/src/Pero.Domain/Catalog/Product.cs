@@ -148,6 +148,9 @@ public class Product : BaseEntity, IAuditable
 
     public ICollection<ProductImage> Images { get; set; } = new List<ProductImage>();
 
+    /// <summary>Кадрите за 360° изглед, по реда на въртене.</summary>
+    public ICollection<ProductSpinImage> SpinImages { get; set; } = new List<ProductSpinImage>();
+
     public string AuditEntityType => AuditType;
 
     /// <summary>

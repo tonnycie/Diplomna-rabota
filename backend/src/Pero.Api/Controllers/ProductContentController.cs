@@ -37,6 +37,21 @@ public class ProductContentController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _sadarzhanie.SetImagesAsync(productId, request, cancellationToken));
 
+    /// <summary>Кадрите за 360° изглед: редът в отговора е редът на въртене.</summary>
+    [HttpGet("api/products/{productId:guid}/spin-images")]
+    public async Task<IActionResult> SpinImages(
+        Guid productId,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _sadarzhanie.SpinImagesAsync(productId, cancellationToken));
+
+    [HttpPut("api/products/{productId:guid}/spin-images")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> SetSpinImages(
+        Guid productId,
+        ProductSpinImagesRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _sadarzhanie.SetSpinImagesAsync(productId, request, cancellationToken));
+
     [HttpGet("api/products/{productId:guid}/specs")]
     public async Task<IActionResult> Specs(Guid productId, CancellationToken cancellationToken) =>
         Otgovor(await _sadarzhanie.SpecsAsync(productId, cancellationToken));

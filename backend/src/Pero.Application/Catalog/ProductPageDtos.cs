@@ -221,4 +221,9 @@ public record ProductPage(
     // Членовете на групата вариации (Р221): само публикуваните, по общия
     // ред, включително текущия продукт. НАЙ-ОТЗАД: записите се четат по
     // позиция. Показва се при секция `VariantLinks`.
-    IReadOnlyList<ProductVariationLink> Variations);
+    IReadOnlyList<ProductVariationLink> Variations,
+
+    // Кадрите за 360° изглед: адресите им по реда на въртене. Празен списък
+    // значи „без бутон 360°“ — витрината не пита втори път. Пак НАЙ-ОТЗАД,
+    // по същата причина.
+    IReadOnlyList<string> SpinImageUrls);
