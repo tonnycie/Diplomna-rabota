@@ -1,0 +1,458 @@
+/* Прозорецът за файлове (Р226). Стилът е на панела: tokens.css, образците са
+   MediyaPage (решетката), IzborNaSnimka (диалогът) и MediyaDetail (данните). */
+
+.pz-faylove {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 94vw);
+  height: min(760px, 90vh);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+}
+
+/* Затвореният диалог иначе е display: flex и стои върху страницата. */
+.pz-faylove:not([open]) {
+  display: none;
+}
+
+.pz-faylove::backdrop {
+  background: rgb(20 20 19 / 42%);
+}
+
+.pz-faylove__glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 0;
+}
+
+.pz-faylove__zaglavie {
+  margin: 0;
+  font-size: 18px;
+}
+
+.pz-faylove__zatvori {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pz-faylove__zatvori:hover {
+  color: var(--ink);
+}
+
+.pz-faylove__tabove {
+  display: flex;
+  gap: 16px;
+  padding: 8px 20px 0;
+  border-bottom: 1px solid var(--line2);
+}
+
+.pz-faylove__tab {
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink2);
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pz-faylove__tab--akt {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+/* --- „Качени файлове“ --- */
+
+.pz-faylove__telo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  flex: 1;
+  min-height: 0;
+}
+
+.pz-faylove__sadarzhanie {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.pz-faylove__filtri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.pz-faylove__filtar {
+  display: flex;
+}
+
+.pz-faylove__izbor {
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+}
+
+.pz-faylove__tarsene {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin-left: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+  outline: none;
+}
+
+.pz-faylove__tarsene:focus-visible {
+  border-color: var(--ink);
+}
+
+.pz-faylove__sastoyanie {
+  margin: 16px 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.pz-faylove__sastoyanie--greshka {
+  color: var(--error);
+}
+
+.pz-faylove__reshetka {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pz-faylove__plochka {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pz-faylove__plochka:hover {
+  border-color: var(--line);
+}
+
+.pz-faylove__plochka--posledna {
+  border-color: var(--ink);
+}
+
+.pz-faylove__plochka--izbrana {
+  border-color: var(--gold-dark);
+  box-shadow: inset 0 0 0 1px var(--gold-dark);
+}
+
+/* Отметката на избраното, като на образеца: горе вдясно. */
+.pz-faylove__plochka--izbrana::after {
+  content: '✓';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: calc(var(--radius) - 6px);
+  background: var(--gold-dark);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pz-faylove__kadar {
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: calc(var(--radius) - 4px);
+
+  /* Крем, не бяло: PNG с прозрачен фон иначе се слива с плочката. */
+  background: var(--cream);
+}
+
+.pz-faylove__kadar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pz-faylove__dokument {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--ink2);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.pz-faylove__ime {
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pz-faylove__oshte {
+  align-self: center;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: inherit;
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pz-faylove__oshte:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.pz-faylove__oshte:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --- „Подробности за файла“ --- */
+
+.pz-faylove__podrobnosti {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line2);
+  background: var(--card2);
+}
+
+.pz-faylove__podzaglavie {
+  margin: 0;
+  color: var(--ink2);
+  font-family: var(--font-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.pz-faylove__danni {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.pz-faylove__miniatyura {
+  display: block;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--cream);
+}
+
+.pz-faylove__miniatyura img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pz-faylove__fakt {
+  margin: 0;
+  color: var(--ink2);
+}
+
+.pz-faylove__fakt--ime {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pz-faylove__iztriy {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--error);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.pz-faylove__poleta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line2);
+}
+
+.pz-faylove__poleta--produkt {
+  margin-top: 2px;
+}
+
+.pz-faylove__pole {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pz-faylove__pole .forma__vhod {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+
+.pz-faylove__etiket {
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pz-faylove__adres {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line2);
+}
+
+.pz-faylove .pz-faylove__adres-pole {
+  padding: 7px 10px;
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+/* --- „Качване на файлове“ --- */
+
+.pz-faylove__kachvane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.pz-faylove__zona {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1;
+  min-height: 220px;
+  padding: 24px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--card2);
+  text-align: center;
+}
+
+.pz-faylove__zona--vlachi {
+  border-color: var(--ink);
+  background: var(--cream);
+}
+
+.pz-faylove__pokana {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pz-faylove__formati {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+
+/* --- Долният ред --- */
+
+.pz-faylove__dolu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line2);
+  background: var(--card2);
+}
+
+.pz-faylove__belezhka {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+
+/* На тясно дясната лента минава под решетката (Т12: и на тясно). */
+@media (max-width: 860px) {
+  .pz-faylove__telo {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .pz-faylove__sadarzhanie {
+    overflow-y: visible;
+  }
+
+  .pz-faylove__podrobnosti {
+    overflow-y: visible;
+    border-top: 1px solid var(--line2);
+    border-left: 0;
+  }
+}

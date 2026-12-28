@@ -10,6 +10,7 @@ import {
   razmerPaleno,
   TAVAN_BAYTOVE,
   tarsiMediya,
+  tipNaFayla,
 } from '../api/media';
 import type { MediaListItem } from '../api/media';
 import { useKachvane } from '../components/KachvaneProvider';
@@ -266,7 +267,8 @@ export function MediyaPage() {
  */
 function KadarNaPlochka({ red }: { red: MediaListItem }) {
   if (eDokument(red)) {
-    return <span className="mediya__dokument">PDF</span>;
+    // Думата от типа: в библиотеката вече има и DOCX (Р226).
+    return <span className="mediya__dokument">{tipNaFayla(red.contentType)}</span>;
   }
 
   return (

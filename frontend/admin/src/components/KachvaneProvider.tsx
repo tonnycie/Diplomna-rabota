@@ -7,7 +7,7 @@ import { kachiFayl, kakvoNeENaredSFayla } from '../api/media';
 import type { MediaDetail } from '../api/media';
 
 /** Откъде е започнато качването. Всеки екран показва само своите (Р186). */
-export type EkranZaKachvane = 'biblioteka' | 'dobavi';
+export type EkranZaKachvane = 'biblioteka' | 'dobavi' | 'prozorec';
 
 export type SastoyanieNaKachvane = 'chaka' | 'kachva' | 'gotovo' | 'veche' | 'greshka';
 

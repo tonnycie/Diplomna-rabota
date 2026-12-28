@@ -253,7 +253,7 @@ function Redaktirane({ id, fayl }: { id: string; fayl: MediaDetail }) {
           {dokument ? (
             <div className="mediya-detayl__ramka">
               <span className="mediya-detayl__dokument" aria-hidden="true">
-                PDF
+                {tipNaFayla(fayl.contentType)}
               </span>
 
               <a className="mediya-detayl__otvori" href={fayl.url} target="_blank" rel="noreferrer">
@@ -286,7 +286,7 @@ function Redaktirane({ id, fayl }: { id: string; fayl: MediaDetail }) {
 
           <div className="forma__pole">
             <label className="forma__etiket" htmlFor="shortDescription">
-              Image Caption
+              Надпис под снимката
             </label>
             <textarea
               id="shortDescription"
