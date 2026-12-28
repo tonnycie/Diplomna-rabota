@@ -107,6 +107,113 @@
   color: var(--ink2);
 }
 
+/* Кръглата значка „360°“ върху главната снимка: само при продукт с кадри. */
+.gal__360 {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gal__360:hover {
+  border-color: var(--ink);
+}
+
+/* ───────────── 360° визуализатор ─────────────
+   Нарочно гол скелет: дизайнът му е отделна бъдеща задача. */
+
+.vartene {
+  width: min(640px, 92vw);
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: 20px;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.vartene::backdrop {
+  background: rgb(20 20 19 / 42%);
+}
+
+.vartene__glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vartene__podskazka {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.vartene__zatvori {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vartene__zatvori:hover {
+  color: var(--ink);
+}
+
+.vartene__scena {
+  position: relative;
+  margin-top: 8px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card2);
+  cursor: grab;
+
+  /* Пръстът върти кадъра, не страницата. */
+  touch-action: none;
+}
+
+.vartene__scena:active {
+  cursor: grabbing;
+}
+
+.vartene__kadar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+
+  /* Кадърът не се влачи като картинка: влаченето върти. */
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.vartene__kadar--skrit {
+  visibility: hidden;
+}
+
+.vartene__broyach {
+  margin: 8px 0 0;
+  color: var(--ink2);
+  font-size: 12px;
+  text-align: center;
+}
+
 .gal__mini {
   display: flex;
   flex-wrap: wrap;

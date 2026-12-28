@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 
 import type { Snimka } from '../../api/produkt';
+import { Vartene360 } from './Vartene360';
 
 interface GaleriyaProps {
   snimki: Snimka[];
   aktivna: string | null;
   ime: string;
+
+  /** Кадрите за 360° изглед. Празно значи „без бутон 360°“. */
+  spin: string[];
 }
 
 /**
@@ -20,8 +24,9 @@ interface GaleriyaProps {
  * страницата, значи и адресът не бива да се сменя. Клавиатурата ги обхожда
  * като всяко друго управление.
  */
-export function Galeriya({ snimki, aktivna, ime }: GaleriyaProps) {
+export function Galeriya({ snimki, aktivna, ime, spin }: GaleriyaProps) {
   const [izbrana, setIzbrana] = useState(aktivna);
+  const [vartene, setVartene] = useState(false);
 
   // Снимката на варианта бие избора на посетителя при СМЯНА на вариант
   // (Р77), но не и при всяко рендиране: оттам нататък решава посетителят.
@@ -52,7 +57,24 @@ export function Galeriya({ snimki, aktivna, ime }: GaleriyaProps) {
         {golyama.roleLabel !== null && (
           <figcaption className="gal__etiket">{golyama.roleLabel}</figcaption>
         )}
+
+        {/* Бутонът се показва само при продукт с 360 кадри: празен визуализатор
+            не е изглед. */}
+        {spin.length > 0 && (
+          <button
+            type="button"
+            className="gal__360"
+            aria-label={`360° изглед на ${ime}`}
+            onClick={() => setVartene(true)}
+          >
+            360°
+          </button>
+        )}
       </figure>
+
+      {vartene && (
+        <Vartene360 kadri={spin} ime={ime} onZatvori={() => setVartene(false)} />
+      )}
 
       {snimki.length > 1 && (
         <ul className="gal__mini" aria-label="Снимки на продукта">

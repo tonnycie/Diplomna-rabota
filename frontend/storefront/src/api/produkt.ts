@@ -176,6 +176,12 @@ export interface ProduktovaStranica {
    * ред, включително текущият. Показва се при секция `VariantLinks`.
    */
   variations: VariaciyaVrazka[];
+
+  /**
+   * Кадрите за 360° изглед: адресите им по реда на въртене. Празен списък
+   * значи „без бутон 360°“ върху главната снимка.
+   */
+  spinImageUrls: string[];
 }
 
 const MINUTA = 60_000;

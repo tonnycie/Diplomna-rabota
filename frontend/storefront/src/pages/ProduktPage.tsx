@@ -104,6 +104,7 @@ export function ProduktPage({ adres }: { adres: Adres }) {
             snimki={data.gallery}
             aktivna={data.activeImageId}
             ime={data.name}
+            spin={data.spinImageUrls}
           />
 
           <div className="produkt__kupuvane">
