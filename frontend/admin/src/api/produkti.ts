@@ -173,6 +173,12 @@ export interface ProductDetail {
 
   /** По същото правило като `inventory` (Р214). */
   shipping: ProductShipping | null;
+
+  /**
+   * Има ли продуктът група вариации (Р223). По него менюто „Вид на
+   * продукта“ избира опцията си още при зареждане, без да чака таба.
+   */
+  hasVariations: boolean;
 }
 
 export interface ProductCreate {

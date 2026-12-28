@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { opishiOstavashto, ostavashto } from '@shared/ostavashto';
 
+import { opishiGreshka } from '../api/greshki';
 import type { ProductDetail, ProductPricing } from '../api/produkti';
+import { zadaiVariaciite } from '../api/produkt-sadarzhanie';
 import { cenataESmenena } from '../cenaVPole';
 import type { CeniVPoleta } from '../cenaVPole';
 import { Ikona } from '../components/Ikona';
+import { Vapros } from '../components/Vapros';
 import { NEPALNA_DATA, VhodSData } from '../components/VhodSData';
 import type { VhodSDataProps } from '../components/VhodSData';
 import { denZaHora } from '../denZaHora';
@@ -18,6 +22,7 @@ import { ProduktDostavka } from './ProduktDostavka';
 import { ProduktInventar } from './ProduktInventar';
 import { ProduktSekciya } from './ProduktSekciya';
 import { ProduktSvarzani } from './ProduktSvarzani';
+import { ProduktVariacii } from './ProduktVariacii';
 import '../components/templates/FormPage.css';
 import './ProduktDanni.css';
 
@@ -28,7 +33,11 @@ export type TabNaDannite =
   | 'dostavka'
   | 'svarzani'
   | 'atributi'
+  | 'variacii'
   | 'chesto-kupuvani';
+
+/** Двете опции на менюто „Вид на продукта“ (Р223). */
+type VidNaProdukta = 'obiknoven' | 'varianti';
 
 /**
  * Кое поле в кой таб е. Отказът отваря таба му: поле, което не се вижда, не може да
@@ -50,6 +59,7 @@ export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
   dostavka: ['weightGrams', 'lengthCm', 'widthCm', 'heightCm'],
   svarzani: [],
   atributi: [],
+  variacii: [],
   'chesto-kupuvani': [],
 };
 
@@ -77,6 +87,15 @@ const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
       + 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   },
   { id: 'atributi', label: 'Атрибути', path: 'M4 5h16v14H4zM8 9.5h.01M11 9.5h6M8 14.5h.01M11 14.5h6' },
+  {
+    // Редица кръгчета — слачовете на групата вариации (Р221). Вижда се само
+    // при „Продукт с вариации“.
+    id: 'variacii',
+    label: 'Вариации',
+    path:
+      'M8.5 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'
+      + 'M21.5 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  },
   {
     label: 'Разширени',
     path:
@@ -126,6 +145,71 @@ export function ProduktDanni({
   ...poleta
 }: ProduktDanniProps) {
   const { values, errors, editable, onChange } = poleta;
+  const kesh = useQueryClient();
+
+  // Видът идва от избора на човека в сесията, иначе от записа (Р223).
+  const [izbranVid, setIzbranVid] = useState<VidNaProdukta | null>(null);
+  const [pitaZaVadene, setPitaZaVadene] = useState(false);
+  const [vadene, setVadene] = useState(false);
+  const [otkazNaVadene, setOtkazNaVadene] = useState<string | null>(null);
+
+  const vid: VidNaProdukta = izbranVid ?? (product?.hasVariations ? 'varianti' : 'obiknoven');
+
+  // Латч при рендиране: видът, веднъж „с вариации“, не пада сам, когато
+  // групата се разпусне от таба — табът не бива да изчезне изпод ръцете.
+  if (izbranVid === null && product?.hasVariations) {
+    setIzbranVid('varianti');
+  }
+
+  function smeniVida(nov: VidNaProdukta) {
+    if (nov === vid) {
+      return;
+    }
+
+    // Връщане към „Обикновен продукт“ при съществуваща група пита първо:
+    // то ИЗВАЖДА продукта от групата, а това е запис, не само изглед.
+    if (nov === 'obiknoven' && product?.hasVariations) {
+      setPitaZaVadene(true);
+
+      return;
+    }
+
+    setIzbranVid(nov);
+    setOtkazNaVadene(null);
+
+    if (nov === 'obiknoven' && tab === 'variacii') {
+      onTabChange('osnovni');
+    }
+  }
+
+  /** „Да“ на въпроса: напускане със списък само от самия продукт. */
+  async function izvadi() {
+    if (!product) {
+      return;
+    }
+
+    setVadene(true);
+
+    try {
+      await zadaiVariaciite(product.id, [product.id]);
+      setPitaZaVadene(false);
+      setIzbranVid('obiknoven');
+      setOtkazNaVadene(null);
+
+      if (tab === 'variacii') {
+        onTabChange('osnovni');
+      }
+
+      // Групата се вижда от табовете и менютата на няколко продукта.
+      void kesh.invalidateQueries({ queryKey: ['produkt-variacii'] });
+      void kesh.invalidateQueries({ queryKey: ['produkt', product.id] });
+    } catch (greshka) {
+      setPitaZaVadene(false);
+      setOtkazNaVadene(opishiGreshka(greshka, 'Продуктът го няма.'));
+    } finally {
+      setVadene(false);
+    }
+  }
 
   function poleSData(pole: PoleSData): Omit<VhodSDataProps, 'id'> {
     return {
@@ -148,15 +232,29 @@ export function ProduktDanni({
     <ProduktSekciya
       title="Данни за продукт"
       titleExtra={
-        <select className="forma__vhod prod-danni__vid" aria-label="Вид на продукта">
-          <option>Обикновен продукт</option>
+        <select
+          className="forma__vhod prod-danni__vid"
+          aria-label="Вид на продукта"
+          value={vid}
+          disabled={!editable}
+          onChange={(event) => smeniVida(event.target.value as VidNaProdukta)}
+        >
+          <option value="obiknoven">Обикновен продукт</option>
+          <option value="varianti">Продукт с вариации</option>
         </select>
       }
       active
     >
       <div className="prod-danni">
+        {otkazNaVadene && (
+          <p className="forma__greshka" role="alert">
+            {otkazNaVadene}
+          </p>
+        )}
+
         <div className="prod-danni__tabove" role="tablist" aria-label="Данни за продукт">
-          {TABOVE.map(({ id, label, path }) => (
+          {TABOVE.filter(({ id }) => id !== 'variacii' || vid === 'varianti')
+            .map(({ id, label, path }) => (
             <button
               key={label}
               type="button"
@@ -238,6 +336,18 @@ export function ProduktDanni({
           <ProduktAtributi product={product} active={tab === 'atributi'} editable={editable} />
         </div>
 
+        {vid === 'varianti' && (
+          <div
+            className="prod-danni__panel prod-danni__panel--pomosht"
+            role="tabpanel"
+            id="panel-variacii"
+            aria-labelledby="tab-variacii"
+            hidden={tab !== 'variacii'}
+          >
+            <ProduktVariacii product={product} active={tab === 'variacii'} editable={editable} />
+          </div>
+        )}
+
         <div
           className="prod-danni__panel prod-danni__panel--pomosht"
           role="tabpanel"
@@ -252,6 +362,17 @@ export function ProduktDanni({
           />
         </div>
       </div>
+
+      {pitaZaVadene && product && (
+        <Vapros
+          title="Обикновен продукт"
+          text={`Да извадя ли „${product.name}“ от вариациите? Другите продукти в групата остават свързани помежду си.`}
+          confirmLabel="Извади"
+          busy={vadene}
+          onConfirm={() => void izvadi()}
+          onClose={() => setPitaZaVadene(false)}
+        />
+      )}
     </ProduktSekciya>
   );
 }

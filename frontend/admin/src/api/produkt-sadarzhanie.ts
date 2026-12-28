@@ -221,3 +221,28 @@ export function zadaiVrazkite(
 ): Promise<ProductLinksResult> {
   return api.put<ProductLinksResult>(`/api/products/${produkt}/links`, { upsells, complements });
 }
+
+// --- Вариации ---------------------------------------------------------------
+
+/**
+ * Членовете на групата вариации (Р221), по общия ред, ВКЛЮЧИТЕЛНО самия
+ * продукт. Продукт без група връща списък само със себе си.
+ */
+export interface ProductVariationsResult {
+  members: CompatibleProduct[];
+}
+
+export function vzemiVariaciite(produkt: string): Promise<ProductVariationsResult> {
+  return api.get<ProductVariationsResult>(`/api/products/${produkt}/variations`);
+}
+
+/**
+ * Целият списък наведнъж, включително самия продукт; редът на ид-тата е
+ * редът на кръгчетата. Списък само от самия продукт значи „напусни групата“.
+ */
+export function zadaiVariaciite(
+  produkt: string,
+  memberIds: string[],
+): Promise<ProductVariationsResult> {
+  return api.put<ProductVariationsResult>(`/api/products/${produkt}/variations`, { memberIds });
+}
