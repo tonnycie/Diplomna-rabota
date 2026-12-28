@@ -12,6 +12,7 @@ import { denZaHora } from '../denZaHora';
 import type { DostavkaVPoleta } from '../dostavkaVPole';
 import { useSega } from '../hooks/useSega';
 import type { InventarVPoleta } from '../inventarVPole';
+import { ProduktAtributi } from './ProduktAtributi';
 import { ProduktDostavka } from './ProduktDostavka';
 import { ProduktInventar } from './ProduktInventar';
 import { ProduktSekciya } from './ProduktSekciya';
@@ -20,11 +21,12 @@ import '../components/templates/FormPage.css';
 import './ProduktDanni.css';
 
 /** Табовете, които работят. */
-export type TabNaDannite = 'osnovni' | 'inventar' | 'dostavka' | 'svarzani';
+export type TabNaDannite = 'osnovni' | 'inventar' | 'dostavka' | 'svarzani' | 'atributi';
 
 /**
  * Кое поле в кой таб е. Отказът отваря таба му: поле, което не се вижда, не може да
- * вземе и фокуса. „Свързани продукти“ се записва сам и показва отказа си на място.
+ * вземе и фокуса. „Свързани продукти“ и „Атрибути“ се записват сами и показват
+ * отказа си на място.
  */
 export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
   osnovni: ['price', 'salePrice', 'saleFrom', 'saleTo'],
@@ -40,6 +42,7 @@ export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
   ],
   dostavka: ['weightGrams', 'lengthCm', 'widthCm', 'heightCm'],
   svarzani: [],
+  atributi: [],
 };
 
 const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
@@ -65,7 +68,7 @@ const TABOVE: { id?: TabNaDannite; label: string; path: string }[] = [
       'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'
       + 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   },
-  { label: 'Атрибути', path: 'M4 5h16v14H4zM8 9.5h.01M11 9.5h6M8 14.5h.01M11 14.5h6' },
+  { id: 'atributi', label: 'Атрибути', path: 'M4 5h16v14H4zM8 9.5h.01M11 9.5h6M8 14.5h.01M11 14.5h6' },
   {
     label: 'Разширени',
     path:
@@ -97,8 +100,8 @@ interface ProduktDanniProps {
 
 /**
  * „Данни за продукт“. Работят „Основни“, с една цена за целия продукт (Р204) и периода
- * на промоцията (Р201), „Инвентар“ (Р205–Р210), „Доставка“ (Р214) и „Свързани продукти“
- * (Р212). Другите три таба са `inert`, докато не проработят (Р194).
+ * на промоцията (Р201), „Инвентар“ (Р205–Р210), „Доставка“ (Р214), „Свързани продукти“
+ * (Р212) и „Атрибути“ (Р216). Другите два таба са `inert`, докато не проработят (Р194).
  *
  * Панелите стоят в страницата, а неизбраните са скрити: махнат, панелът би загубил
  * наполовина написана дата, която знае само полето.
@@ -211,6 +214,16 @@ export function ProduktDanni({
           hidden={tab !== 'svarzani'}
         >
           <ProduktSvarzani product={product} active={tab === 'svarzani'} editable={editable} />
+        </div>
+
+        <div
+          className="prod-danni__panel"
+          role="tabpanel"
+          id="panel-atributi"
+          aria-labelledby="tab-atributi"
+          hidden={tab !== 'atributi'}
+        >
+          <ProduktAtributi product={product} active={tab === 'atributi'} editable={editable} />
         </div>
       </div>
     </ProduktSekciya>
