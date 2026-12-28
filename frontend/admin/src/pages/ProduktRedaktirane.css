@@ -356,6 +356,25 @@ a.prod-strana__link {
   position: relative;
 }
 
+/* Номерът на кадъра в „Галерия за 360° изглед“: редът там е редът на въртене
+   и човекът трябва да го вижда, без да брои плочки. */
+.prod-strana__nomer {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
 /* X-ът горе вдясно (И15): вижда се при посочване И при фокус с клавиатура —
    и тя трябва да стига дотам. */
 .prod-strana__mahni {

@@ -77,6 +77,44 @@ export function zadaiGaleriyata(
   return api.put<ProductImage[]>(`/api/products/${produkt}/images`, { images });
 }
 
+// --- 360° изглед ------------------------------------------------------------
+
+/**
+ * Един кадър от 360° галерията. По-прост от реда на галерията: без роля, без
+ * alt текст и без варианти — кадърът е стъпка от завъртането, а редът му е
+ * самото завъртане.
+ */
+export interface SpinImage {
+  id: string;
+  mediaAssetId: string;
+  sortOrder: number;
+  url: string;
+  thumbUrl: string | null;
+  width: number;
+  height: number;
+
+  /** Името за човек: заглавието, а без него името при качването. */
+  fileName: string;
+}
+
+/** Празно `id` значи нов кадър; подадено значи „този ред“, не нов. */
+export interface SpinImageInput {
+  id: string | null;
+  mediaAssetId: string;
+}
+
+export function vzemiSpin360(produkt: string): Promise<SpinImage[]> {
+  return api.get<SpinImage[]>(`/api/products/${produkt}/spin-images`);
+}
+
+/** Всички кадри наведнъж: редът в списъка е редът на въртене. */
+export function zadaiSpin360(
+  produkt: string,
+  images: SpinImageInput[],
+): Promise<SpinImage[]> {
+  return api.put<SpinImage[]>(`/api/products/${produkt}/spin-images`, { images });
+}
+
 // --- Спецификации ---------------------------------------------------------
 
 export interface ProductSpecValue {

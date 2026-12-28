@@ -6,8 +6,13 @@ import { ApiError } from '../api/client';
 import { kachiFayl, kakvoNeENaredSFayla } from '../api/media';
 import type { MediaDetail } from '../api/media';
 
-/** Откъде е започнато качването. Всеки екран показва само своите (Р186). */
-export type EkranZaKachvane = 'biblioteka' | 'dobavi' | 'prozorec';
+/**
+ * Откъде е започнато качването. Всеки екран показва само своите (Р186).
+ * `prozorec-spin` е 360 поп-ъпът: отделна опашка, защото тези качвания носят
+ * флага `spin` към сървъра и файловете им отиват в папката за 360 — смесени с
+ * другите, флагът би се загубил.
+ */
+export type EkranZaKachvane = 'biblioteka' | 'dobavi' | 'prozorec' | 'prozorec-spin';
 
 export type SastoyanieNaKachvane = 'chaka' | 'kachva' | 'gotovo' | 'veche' | 'greshka';
 
@@ -58,7 +63,7 @@ export function KachvaneProvider({ children }: { children: ReactNode }) {
   // Опашката е в ref, не в състояние: променя се от асинхронния цикъл и
   // всяка нейна промяна не бива да прерисува екрана. Видимото състояние
   // на качванията е отделно, в `kachvaniya`.
-  const opashka = useRef<{ id: string; file: File }[]>([]);
+  const opashka = useRef<{ id: string; file: File; spin: boolean }[]>([]);
   const raboti = useRef(false);
   const tekushto = useRef<AbortController | null>(null);
 
@@ -76,7 +81,7 @@ export function KachvaneProvider({ children }: { children: ReactNode }) {
       predishni.map((red) => (red.id === id ? { ...red, ...promyana } : red)));
   }
 
-  async function kachiEdin(id: string, file: File) {
+  async function kachiEdin(id: string, file: File, spin: boolean) {
     // Нов за всеки файл. Общ за всички би бил прекъснат още от двойното
     // монтиране на StrictMode и в разработка не би се качило нищо.
     const prekasvach = new AbortController();
@@ -89,6 +94,7 @@ export function KachvaneProvider({ children }: { children: ReactNode }) {
         file,
         (procent) => promeni(id, { procent }),
         prekasvach.signal,
+        spin,
       );
 
       promeni(id, { sastoyanie: alreadyExisted ? 'veche' : 'gotovo', procent: 100, media });
@@ -125,7 +131,7 @@ export function KachvaneProvider({ children }: { children: ReactNode }) {
         const sleden = opashka.current.shift();
 
         if (sleden) {
-          await kachiEdin(sleden.id, sleden.file);
+          await kachiEdin(sleden.id, sleden.file, sleden.spin);
         }
       }
     } finally {
@@ -139,7 +145,7 @@ export function KachvaneProvider({ children }: { children: ReactNode }) {
     }
 
     const novi: Kachvane[] = [];
-    const zaOpashka: { id: string; file: File }[] = [];
+    const zaOpashka: { id: string; file: File; spin: boolean }[] = [];
 
     for (const file of faylove) {
       const id = crypto.randomUUID();
@@ -158,7 +164,7 @@ export function KachvaneProvider({ children }: { children: ReactNode }) {
       }
 
       novi.push({ ...obshto, sastoyanie: 'chaka' });
-      zaOpashka.push({ id, file });
+      zaOpashka.push({ id, file, spin: ekran === 'prozorec-spin' });
     }
 
     // Новите са отгоре: второ качване под дълъг списък не се вижда.

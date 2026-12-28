@@ -35,13 +35,18 @@ import '../pages/MediyaPage.css';
 import './templates/FormPage.css';
 import './ProzorecZaFaylove.css';
 
-/** Трите места, на които прозорецът служи (И9). Различава се само по дребно. */
-export type KontekstNaProzoreca = 'glavna' | 'galeriya' | 'redaktor';
+/**
+ * Местата, на които прозорецът служи (И9). Различава се само по дребно.
+ * `spin360` е секцията „360° изглед“: множествен избор като галерията, но
+ * качванията оттук отиват във физическата папка за 360 (отделна опашка).
+ */
+export type KontekstNaProzoreca = 'glavna' | 'galeriya' | 'redaktor' | 'spin360';
 
 const ZAGLAVIYA: Record<KontekstNaProzoreca, string> = {
   glavna: 'Изображение за продукт',
   galeriya: 'Добавяне на изображение към галерията на продукта',
   redaktor: 'Избери файл',
+  spin360: 'Добави продукти за 360 градусов изглед',
 };
 
 const DOKUMENT_NE_E_SNIMKA = 'Документ не може да бъде изображение на продукт.';
@@ -114,7 +119,11 @@ export function ProzorecZaFaylove({
   /** Плочката, чиито подробности се виждат: последно избраната. */
   const [poslednata, setPoslednata] = useState<string | null>(null);
 
-  const mnozhestven = kontekst === 'galeriya';
+  const mnozhestven = kontekst === 'galeriya' || kontekst === 'spin360';
+
+  // Качванията от 360 поп-ъпа са в отделна опашка: тя носи флага `spin` към
+  // сървъра и не бива да се смесва с качванията от другите контексти.
+  const ekranZaKachvane = kontekst === 'spin360' ? 'prozorec-spin' : 'prozorec';
 
   useEffect(() => {
     const node = dialogRef.current;
@@ -133,6 +142,7 @@ export function ProzorecZaFaylove({
       setTarsene('');
       setIzbrani(nachalno ? [nachalno] : []);
       setPoslednata(nachalno ?? null);
+      imenaNaIzbranite.current.clear();
       node.showModal();
     }
 
@@ -171,12 +181,20 @@ export function ProzorecZaFaylove({
   const redove = kacheni.data?.pages.flatMap((stranica) => stranica.items) ?? [];
 
   const { spisak, dobavi } = useKachvane();
-  const kachvaniya = spisak('prozorec');
+  const kachvaniya = spisak(ekranZaKachvane);
 
   // Успешно качените се избират сами и прозорецът минава на „Качени файлове“
   // (при „галерия“ се добавят към избраните). Помни се кое вече е прието, за
   // да не се добавя втори път при всяко рисуване.
   const prieti = useRef(new Set<string>());
+
+  /**
+   * Името на файла КЪМ МОМЕНТА на избиране, по ид. Решетката се сменя с
+   * филтрите и търсенето, а селекцията остава — избран кадър, който вече не
+   * е на екрана, иначе би се сортирал без име и завъртането би влязло в
+   * тихо грешен ред.
+   */
+  const imenaNaIzbranite = useRef(new Map<string, string>());
 
   useEffect(() => {
     const novi = kachvaniya.filter(
@@ -189,12 +207,20 @@ export function ProzorecZaFaylove({
 
     for (const red of novi) {
       prieti.current.add(red.id);
+      imenaNaIzbranite.current.set(red.media.id, red.media.originalFileName);
     }
 
     const idta = novi.map((red) => red.media.id);
 
+    // Документът не влиза в избраните (И14) и тук: качен PDF иначе би
+    // отровил „Добави избраните (N)“ — сървърът отказва целия запис, а
+    // Shift+клик не може да го махне, защото документ не се избира.
+    const snimki = novi
+      .filter((red) => !eDokument(red.media))
+      .map((red) => red.media.id);
+
     setIzbrani((predishni) => {
-      const bezPovtoreni = idta.filter((id) => !predishni.includes(id));
+      const bezPovtoreni = snimki.filter((id) => !predishni.includes(id));
 
       return mnozhestven ? [...predishni, ...bezPovtoreni] : idta.slice(-1);
     });
@@ -202,8 +228,15 @@ export function ProzorecZaFaylove({
     setTab('kacheni');
   }, [kachvaniya, mnozhestven]);
 
-  function izberi(red: MediaListItem) {
+  /**
+   * Изборът в решетката. В множествен контекст обикновеният клик свива
+   * селекцията до цъкнатото (и тогава подробностите вдясно редактират точно
+   * него), а Shift+клик добавя и маха, без да пипа другите. След пускане на
+   * Shift селекцията си остава.
+   */
+  function izberi(red: MediaListItem, sShift: boolean) {
     setPoslednata(red.id);
+    imenaNaIzbranite.current.set(red.id, red.originalFileName);
 
     if (!mnozhestven) {
       setIzbrani([red.id]);
@@ -211,9 +244,15 @@ export function ProzorecZaFaylove({
       return;
     }
 
-    // В контекст „галерия“ документът не влиза в избраните (И14): плочката
-    // само показва подробностите му.
+    // В множествен контекст документът не влиза в избраните (И14): плочката
+    // само показва подробностите му, без да пипа селекцията.
     if (eDokument(red)) {
+      return;
+    }
+
+    if (!sShift) {
+      setIzbrani([red.id]);
+
       return;
     }
 
@@ -224,6 +263,30 @@ export function ProzorecZaFaylove({
   }
 
   const izbranRed = redove.find((red) => red.id === poslednata);
+
+  /**
+   * Избраните кадри за 360: сортирани по име на файла (natural sort: `02` <
+   * `10`), после по реда на избиране за еднакви имена. Така кадри, именувани
+   * `01.jpg, 02.jpg…`, влизат в реда на въртенето, както човекът ги е снимал.
+   */
+  function izbraniPoImeNaFayla(): string[] {
+    // Основата са имената, запомнени при избирането: изборът преживява
+    // смяната на филтър и търсене, а решетката — не. Видимите редове отгоре
+    // са само опресняване на същите стойности.
+    const imena = new Map(imenaNaIzbranite.current);
+
+    for (const red of redove) {
+      imena.set(red.id, red.originalFileName);
+    }
+
+    const sravnyava = new Intl.Collator('bg', { numeric: true, sensitivity: 'base' });
+
+    return izbrani
+      .map((id, nomer) => ({ id, nomer, ime: imena.get(id) ?? '' }))
+      .sort((lyavo, dyasno) =>
+        sravnyava.compare(lyavo.ime, dyasno.ime) || lyavo.nomer - dyasno.nomer)
+      .map((red) => red.id);
+  }
 
   /** Изтритата изчезва и от избора, не само от решетката. */
   function sledIztrivane(id: string) {
@@ -273,7 +336,10 @@ export function ProzorecZaFaylove({
       </div>
 
       {tab === 'kachvane' ? (
-        <Kachvaneto kachvaniya={kachvaniya} onFaylove={(faylove) => dobavi('prozorec', faylove)} />
+        <Kachvaneto
+          kachvaniya={kachvaniya}
+          onFaylove={(faylove) => dobavi(ekranZaKachvane, faylove)}
+        />
       ) : (
         <div className="pz-faylove__telo">
           <div className="pz-faylove__sadarzhanie">
@@ -346,8 +412,11 @@ export function ProzorecZaFaylove({
                         + (izbrani.includes(red.id) ? ' pz-faylove__plochka--izbrana' : '')
                         + (red.id === poslednata ? ' pz-faylove__plochka--posledna' : '')
                       }
-                      aria-pressed={izbrani.includes(red.id) || red.id === poslednata}
-                      onClick={() => izberi(red)}
+                      // „Натисната“ значи избрана. Последно цъкнатата БЕЗ
+                      // избор (документ, Shift-махане) е само откроена: да
+                      // чете true, значи да лъже екранния четец.
+                      aria-pressed={izbrani.includes(red.id)}
+                      onClick={(event) => izberi(red, event.shiftKey)}
                     >
                       <span className="pz-faylove__kadar">
                         {eDokument(red) ? (
@@ -364,6 +433,11 @@ export function ProzorecZaFaylove({
                       <span className="pz-faylove__ime" title={red.originalFileName}>
                         {red.title ?? red.originalFileName}
                       </span>
+                      {izbrani.includes(red.id) && (
+                        <span className="pz-faylove__tik" aria-hidden="true">
+                          ✓
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -415,6 +489,17 @@ export function ProzorecZaFaylove({
             className="forma__but forma__but--glaven"
             disabled={izbrani.length === 0}
             onClick={() => onDobavi?.(izbrani)}
+          >
+            Добави избраните ({izbrani.length})
+          </button>
+        )}
+
+        {kontekst === 'spin360' && (
+          <button
+            type="button"
+            className="forma__but forma__but--glaven"
+            disabled={izbrani.length === 0}
+            onClick={() => onDobavi?.(izbraniPoImeNaFayla())}
           >
             Добави избраните ({izbrani.length})
           </button>
@@ -649,7 +734,12 @@ function Podrobnosti({ red, kontekst, onIztrit, redVGaleriyata, onPromyanaNaReda
   });
 
   const dokument = eDokument(red);
-  const vGaleriyata = kontekst !== 'redaktor' ? redVGaleriyata?.(red.id) : undefined;
+
+  // Ролята и alt текстът за продукта важат само за галерията и главната
+  // снимка (Р228): кадърът от 360 няма нито роля, нито alt.
+  const vGaleriyata = kontekst === 'glavna' || kontekst === 'galeriya'
+    ? redVGaleriyata?.(red.id)
+    : undefined;
 
   const [pitaZaIztrivane, setPitaZaIztrivane] = useState(false);
   const [otkazNaIztrivane, setOtkazNaIztrivane] = useState<string | null>(null);

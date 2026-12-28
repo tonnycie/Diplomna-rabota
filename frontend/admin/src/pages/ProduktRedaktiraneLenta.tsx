@@ -10,8 +10,18 @@ import { MARKITE_NE_SE_ZAREDIHA, vzemiVsichkiMarki } from '../api/marki';
 import { zadaiStatus } from '../api/produkti';
 import type { ProductDetail, StatusOtLentata } from '../api/produkti';
 import { vidPaleno, vzemiVsichkiTagove } from '../api/tagove';
-import { vzemiGaleriyata, zadaiGaleriyata } from '../api/produkt-sadarzhanie';
-import type { ProductImage, ProductImageInput } from '../api/produkt-sadarzhanie';
+import {
+  vzemiGaleriyata,
+  vzemiSpin360,
+  zadaiGaleriyata,
+  zadaiSpin360,
+} from '../api/produkt-sadarzhanie';
+import type {
+  ProductImage,
+  ProductImageInput,
+  SpinImage,
+  SpinImageInput,
+} from '../api/produkt-sadarzhanie';
 import { Ikona } from '../components/Ikona';
 import { ProzorecZaFaylove } from '../components/ProzorecZaFaylove';
 import type { KontekstNaProzoreca, PromyanaNaRed } from '../components/ProzorecZaFaylove';
@@ -95,7 +105,7 @@ export function ProduktRedaktiraneLenta({
       />
       {stock}
       <SnimkiVLentata produkt={produkt} canWrite={canWrite} />
-      <Galeriya360 />
+      <Galeriya360 produkt={produkt} canWrite={canWrite} />
       <Proizvoditel {...sekciya} />
       <Kategorii {...sekciya} />
       <Etiketi {...sekciya} />
@@ -827,17 +837,145 @@ function SnimkiVLentata({ produkt, canWrite }: SnimkiVLentataProps) {
   );
 }
 
-// --- Неработещите секции (Р194): само вид, своя задача ги чака ----------------
+// --- „Галерия за 360° изглед“ -------------------------------------------------
 
-function Galeriya360() {
+interface Galeriya360Props {
+  produkt: ProductDetail | null;
+  canWrite: boolean;
+}
+
+/**
+ * Кадрите за 360° изглед: работи като „Продуктова галерия“, но по-просто —
+ * без роли и без alt текстове, защото кадърът е стъпка от завъртането.
+ * Записва веднага през `PUT /api/products/{id}/spin-images`; качванията от
+ * поп-ъпа отиват във физическата папка за 360.
+ */
+function Galeriya360({ produkt, canWrite }: Galeriya360Props) {
+  const kesh = useQueryClient();
+
+  const [otvoren, setOtvoren] = useState(false);
+  const [otkaz, setOtkaz] = useState<string | null>(null);
+
+  const kadri = useQuery({
+    queryKey: ['produkt-spin360', produkt?.id],
+    queryFn: () => vzemiSpin360(produkt!.id),
+    enabled: produkt !== null,
+  });
+
+  const redove = kadri.data ?? [];
+
+  const zapis = useMutation({
+    mutationFn: (vhod: SpinImageInput[]) => zadaiSpin360(produkt!.id, vhod),
+    networkMode: 'always',
+    onSuccess: (rezultat) => {
+      setOtkaz(null);
+      kesh.setQueryData(['produkt-spin360', produkt!.id], rezultat);
+    },
+    onError: (greshka: unknown) => {
+      setOtkaz(opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'));
+      void kadri.refetch();
+    },
+  });
+
+  function zapishi(vhod: SpinImageInput[]) {
+    // Докато списъкът пътува или е паднал, запис няма: PUT праща ЦЕЛИЯ
+    // списък и тръгнал от празно, би изтрил наличните кадри тихо.
+    if (!kadri.isSuccess) {
+      return;
+    }
+
+    setOtkaz(null);
+    zapis.mutate(vhod);
+  }
+
+  /**
+   * „Добави избраните (N)“: прозорецът ги подава вече сортирани по име на
+   * файла. Добавените отиват в края на списъка; вече добавен кадър се
+   * пропуска — както прави галерията.
+   */
+  function dobaviKadri(idta: string[]) {
+    setOtvoren(false);
+
+    const veche = new Set(redove.map((red) => red.mediaAssetId));
+    const novi = idta.filter((id) => !veche.has(id));
+
+    if (novi.length === 0) {
+      return;
+    }
+
+    zapishi([
+      ...redove.map((red) => ({ id: red.id, mediaAssetId: red.mediaAssetId })),
+      ...novi.map((mediaAssetId) => ({ id: null, mediaAssetId })),
+    ]);
+  }
+
+  function mahniKadar(red: SpinImage) {
+    zapishi(redove
+      .filter((drug) => drug !== red)
+      .map((drug) => ({ id: drug.id, mediaAssetId: drug.mediaAssetId })));
+  }
+
   return (
-    <ProduktSekciya title="Галерия за 360° изглед (по избор)">
-      <div className="prod-strana__telo">
-        <button type="button" className="prod-strana__vrazka">
-          Добавяне на снимки за 360° изглед
-        </button>
-      </div>
-    </ProduktSekciya>
+    <>
+      <ProduktSekciya title="Галерия за 360° изглед (по избор)" active={produkt !== null}>
+        <div className="prod-strana__telo">
+          {redove.length > 0 && (
+            <ul className="prod-strana__galeriya">
+              {redove.map((red, nomer) => (
+                <li key={red.id} className="prod-strana__galeriya-red">
+                  <span className="prod-strana__miniatyura">
+                    <img src={red.thumbUrl ?? red.url} alt="" loading="lazy" />
+                  </span>
+
+                  {/* Номерът на позицията: редът тук е редът на въртене. */}
+                  <span className="prod-strana__nomer" aria-hidden="true">
+                    {nomer + 1}
+                  </span>
+
+                  {canWrite && (
+                    <button
+                      type="button"
+                      className="prod-strana__mahni"
+                      aria-label={`Махни кадър ${nomer + 1}: ${red.fileName}`}
+                      onClick={() => mahniKadar(red)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            className="prod-strana__vrazka"
+            onClick={() => setOtvoren(true)}
+          >
+            Добави продукти за 360 градусов изглед
+          </button>
+
+          {produkt !== null && kadri.isLoadingError && (
+            <p className="forma__greshka" role="alert">
+              Кадрите не се заредиха. Опресни страницата, преди да добавяш.
+            </p>
+          )}
+
+          {otkaz && (
+            <p className="forma__greshka" role="alert">
+              {otkaz}
+            </p>
+          )}
+        </div>
+      </ProduktSekciya>
+
+      <ProzorecZaFaylove
+        otvoren={otvoren}
+        kontekst="spin360"
+        onZatvori={() => setOtvoren(false)}
+        onDobavi={dobaviKadri}
+      />
+    </>
   );
 }
 

@@ -130,12 +130,21 @@ export function vzemiFayl(id: string): Promise<MediaDetail> {
   return api.get<MediaDetail>(`/api/media/${id}`);
 }
 
+/**
+ * `spin` значи кадър за 360° изглед: същият запис в библиотеката, но файлът
+ * отива във физическата под-папка `360` на хранилището.
+ */
 export function kachiFayl(
   file: File,
   onProgress?: (procent: number) => void,
   signal?: AbortSignal,
+  spin = false,
 ): Promise<MediaUploadResult> {
-  return uploadFile<MediaUploadResult>('/api/media', file, { onProgress, signal });
+  return uploadFile<MediaUploadResult>(
+    spin ? '/api/media?spin=true' : '/api/media',
+    file,
+    { onProgress, signal },
+  );
 }
 
 export interface MediaChange {
