@@ -59,4 +59,14 @@ public interface IProductContentService
         Guid productId,
         ProductBundlesRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Членовете на групата вариации, по общия ред (Р221, Р222).</summary>
+    Task<Result<ProductVariationsResult>> VariationsAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ProductVariationsResult>> SetVariationsAsync(
+        Guid productId,
+        ProductVariationsRequest request,
+        CancellationToken cancellationToken = default);
 }

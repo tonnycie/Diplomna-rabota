@@ -167,3 +167,21 @@ public record ProductLinksResult(
 public record ProductLinksRequest(
     IReadOnlyList<Guid> Upsells,
     IReadOnlyList<Guid> Complements);
+
+// --- Вариации (групи от самостоятелни продукти, Р221) ----------------------
+
+/// <summary>
+/// Членовете на групата вариации на продукта, по общия ред, ВКЛЮЧИТЕЛНО
+/// самия продукт — редицата на страницата го съдържа и табът го показва с
+/// „(този продукт)“. Продукт без група връща списък само със себе си.
+/// Елементът е същият като при съвместимостта: един ред в таблица на панела.
+/// </summary>
+public record ProductVariationsResult(IReadOnlyList<CompatibleProductItem> Members);
+
+/// <summary>
+/// Целият списък членове наведнъж, включително самия продукт; редът на
+/// ид-тата е редът на кръгчетата. Семантиката: „групата на продукта вече се
+/// състои точно от тези продукти, в този ред“. Списък само от самия продукт
+/// значи „напусни групата“.
+/// </summary>
+public record ProductVariationsRequest(IReadOnlyList<Guid> MemberIds);

@@ -115,3 +115,25 @@ public class ProductLinksRequestValidator : AbstractValidator<ProductLinksReques
             .Must(idta => idta.Distinct().Count() == idta.Count)
             .WithMessage("Един и същ продукт е посочен два пъти.");
 }
+
+/// <summary>
+/// Границите са в <see cref="VariantGroupRules"/> и услугата пита същите
+/// функции: сбъркани само на едното място, се виждат чак при собственика.
+/// Дали списъкът съдържа самия продукт, проверява услугата — валидаторът не
+/// знае ид-то от адреса.
+/// </summary>
+public class ProductVariationsRequestValidator : AbstractValidator<ProductVariationsRequest>
+{
+    public ProductVariationsRequestValidator()
+    {
+        RuleFor(request => request.MemberIds)
+            .Cascade(CascadeMode.Stop)
+            .NotNull()
+            .Must(idta => idta.Count > 0).WithMessage("Списъкът е празен.")
+            .Must(idta => !idta.Contains(Guid.Empty)).WithMessage("Празно ид в списъка.")
+            .Must(VariantGroupRules.BezDubli)
+            .WithMessage("Един и същ продукт е посочен два пъти.")
+            .Must(idta => VariantGroupRules.VPredelaNaGrupata(idta.Count))
+            .WithMessage("До 20 продукта в група вариации.");
+    }
+}

@@ -41,8 +41,11 @@ public class ProductShippingTests
             Ochakvano(produkt, "27", "16.5", "7.0", "4.1"),
             (await DetaylAsync(scena, produkt))["shipping"]!.ToJsonString());
 
-        // Най-отзад в отговора: новите полета не местят старите.
-        Assert.Equal("shipping", zapisan.Last().Key);
+        // Най-отзад в отговора: новите полета не местят старите. След Р223
+        // последното е `hasVariations`, а `shipping` стои точно преди него.
+        Assert.Equal(
+            ["shipping", "hasVariations"],
+            zapisan.Skip(zapisan.Count - 2).Select(pole => pole.Key));
     }
 
     /// <summary>

@@ -431,7 +431,12 @@ public sealed record ProduktDetailTyalo(
 
     // Една за целия продукт (Р204).
     ProduktCenaTyalo? Pricing,
-    DateTimeOffset ServerNow);
+    DateTimeOffset ServerNow,
+
+    // Има ли продуктът група вариации (Р223). Със стойност по подразбиране,
+    // за да не пипа старите тестове: тялото тук е съкратено и полетата
+    // между ServerNow и това не се четат.
+    bool HasVariations = false);
 
 /// <summary>Цената на продукта: датите за човека, моментите за броенето.</summary>
 public sealed record ProduktCenaTyalo(
@@ -559,6 +564,9 @@ public sealed record SavmestimostTyalo(
 public sealed record VrazkiTyalo(
     SavmestimTyalo[] Upsells,
     SavmestimTyalo[] Complements);
+
+/// <summary>Членовете на групата вариации, включително самия продукт (Р221).</summary>
+public sealed record VariaciiTyalo(SavmestimTyalo[] Members);
 
 public static class TestoviPomoshtnitsi
 {

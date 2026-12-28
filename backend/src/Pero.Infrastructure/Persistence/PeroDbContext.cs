@@ -128,6 +128,10 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductBundle> ProductBundles => Set<ProductBundle>();
 
+    public DbSet<VariantGroup> VariantGroups => Set<VariantGroup>();
+
+    public DbSet<VariantGroupMember> VariantGroupMembers => Set<VariantGroupMember>();
+
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
 
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();

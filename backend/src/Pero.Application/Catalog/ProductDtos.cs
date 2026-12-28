@@ -100,7 +100,12 @@ public record ProductDetail(
     ProductStockSummary StockSummary,
 
     // По същото правило като `Inventory` (Р214).
-    ProductShipping? Shipping);
+    ProductShipping? Shipping,
+
+    // Има ли продуктът група вариации (Р223). НАЙ-ОТЗАД: записите се четат
+    // по позиция. По това поле менюто „Вид на продукта“ избира опцията си
+    // още при зареждане, без да чака табът да прочете списъка.
+    bool HasVariations = false);
 
 /// <summary>
 /// „Доставка“ на продукт с един вариант (Р214): тегло в грамове, размери в

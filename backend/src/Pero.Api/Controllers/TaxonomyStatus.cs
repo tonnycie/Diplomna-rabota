@@ -56,6 +56,10 @@ internal static class TaxonomyStatus
 
         // „media.not_found“ нарочно остава 400: не липсва ресурсът на този
         // адрес, а стойност в тялото сочи към снимка, която я няма.
+        //
+        // Вариациите (Р221, Р222) падат тук по същата причина:
+        // „product.variations_invalid“ и „product.variations_conflict“ са
+        // стойности в тялото — продуктът на адреса си е на мястото.
         _ => StatusCodes.Status400BadRequest,
     };
 }

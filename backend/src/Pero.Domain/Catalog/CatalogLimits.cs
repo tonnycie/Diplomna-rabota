@@ -98,6 +98,13 @@ public static class CatalogLimits
     /// </summary>
     public const int ProduktiVBandal = 10;
 
+    /// <summary>
+    /// Най-много продукти в една група вариации (Р222). Двадесет: най-
+    /// широката реална палитра на един модел писалка е под това, а редицата
+    /// кръгчета и табът ги рисуват целите — повече не се поддържа на ръка.
+    /// </summary>
+    public const int ProduktiVGrupaVariacii = 20;
+
     /// <summary>Нови продукти на началната страница: два реда по четири.</summary>
     public const int NoviProduktiNaNachalnata = 8;
 

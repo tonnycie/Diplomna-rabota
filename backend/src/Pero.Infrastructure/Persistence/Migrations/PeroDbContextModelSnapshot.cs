@@ -1184,6 +1184,42 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.ToTable("Tags", (string)null);
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.VariantGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("VariantGroups", (string)null);
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.VariantGroupMember", b =>
+                {
+                    b.Property<Guid>("VariantGroupId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("VariantGroupId", "ProductId");
+
+                    b.HasIndex("ProductId")
+                        .IsUnique();
+
+                    b.ToTable("VariantGroupMembers", (string)null);
+                });
+
             modelBuilder.Entity("Pero.Domain.Customers.CustomerAddress", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2881,6 +2917,25 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Navigation("ProductVariant");
                 });
 
+            modelBuilder.Entity("Pero.Domain.Catalog.VariantGroupMember", b =>
+                {
+                    b.HasOne("Pero.Domain.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Pero.Domain.Catalog.VariantGroup", "VariantGroup")
+                        .WithMany("Members")
+                        .HasForeignKey("VariantGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("VariantGroup");
+                });
+
             modelBuilder.Entity("Pero.Domain.Customers.CustomerAddress", b =>
                 {
                     b.HasOne("Pero.Domain.Identity.AppUser", "User")
@@ -3077,6 +3132,11 @@ namespace Pero.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Pero.Domain.Catalog.ProductVariant", b =>
                 {
                     b.Navigation("Values");
+                });
+
+            modelBuilder.Entity("Pero.Domain.Catalog.VariantGroup", b =>
+                {
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("Pero.Domain.Identity.AppUser", b =>

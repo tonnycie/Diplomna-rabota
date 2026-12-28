@@ -270,6 +270,14 @@ public class ProductService : IProductService
                 edinstven.HeightCm)
             : null;
 
+        // Менюто „Вид на продукта“ трябва да знае има ли група още при
+        // зареждане (Р223). Отделно питане, защото продуктът горе се чете
+        // цял, не през проекция; уникалният индекс по ProductId го прави
+        // търсене по ключ.
+        var imaVariacii = await _context.VariantGroupMembers
+            .AsNoTracking()
+            .AnyAsync(chlen => chlen.ProductId == id, cancellationToken);
+
         return Result<ProductDetail>.Success(new ProductDetail(
             produkt.Id,
             produkt.Name,
@@ -305,7 +313,8 @@ public class ProductService : IProductService
             _chasovnik.Now,
             inventar,
             nalichnost,
-            dostavka));
+            dostavka,
+            imaVariacii));
     }
 
     /// <summary>
@@ -1043,6 +1052,14 @@ public class ProductService : IProductService
             .Distinct()
             .ToListAsync(cancellationToken);
 
+        // Групата вариации — по същата причина: каскадата ще махне
+        // членството на продукта, а после се пита дали групата не е
+        // останала с един член (Р222).
+        var grupaVariacii = await _context.VariantGroupMembers
+            .Where(chlen => chlen.ProductId == id)
+            .Select(chlen => (Guid?)chlen.VariantGroupId)
+            .FirstOrDefaultAsync(cancellationToken);
+
         _context.Products.Remove(produkt);
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -1068,6 +1085,33 @@ public class ProductService : IProductService
 
                 await _context.SaveChangesAsync(cancellationToken);
             }
+        }
+
+        // Р222: група, останала с ЕДИН член, се разпуска в същата
+        // транзакция — изпадналият остава без група, не със „своя“ група от
+        // един. Жива група се преномерира плътно, за да не остане дупка в
+        // реда на кръгчетата след изтрития.
+        if (grupaVariacii is { } grupata)
+        {
+            var ostanali = await _context.VariantGroupMembers
+                .Where(chlen => chlen.VariantGroupId == grupata)
+                .OrderBy(chlen => chlen.SortOrder)
+                .ToListAsync(cancellationToken);
+
+            if (!VariantGroupRules.ZhivaGrupa(ostanali.Count))
+            {
+                _context.VariantGroupMembers.RemoveRange(ostanali);
+                _context.VariantGroups.Remove(new VariantGroup { Id = grupata });
+            }
+            else
+            {
+                for (var poziciya = 0; poziciya < ostanali.Count; poziciya++)
+                {
+                    ostanali[poziciya].SortOrder = poziciya;
+                }
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
         }
 
         await tranzakciya.CommitAsync(cancellationToken);

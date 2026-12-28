@@ -115,6 +115,12 @@ public interface IPeroDbContext
     /// <summary>Закачанията: кой продукт показва кой бъндъл (Р218).</summary>
     DbSet<ProductBundle> ProductBundles { get; }
 
+    /// <summary>Групите вариации: „тези продукти са един модел“ (Р221).</summary>
+    DbSet<VariantGroup> VariantGroups { get; }
+
+    /// <summary>Членствата, с общия ред; продукт е в най-много една група (Р222).</summary>
+    DbSet<VariantGroupMember> VariantGroupMembers { get; }
+
     /// <summary>Таговете на продукта — третата ос получава употреба.</summary>
     DbSet<ProductTag> ProductTags { get; }
 

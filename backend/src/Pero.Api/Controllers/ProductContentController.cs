@@ -97,6 +97,20 @@ public class ProductContentController : ApiControllerBase
             : Otgovor(rezultat);
     }
 
+    [HttpGet("api/products/{productId:guid}/variations")]
+    public async Task<IActionResult> Variations(
+        Guid productId,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _sadarzhanie.VariationsAsync(productId, cancellationToken));
+
+    [HttpPut("api/products/{productId:guid}/variations")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> SetVariations(
+        Guid productId,
+        ProductVariationsRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _sadarzhanie.SetVariationsAsync(productId, request, cancellationToken));
+
     private IActionResult Otgovor<T>(Result<T> rezultat) => rezultat.Succeeded
         ? Ok(rezultat.Value)
         : Fail(TaxonomyStatus.Of(rezultat.Code), rezultat.Code, rezultat.Error);

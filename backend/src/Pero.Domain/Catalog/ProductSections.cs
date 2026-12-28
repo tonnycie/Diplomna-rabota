@@ -30,6 +30,14 @@ public enum ProductSection
 
     /// <summary>19. Алтернативи.</summary>
     Alternatives,
+
+    /// <summary>
+    /// Редицата връзки към членовете на групата вариации (Р221): всяка
+    /// разцветка е отделен продукт, кръгчето води към неговата страница.
+    /// Отделна от <see cref="Variants"/> — вътрешния избор на вариант, който
+    /// остава изключен по Р211.
+    /// </summary>
+    VariantLinks,
 }
 
 /// <summary>Фактите за един продукт, от които зависи кои секции се показват.</summary>
@@ -42,6 +50,11 @@ public enum ProductSection
 /// <param name="FitsWithCount">За колко продукта е подходящ той самият.</param>
 /// <param name="AlternativeCount">Колко алтернативи е намерила заявката.</param>
 /// <param name="UpsellCount">Колко карти има „От по-висок клас“ (Р212).</param>
+/// <param name="VariationCount">
+/// Колко ПУБЛИКУВАНИ члена има групата вариации, включително самия продукт
+/// (Р221). Най-отзад и със стойност по подразбиране: фактите се подават по
+/// позиция и нов факт по средата би разместил старите тихо.
+/// </param>
 public readonly record struct ProductFacts(
     ProductKind Kind,
     bool HasVariantAxes,
@@ -51,7 +64,8 @@ public readonly record struct ProductFacts(
     int CompatibleCount,
     int FitsWithCount,
     int AlternativeCount,
-    int UpsellCount);
+    int UpsellCount,
+    int VariationCount = 0);
 
 /// <summary>
 /// Матрицата „секция × тип продукт“ (глава 11.3 от проучването), като чиста
@@ -131,6 +145,12 @@ public static class ProductSections
         // пази една таблица с две четения.
         ProductSection.FitsWith => kind is ProductKind.Consumable,
 
+        // Връзки към членовете на групата вариации: за ВСИЧКИ типове (Р221).
+        // Матрицата 11.3 ограничаваше вътрешния избор на вариант, не връзките
+        // между самостоятелни продукти — мастило в друг цвят е отделен
+        // продукт и редицата му е на място и при консуматив.
+        ProductSection.VariantLinks => true,
+
         _ => false,
     };
 
@@ -148,6 +168,10 @@ public static class ProductSections
         ProductSection.FitsWith => fakti.FitsWithCount > 0,
         ProductSection.Upsells => fakti.UpsellCount > 0,
         ProductSection.Alternatives => fakti.AlternativeCount > 0,
+
+        // Броят включва и самия продукт, затова секцията иска поне ДВА:
+        // редица от едно кръгче е самият продукт и не предлага нищо.
+        ProductSection.VariantLinks => fakti.VariationCount > 1,
         _ => false,
     };
 }

@@ -610,6 +610,227 @@ public class ProductContentService : IProductContentService
             await ZakachenitEAsync(productId, cancellationToken));
     }
 
+    // --- Вариации (Р221, Р222) ---------------------------------------------
+
+    public async Task<Result<ProductVariationsResult>> VariationsAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        return Result<ProductVariationsResult>.Success(
+            await ChlenoveteAsync(productId, cancellationToken));
+    }
+
+    public async Task<Result<ProductVariationsResult>> SetVariationsAsync(
+        Guid productId,
+        ProductVariationsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        var poiskani = request.MemberIds;
+
+        // Семантиката е „групата на {id} вече се състои точно от тези
+        // продукти“ — без самия продукт не се знае дали той напуска, или е
+        // забравен. Напускането се казва със списък само от самия продукт.
+        if (!VariantGroupRules.SadarzhaSamiyaProdukt(poiskani, productId))
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.variations_invalid", "Списъкът трябва да съдържа и самия продукт.");
+        }
+
+        var namereni = await _context.Products
+            .CountAsync(red => poiskani.Contains(red.Id), cancellationToken);
+
+        if (namereni != poiskani.Count)
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.variations_invalid", "Един от посочените продукти го няма.");
+        }
+
+        // Членствата на поисканите продукти: виждат се и чуждата група
+        // (конфликтът), и собствената (за разликовия запис).
+        var chlenstva = await _context.VariantGroupMembers
+            .Where(chlen => poiskani.Contains(chlen.ProductId))
+            .ToListAsync(cancellationToken);
+
+        Guid? moyataGrupa = chlenstva
+            .Find(chlen => chlen.ProductId == productId)?.VariantGroupId;
+
+        // Продукт от ДРУГА група е отказ, не тихо сливане (И7): собственикът
+        // първо го маха оттам. Продукти от същата група са си наред.
+        var chuzhd = chlenstva.Find(chlen =>
+            chlen.ProductId != productId
+            && (moyataGrupa is null || chlen.VariantGroupId != moyataGrupa));
+
+        if (chuzhd is not null)
+        {
+            return await KonfliktAsync(chuzhd.ProductId, cancellationToken);
+        }
+
+        if (poiskani.Count == 1)
+        {
+            // Напускане. Без група то е празен запис: нищо не се пише.
+            if (moyataGrupa is { } grupata)
+            {
+                var vsichki = await _context.VariantGroupMembers
+                    .Where(chlen => chlen.VariantGroupId == grupata)
+                    .OrderBy(chlen => chlen.SortOrder)
+                    .ToListAsync(cancellationToken);
+
+                _context.VariantGroupMembers.RemoveRange(
+                    vsichki.Where(chlen => chlen.ProductId == productId));
+
+                var ostanali = vsichki
+                    .Where(chlen => chlen.ProductId != productId)
+                    .ToList();
+
+                RazpusniIliPrenomerirai(grupata, ostanali);
+            }
+        }
+        else if (moyataGrupa is null)
+        {
+            // Нова група. Ид-то е тук, а не от базата: членовете го искат
+            // веднага, а записът е един, най-отдолу.
+            var grupa = new VariantGroup { Id = Guid.CreateVersion7() };
+
+            _context.VariantGroups.Add(grupa);
+
+            for (var poziciya = 0; poziciya < poiskani.Count; poziciya++)
+            {
+                _context.VariantGroupMembers.Add(new VariantGroupMember
+                {
+                    VariantGroupId = grupa.Id,
+                    ProductId = poiskani[poziciya],
+                    SortOrder = poziciya,
+                });
+            }
+        }
+        else
+        {
+            // Разликов запис (по подхода на „Zameni“): липсващ ред се трие —
+            // изпадналият остава БЕЗ група — нов се добавя, редът се
+            // пренарежда. Повторният идентичен запис не променя нищо.
+            var grupata = moyataGrupa.Value;
+
+            var nalichni = await _context.VariantGroupMembers
+                .Where(chlen => chlen.VariantGroupId == grupata)
+                .ToListAsync(cancellationToken);
+
+            Zameni(
+                _context.VariantGroupMembers,
+                nalichni,
+                poiskani,
+                chlen => chlen.ProductId,
+                drug => new VariantGroupMember { VariantGroupId = grupata, ProductId = drug },
+                (chlen, poziciya) => chlen.SortOrder = poziciya);
+        }
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Уникалният индекс по `ProductId` е опората при едновременни
+            // заявки (Р222): изпреварилата е записала продукта в друга група
+            // и проверката горе не е могла да го види. Същият учтив отказ,
+            // не 500 — диагнозата пита базата наново кой е зает.
+            var zaet = await _context.VariantGroupMembers
+                .AsNoTracking()
+                .Where(chlen => poiskani.Contains(chlen.ProductId)
+                    && chlen.ProductId != productId
+                    && (moyataGrupa == null || chlen.VariantGroupId != moyataGrupa))
+                .Select(chlen => (Guid?)chlen.ProductId)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return zaet is { } produkt
+                ? await KonfliktAsync(produkt, cancellationToken)
+                : Result<ProductVariationsResult>.Failure(
+                    "product.variations_conflict",
+                    "Продукт от списъка вече е във вариации на друг продукт."
+                    + " Първо го махни оттам.");
+        }
+
+        return Result<ProductVariationsResult>.Success(
+            await ChlenoveteAsync(productId, cancellationToken));
+    }
+
+    /// <summary>
+    /// Групата СЛЕД прилагането: под два члена се разпуска — редовете ѝ и
+    /// самата тя (Р222), а жива група се преномерира плътно, за да няма
+    /// дупки в реда след напускане.
+    /// </summary>
+    private void RazpusniIliPrenomerirai(Guid grupaId, List<VariantGroupMember> ostanali)
+    {
+        if (!VariantGroupRules.ZhivaGrupa(ostanali.Count))
+        {
+            _context.VariantGroupMembers.RemoveRange(ostanali);
+            _context.VariantGroups.Remove(new VariantGroup { Id = grupaId });
+
+            return;
+        }
+
+        for (var poziciya = 0; poziciya < ostanali.Count; poziciya++)
+        {
+            ostanali[poziciya].SortOrder = poziciya;
+        }
+    }
+
+    private async Task<Result<ProductVariationsResult>> KonfliktAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var ime = await _context.Products
+            .AsNoTracking()
+            .Where(red => red.Id == productId)
+            .Select(red => red.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return Result<ProductVariationsResult>.Failure(
+            "product.variations_conflict",
+            $"„{ime}“ вече е във вариации на друг продукт. Първо го махни оттам.");
+    }
+
+    private async Task<ProductVariationsResult> ChlenoveteAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var grupaId = await _context.VariantGroupMembers
+            .AsNoTracking()
+            .Where(chlen => chlen.ProductId == productId)
+            .Select(chlen => (Guid?)chlen.VariantGroupId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        // Продукт без група връща списък само със себе си: табът пак има
+        // какво да покаже, а записът „само себе си“ е и напускането.
+        List<(Guid Id, int SortOrder)> redove = grupaId is null
+            ? [(productId, 0)]
+            : (await _context.VariantGroupMembers
+                .AsNoTracking()
+                .Where(chlen => chlen.VariantGroupId == grupaId)
+                .OrderBy(chlen => chlen.SortOrder)
+                .ThenBy(chlen => chlen.ProductId)
+                .Select(chlen => new { chlen.ProductId, chlen.SortOrder })
+                .ToListAsync(cancellationToken))
+                .Select(chlen => (Id: chlen.ProductId, chlen.SortOrder))
+                .ToList();
+
+        var danni = await DanniZaProduktiAsync(
+            redove.Select(red => red.Id).ToList(), cancellationToken);
+
+        return new ProductVariationsResult(Podredi(redove, danni));
+    }
+
     private async Task<IReadOnlyList<BundleDetail>> ZakachenitEAsync(
         Guid productId,
         CancellationToken cancellationToken)

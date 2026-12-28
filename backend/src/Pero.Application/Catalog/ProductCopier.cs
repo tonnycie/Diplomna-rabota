@@ -122,6 +122,11 @@ public class ProductCopier
             .Where(red => red.ProductId == originalId)
             .ToListAsync(cancellationToken);
 
+        // Групата вариации НЕ се чете нарочно (Р222): копието е нов продукт,
+        // не нова разцветка на модела — дали влиза в групата, решава
+        // собственикът от таба „Вариации“, а тихото закачане би показало
+        // две еднакви кръгчета на страниците на целия модел.
+
         return Result<ProductCopySource>.Success(new ProductCopySource(
             originalId, snimki, varianti, svoystva, savmestimost, vrazki, bandali));
     }
