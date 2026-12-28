@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using Pero.IntegrationTests.Infrastructure;
 
 namespace Pero.IntegrationTests.Catalog;
@@ -479,6 +480,118 @@ public class ProductContentTests
         Assert.True(Edno(zapisani, vNabora).InCategorySet);
         Assert.False(Edno(zapisani, izvan).InCategorySet);
         Assert.Equal(izvan, zapisani.Specs[^1].AttributeId);
+    }
+
+    /// <summary>
+    /// И5 (Р216): табът „Атрибути“ закача атрибут ИЗВЪН набора на категорията.
+    /// Записът минава (няма проверка по набора — нарочно), а магазинът показва
+    /// стойността в таблицата „Спецификации“: тя чете редовете на продукта, не
+    /// набора.
+    /// </summary>
+    [Fact]
+    public async Task Stoynost_izvan_nabora_izliza_na_stranicata_v_magazina()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
+        var token = klient.DefaultRequestHeaders.Authorization!.Parameter!;
+        var produkt = await ProduktAsync(klient, token, "pc24", sku: "PC24-0001");
+
+        var (vNabora, vNaboraStoynosti) = await SazdayAtributAsync(
+            klient, token, "pc24-v-nabora", "Select", broyStoynosti: 1);
+
+        var (izvan, izvanStoynosti) = await SazdayAtributAsync(
+            klient, token, "pc24-izvan", "Select", broyStoynosti: 1);
+
+        await NaborAsync(klient, token, produkt.CategoryId, [vNabora]);
+
+        await ZapishiSvoystvaAsync(klient, token, produkt.Id, new object[]
+        {
+            new { attributeId = vNabora, attributeValueId = vNaboraStoynosti[0] },
+            new { attributeId = izvan, attributeValueId = izvanStoynosti[0] },
+        });
+
+        await _fabrika.PublikuvayAsync(klient, produkt.Id);
+
+        using var otgovor = await klient.GetAsync($"/api/catalog/product/{produkt.Slug}");
+
+        otgovor.EnsureSuccessStatusCode();
+
+        var stranica = await otgovor.Content.ReadFromJsonAsync<VitrinaProduktTyalo>();
+        var redove = stranica!.Specs.SelectMany(grupa => grupa.Rows).ToList();
+
+        Assert.Contains(redove, red => red.Label == "Атрибут pc24-izvan"
+            && red.Value == "Стойност pc24-izvan 1");
+        Assert.Contains(redove, red => red.Label == "Атрибут pc24-v-nabora");
+    }
+
+    /// <summary>
+    /// Р80 и уникалният индекс: акцентът е на АТРИБУТА, а редовете са по
+    /// стойност. Панелът праща отметката с всеки ред на атрибута и в базата
+    /// двата реда я носят — половин атрибут отметнат е невъзможно състояние.
+    /// </summary>
+    [Fact]
+    public async Task Akcent_na_atribut_s_dve_stoynosti_otbelyazva_i_dvata_reda()
+    {
+        var (klient, token) = await AdminAsync();
+        var produkt = await ProduktAsync(klient, token, "pc25");
+
+        var (mnogo, stoynosti) = await SazdayAtributAsync(
+            klient, token, "pc25-material", "MultiSelect", broyStoynosti: 2);
+
+        var zapisani = await ZapishiSvoystvaAsync(klient, token, produkt.Id, new object[]
+        {
+            new { attributeId = mnogo, attributeValueId = stoynosti[0], isHighlight = true },
+            new { attributeId = mnogo, attributeValueId = stoynosti[1], isHighlight = true },
+        });
+
+        Assert.True(Edno(zapisani, mnogo).IsHighlight);
+
+        var redove = await _fabrika.VBazataAsync(baza => baza.ProductAttributeValues
+            .Where(red => red.ProductId == produkt.Id && red.AttributeId == mnogo)
+            .Select(red => red.IsHighlight)
+            .ToListAsync());
+
+        Assert.Equal(2, redove.Count);
+        Assert.All(redove, akcent => Assert.True(akcent));
+    }
+
+    /// <summary>
+    /// Разликовият запис в <c>SetSpecsAsync</c> е нарочен: повторението на
+    /// същото тяло не трие и не създава редове, а ги оставя същите. Инак
+    /// „изтрит и новопоявил се“ ред би се сблъскал с уникалния индекс.
+    /// </summary>
+    [Fact]
+    public async Task Povtoreniyat_zapis_pazi_redovete()
+    {
+        var (klient, token) = await AdminAsync();
+        var produkt = await ProduktAsync(klient, token, "pc26");
+
+        var (mnogo, stoynosti) = await SazdayAtributAsync(
+            klient, token, "pc26-material", "MultiSelect", broyStoynosti: 2);
+        var (chislo, _) = await SazdayAtributAsync(klient, token, "pc26-dalzhina", "Number");
+
+        var tyalo = new object[]
+        {
+            new { attributeId = mnogo, attributeValueId = stoynosti[0], isHighlight = true },
+            new { attributeId = mnogo, attributeValueId = stoynosti[1], isHighlight = true },
+            new { attributeId = chislo, rawValue = "139" },
+        };
+
+        await ZapishiSvoystvaAsync(klient, token, produkt.Id, tyalo);
+
+        async Task<List<Guid>> RedoveAsync() => await _fabrika.VBazataAsync(baza =>
+            baza.ProductAttributeValues
+                .Where(red => red.ProductId == produkt.Id)
+                .OrderBy(red => red.Id)
+                .Select(red => red.Id)
+                .ToListAsync());
+
+        var predi = await RedoveAsync();
+
+        await ZapishiSvoystvaAsync(klient, token, produkt.Id, tyalo);
+
+        // Същите ид-та значи същите редове: нищо изтрито, нищо създадено наново.
+        Assert.Equal(3, predi.Count);
+        Assert.Equal(predi, await RedoveAsync());
     }
 
     // --- Съвместимост -----------------------------------------------------
