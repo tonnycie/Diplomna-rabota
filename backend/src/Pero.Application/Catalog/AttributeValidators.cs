@@ -165,7 +165,14 @@ public class AttributeValueCreateRequestValidator : AbstractValidator<AttributeV
             .Must((request, _) => !string.IsNullOrWhiteSpace(request.SwatchHex))
             .When(request => !string.IsNullOrWhiteSpace(request.SwatchHex2))
             .WithMessage("Вторият цвят иска и първи: мострата е градиент от двата.");
+
+        RuleFor(request => request.Description)
+            .MaximumLength(AttributeValue.DescriptionMaxLength)
+            .WithMessage(OpisanieSaobshtenie);
     }
+
+    internal const string OpisanieSaobshtenie =
+        "Описанието е до 1000 знака. То е за страницата на филтъра, не статия.";
 }
 
 public class AttributeValueUpdateRequestValidator : AbstractValidator<AttributeValueUpdateRequest>
@@ -193,6 +200,10 @@ public class AttributeValueUpdateRequestValidator : AbstractValidator<AttributeV
             .When(request => !string.IsNullOrWhiteSpace(request.SwatchHex2))
             .WithMessage("Вторият цвят иска и първи: мострата е градиент от двата.");
 
+        RuleFor(request => request.Description)
+            .MaximumLength(AttributeValue.DescriptionMaxLength)
+            .WithMessage(AttributeValueCreateRequestValidator.OpisanieSaobshtenie);
+
         RuleFor(request => request.SortOrder)
             .GreaterThanOrEqualTo(0).WithMessage("Подредбата започва от 0.")
             .When(request => request.SortOrder.HasValue);
@@ -207,5 +218,45 @@ public class AttributeValueReorderRequestValidator : AbstractValidator<Attribute
 
         RuleForEach(request => request.Ids)
             .NotEqual(Guid.Empty).WithMessage("Празно ид в подредбата.");
+    }
+}
+
+public class AttributeValueTableQueryValidator : AbstractValidator<AttributeValueTableQuery>
+{
+    public AttributeValueTableQueryValidator()
+    {
+        RuleFor(query => query.Page)
+            .GreaterThan(0).WithMessage("Страницата започва от 1.");
+
+        RuleFor(query => query.PageSize)
+            .InclusiveBetween(1, CatalogLimits.RedoveNaStranicaVPanela)
+            .WithMessage("Размерът на страницата е между 1 и "
+                + $"{CatalogLimits.RedoveNaStranicaVPanela}.");
+
+        RuleFor(query => query.Search)
+            .MaximumLength(256).WithMessage("Търсенето е твърде дълго.");
+
+        RuleFor(query => query.Sort!)
+            .Must(pole => AttributeValueSortFields.All.Contains(pole, StringComparer.Ordinal))
+            .When(query => !string.IsNullOrWhiteSpace(query.Sort))
+            .WithMessage("Непознато поле за подредба: "
+                + string.Join(", ", AttributeValueSortFields.All));
+    }
+}
+
+public class AttributeValueBulkRequestValidator : AbstractValidator<AttributeValueBulkRequest>
+{
+    public AttributeValueBulkRequestValidator()
+    {
+        RuleFor(request => request.Action)
+            .Must(deystvie => AttributeValueBulkActions.All.Contains(deystvie, StringComparer.Ordinal))
+            .WithMessage("Непознато масово действие. Възможните са: "
+                + string.Join(", ", AttributeValueBulkActions.All));
+
+        RuleFor(request => request.Ids)
+            .NotEmpty().WithMessage("Избери поне един термин.");
+
+        RuleForEach(request => request.Ids)
+            .NotEqual(Guid.Empty).WithMessage("Празно ид в избора.");
     }
 }

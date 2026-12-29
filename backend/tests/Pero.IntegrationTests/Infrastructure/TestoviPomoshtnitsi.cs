@@ -269,6 +269,7 @@ public sealed record StoynostTyalo(
     string? SwatchHex,
     string? SwatchHex2,
     Guid? SwatchMediaAssetId,
+    string? Description,
     int SortOrder,
     bool IsActive);
 
@@ -284,9 +285,39 @@ public sealed record AtributRedTyalo(
     bool IsFilterable,
     string? Unit,
     int ValueCount,
+    string? ValuesPreview,
+    bool ValuesPreviewMore,
     int SortOrder,
     bool IsActive,
     DateTimeOffset CreatedAt);
+
+/// <summary>Ред от таблицата „Конфигуриране на термини“.</summary>
+public sealed record TerminRedTyalo(
+    Guid Id,
+    Guid AttributeId,
+    string Name,
+    string? ShortLabel,
+    string Slug,
+    string? SwatchHex,
+    string? SwatchHex2,
+    Guid? SwatchMediaAssetId,
+    string? Description,
+    int SortOrder,
+    bool IsActive,
+    int ProductCount);
+
+public sealed record TerminiStranicaTyalo(
+    TerminRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Пропуснат ред от масово действие върху термини.</summary>
+public sealed record PropusnatTerminTyalo(Guid Id, string Name, string Reason);
+
+/// <summary>Отговорът на /api/attribute-values/bulk.</summary>
+public sealed record TerminiMasovoTyalo(int Succeeded, PropusnatTerminTyalo[] Skipped);
 
 public sealed record AtributStranicaTyalo(
     AtributRedTyalo[] Items,

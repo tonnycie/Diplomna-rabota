@@ -70,6 +70,30 @@ public class AttributesController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _atributi.ListValuesAsync(attributeId, cancellationToken));
 
+    /// <summary>
+    /// Таблицата „Конфигуриране на термини“: страницирани стойности с брой
+    /// продукти на всяка. Литерален сегмент след values — не се бърка с
+    /// reorder, а ид-то на атрибута е в пътя, както при списъка.
+    /// </summary>
+    [HttpGet("api/attributes/{attributeId:guid}/values/table")]
+    public async Task<IActionResult> ValuesTable(
+        Guid attributeId,
+        [FromQuery] AttributeValueTableQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _atributi.GetValuesTableAsync(attributeId, query, cancellationToken));
+
+    /// <summary>
+    /// Масово действие върху избраните стойности. Винаги 200 с отчет:
+    /// частичният успех (стойност в употреба се пропуска, с причина) е
+    /// очакваният изход, не грешка на заявката.
+    /// </summary>
+    [HttpPost("api/attribute-values/bulk")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> BulkValues(
+        AttributeValueBulkRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _atributi.BulkValuesAsync(request, cancellationToken));
+
     [HttpPost("api/attributes/{attributeId:guid}/values")]
     [Authorize(Policy = Policies.Catalog)]
     public async Task<IActionResult> CreateValue(
