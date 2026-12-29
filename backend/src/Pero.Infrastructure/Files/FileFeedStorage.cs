@@ -49,13 +49,47 @@ public class FileFeedStorage : FolderFileStorage, IFeedFileStorage
         }
 
         var koren = Path.GetFullPath(_koren);
+        var iztochnik = Path.Combine(koren, vremenen);
+        var cel = Path.Combine(koren, relativePath);
 
         // File.Move с презапис е атомарен в рамките на един том — а коренът е
-        // една папка, значи един том.
-        File.Move(
-            Path.Combine(koren, vremenen),
-            Path.Combine(koren, relativePath),
-            overwrite: true);
+        // една папка, значи един том. Но при ЕДНОВРЕМЕННИ премествания върху
+        // една цел Windows отказва губещия с „Access to the path is denied“,
+        // докато печелившият държи целта (а антивирус може да я задържи и
+        // след това). Няколко кратки опита: файлът е цял на диска и кой от
+        // двата цели файла остане последен е без значение.
+        for (var opit = 1; ; opit++)
+        {
+            try
+            {
+                File.Move(iztochnik, cel, overwrite: true);
+
+                return;
+            }
+            catch (Exception izklyuchenie)
+                when (opit < 5
+                    && izklyuchenie is UnauthorizedAccessException or IOException)
+            {
+                await Task.Delay(20 * opit, cancellationToken);
+            }
+            catch
+            {
+                // Отказалият не оставя боклук: временният файл пада, целта —
+                // старият цял файл — си стои, както обещава услугата.
+                try
+                {
+                    File.Delete(iztochnik);
+                }
+                catch (Exception pochistvane)
+                    when (pochistvane is UnauthorizedAccessException or IOException)
+                {
+                    // Грешката на преместването е по-важната: тя стига до
+                    // човека, а осиротелият временен файл е само боклук.
+                }
+
+                throw;
+            }
+        }
     }
 
     public long Size(string relativePath)
