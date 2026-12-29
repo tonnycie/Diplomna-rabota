@@ -65,6 +65,9 @@ const AtributForm = lazy(() =>
 const AtributniGrupiPage = lazy(() =>
   import('./pages/AtributniGrupiPage').then((modul) => ({ default: modul.AtributniGrupiPage })),
 );
+const AtributTerminiPage = lazy(() =>
+  import('./pages/AtributTerminiPage').then((modul) => ({ default: modul.AtributTerminiPage })),
+);
 const PotrebiteliPage = lazy(() =>
   import('./pages/PotrebiteliPage').then((modul) => ({ default: modul.PotrebiteliPage })),
 );
@@ -363,6 +366,17 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={REDAKTORI}>
             <AtributniGrupiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Пред atributi/:id по реда на останалите; сблъсък с „nov“ и „grupi“
+        // няма — те нямат опашка „/termini“. Трите роли като таблицата:
+        // редакторът гледа термините, бутоните за писане ги няма за него.
+        path: 'atributi/:id/termini',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <AtributTerminiPage />
           </ProtectedRoute>
         ),
       },
