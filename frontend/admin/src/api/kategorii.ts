@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { PagedResult } from './client';
 
 /**
  * Възел от дървото. Носи децата си: сървърът връща цялото дърво наведнъж,
@@ -24,6 +25,12 @@ export interface CategoryBreadcrumb {
   slug: string;
 }
 
+/** Ред „въпрос–отговор“ от ЧЗВ блока. Редът в списъка е редът на показване. */
+export interface CategoryFaqRow {
+  question: string;
+  answer: string;
+}
+
 export interface CategoryDetail {
   id: string;
   parentId: string | null;
@@ -42,6 +49,11 @@ export interface CategoryDetail {
   updatedAt: string | null;
   breadcrumbs: CategoryBreadcrumb[];
   children: CategoryNode[];
+  bottomDescription: string | null;
+  faqTitle: string | null;
+  bannerMediaAssetId: string | null;
+  defaultSort: string | null;
+  faqs: CategoryFaqRow[];
 }
 
 export interface CategoryCreate {
@@ -54,7 +66,27 @@ export interface CategoryCreate {
   imageMediaAssetId: string | null;
   isActive: boolean;
   showInMenu: boolean;
+  bottomDescription: string | null;
+  faqTitle: string | null;
+  bannerMediaAssetId: string | null;
+
+  /** Ключ от `CatalogSort`; null значи стандартната на магазина. */
+  defaultSort: string | null;
+
+  /** Целият списък наведнъж; празен списък трие всички. */
+  faqs: CategoryFaqRow[];
 }
+
+/**
+ * Подредбите на каталога за „по подразбиране“ — същите ключове и надписи,
+ * които витрината показва в падащото си меню (`CatalogSort` + CatalogService).
+ */
+export const PODREDBI_NA_KATALOGA: { value: string; label: string }[] = [
+  { value: 'preporachani', label: 'Препоръчани' },
+  { value: 'cena-nagore', label: 'Цена: от ниска към висока' },
+  { value: 'cena-nadolu', label: 'Цена: от висока към ниска' },
+  { value: 'nay-novi', label: 'Най-нови' },
+];
 
 /** Без родител: преместването е отделна крайна точка. */
 export type CategoryUpdate = Omit<CategoryCreate, 'parentId'>;
@@ -69,6 +101,99 @@ export interface CategoryMove {
 
 /** Таванът на дълбочината. Същото число като `CategoryTree.MaxDepth`. */
 export const TAVAN_NA_DALBOCHINATA = 6;
+
+/**
+ * Ред от табличния изглед. `depth` е за отстъпа на името; `productCount`
+ * брои уникалните продукти на категорията И поддървото ѝ, без кошчето.
+ */
+export interface CategoryTableRow {
+  id: string;
+  parentId: string | null;
+  name: string;
+  slug: string;
+  depth: number;
+  shortDescription: string | null;
+  imageMediaAssetId: string | null;
+  isActive: boolean;
+  showInMenu: boolean;
+  productCount: number;
+}
+
+/** Ключовете за подредба на таблицата — каквито ги чака сървърът. */
+export const PODREDBA_KATEGORII = {
+  name: 'name',
+  slug: 'slug',
+  count: 'count',
+} as const;
+
+export interface CategoryTableFilters {
+  search: string;
+  sort: string | null;
+  desc: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export function tarsiKategorii(
+  filtri: CategoryTableFilters,
+): Promise<PagedResult<CategoryTableRow>> {
+  const zapitvane = new URLSearchParams({
+    page: String(filtri.page),
+    pageSize: String(filtri.pageSize),
+  });
+
+  const tarsene = filtri.search.trim();
+
+  if (tarsene) {
+    zapitvane.set('search', tarsene);
+  }
+
+  if (filtri.sort) {
+    zapitvane.set('sort', filtri.sort);
+
+    if (filtri.desc) {
+      zapitvane.set('desc', 'true');
+    }
+  }
+
+  return api.get<PagedResult<CategoryTableRow>>(`/api/categories/table?${zapitvane}`);
+}
+
+/** Петте масови действия — низовете са ключовете на сървъра. */
+export type KategoriiMasovoDeystvie =
+  | 'iztriy'
+  | 'skriy'
+  | 'pokazhi'
+  | 'v-menyuto'
+  | 'ot-menyuto';
+
+/** Пропуснат ред от масово действие, с причината на български. */
+export interface CategoryBulkSkipped {
+  id: string;
+  name: string;
+  reason: string;
+}
+
+export interface CategoryBulkResult {
+  succeeded: number;
+  skipped: CategoryBulkSkipped[];
+}
+
+/**
+ * Масово действие върху избраните редове. Винаги 200 с отчет: частичният
+ * успех (ред с подкатегории или продукти при изтриване) е очакваният изход.
+ */
+export function masovoKategorii(
+  action: KategoriiMasovoDeystvie,
+  ids: string[],
+): Promise<CategoryBulkResult> {
+  return api.post<CategoryBulkResult>('/api/categories/bulk', { action, ids });
+}
+
+/** „1 категория“, иначе „N категории“ — броячът над таблицата. */
+export function broyKategorii(broy: number): string {
+  return broy === 1 ? '1 категория' : `${broy} категории`;
+}
 
 export function vzemiDarvoto(): Promise<CategoryNode[]> {
   return api.get<CategoryNode[]>('/api/categories');

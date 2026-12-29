@@ -38,6 +38,9 @@ const MediyaPage = lazy(() =>
 const KategoriiPage = lazy(() =>
   import('./pages/KategoriiPage').then((modul) => ({ default: modul.KategoriiPage })),
 );
+const KategoriiPodredba = lazy(() =>
+  import('./pages/KategoriiPodredba').then((modul) => ({ default: modul.KategoriiPodredba })),
+);
 const KategoriyaForm = lazy(() =>
   import('./pages/KategoriyaForm').then((modul) => ({ default: modul.KategoriyaForm })),
 );
@@ -207,6 +210,18 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={REDAKTORI}>
             <KategoriiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Старото дърво, сега изглед „Подредба“. Стои ПРЕД kategorii/:id,
+        // иначе „podredba“ се чете като ид на категория. Трите роли като
+        // таблицата: редакторът гледа структурата, бутоните за писане ги
+        // няма за него.
+        path: 'kategorii/podredba',
+        element: (
+          <ProtectedRoute roles={REDAKTORI}>
+            <KategoriiPodredba />
           </ProtectedRoute>
         ),
       },

@@ -8,56 +8,34 @@ import {
   sazdayKategoriya,
   vzemiKategoriya,
 } from '../api/kategorii';
-import type { CategoryCreate, CategoryDetail } from '../api/kategorii';
-import { Pole } from '../components/Pole';
-import { PoleSnimka } from '../components/PoleSnimka';
 import { kamKategoriya } from '../vitrina';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
 import { KategoriyaFiltri } from './KategoriyaFiltri';
+import {
+  BanerPole,
+  ChzvRedaktor,
+  DolnoOpisaniePole,
+  FlagovePoleta,
+  ImeIAdresPoleta,
+  kamTyalo,
+  OpisaniePole,
+  otZapisa,
+  PlochkaPole,
+  PodredbaPoPodrazbiranePole,
+  PRAZNI_STOYNOSTI,
+  SeoPoleta,
+} from './KategoriyaPoleta';
+import type { KategoriyaStoynosti } from './KategoriyaPoleta';
 import './TaksonomiyaForma.css';
 
-interface Stoynosti {
-  name: string;
-  slug: string;
-  description: string;
-  metaTitle: string;
-  metaDescription: string;
-  imageMediaAssetId: string | null;
-  isActive: boolean;
-  showInMenu: boolean;
-}
+// Стойностите, преводът от записа и тялото за записване са общи с поп-ъпа
+// „Добавяне на нова категория“ (`KategoriyaPoleta`): формата носи и новите
+// полета (долно описание, ЧЗВ, банер, подредба), за да не ги изтрие PUT,
+// който изпраща всичко.
+type Stoynosti = KategoriyaStoynosti;
 
-const PRAZNA: Stoynosti = {
-  name: '',
-  slug: '',
-  description: '',
-  metaTitle: '',
-  metaDescription: '',
-  imageMediaAssetId: null,
-  isActive: true,
-  showInMenu: true,
-};
-
-function otZapisa(zapis: CategoryDetail): Stoynosti {
-  return {
-    name: zapis.name,
-    slug: zapis.slug,
-    description: zapis.description ?? '',
-    metaTitle: zapis.metaTitle ?? '',
-    metaDescription: zapis.metaDescription ?? '',
-    imageMediaAssetId: zapis.imageMediaAssetId,
-    isActive: zapis.isActive,
-    showInMenu: zapis.showInMenu,
-  };
-}
-
-/** Празното поле значи „няма стойност“, не низ от нула знака. */
-function prazno(stoynost: string): string | null {
-  const izchisteno = stoynost.trim();
-
-  return izchisteno.length === 0 ? null : izchisteno;
-}
+const PRAZNA: Stoynosti = PRAZNI_STOYNOSTI;
 
 export function KategoriyaForm() {
   const { id } = useParams();
@@ -104,36 +82,27 @@ export function KategoriyaForm() {
     setStoynosti((predishni) => ({ ...predishni, ...promyana }));
 
     // Грешката по полето пада при първото пипане: оставена на екрана, тя
-    // твърди нещо за текст, който вече не е там.
+    // твърди нещо за текст, който вече не е там. ЧЗВ грешките са с ключове
+    // по редове (faqs[0].Question) — падат всичките при пипане на списъка.
     setPoPoleta((predishni) => {
       const klyuchove = Object.keys(promyana);
-
-      if (!klyuchove.some((klyuch) => klyuch in predishni)) {
-        return predishni;
-      }
-
       const novi = { ...predishni };
+      let imaPromyana = false;
 
-      for (const klyuch of klyuchove) {
-        delete novi[klyuch];
+      for (const klyuch of Object.keys(novi)) {
+        if (klyuchove.includes(klyuch) || (klyuch.startsWith('faqs') && klyuchove.includes('faqs'))) {
+          delete novi[klyuch];
+          imaPromyana = true;
+        }
       }
 
-      return novi;
+      return imaPromyana ? novi : predishni;
     });
   }
 
   const zapazi = useMutation({
     mutationFn: () => {
-      const telo: Omit<CategoryCreate, 'parentId'> = {
-        name: stoynosti.name,
-        slug: prazno(stoynosti.slug),
-        description: prazno(stoynosti.description),
-        metaTitle: prazno(stoynosti.metaTitle),
-        metaDescription: prazno(stoynosti.metaDescription),
-        imageMediaAssetId: stoynosti.imageMediaAssetId,
-        isActive: stoynosti.isActive,
-        showInMenu: stoynosti.showInMenu,
-      };
+      const telo = kamTyalo(stoynosti);
 
       return nova
         ? sazdayKategoriya({ ...telo, parentId: roditelOtAdresa })
@@ -182,12 +151,26 @@ export function KategoriyaForm() {
     ? 'Адресът излиза от името по Закона за транслитерацията, ако не е написан ръчно.'
     : trohi.map((troha) => troha.name).join(' → ');
 
-  const greshkiVOsnovni = ['name', 'slug', 'description', 'imageMediaAssetId']
-    .filter((pole) => pole in poPoleta).length;
+  const greshkiVOsnovni = [
+    'name',
+    'slug',
+    'description',
+    'imageMediaAssetId',
+    'bannerMediaAssetId',
+    'defaultSort',
+  ].filter((pole) => pole in poPoleta).length;
+
+  // Грешките по ЧЗВ редовете идват с ключове faqs[0].Question — броят се по
+  // представката, за да светне табът, където и да е сбърканият ред.
+  const greshkiVSadarzhanie = ['bottomDescription', 'faqTitle']
+    .filter((pole) => pole in poPoleta).length
+    + Object.keys(poPoleta).filter((pole) => pole.startsWith('faqs')).length;
 
   const greshkiVSeo = ['metaTitle', 'metaDescription']
     .filter((pole) => pole in poPoleta).length;
 
+  // Полетата са общите с поп-ъпа „Добавяне на нова категория“
+  // (`KategoriyaPoleta`) — двете места не бива да се разминат.
   const osnovni = (
     <>
       {problem && (
@@ -196,131 +179,41 @@ export function KategoriyaForm() {
         </p>
       )}
 
-      <Pole id="ime" label="Име" required error={poPoleta.name}>
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.name}
-            onChange={(event) => postavi({ name: event.target.value })}
-            maxLength={200}
-          />
-        )}
-      </Pole>
-
-      <Pole
-        id="slug"
-        label="Адрес"
-        hint={nova
-          ? 'Празно значи „извади го от името“: „Писалки с перо“ става pisalki-s-pero.'
-          : 'Смяната записва пренасочване 301 от стария адрес — старите връзки не се чупят.'}
-        error={poPoleta.slug}
-      >
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.slug}
-            onChange={(event) => postavi({ slug: event.target.value })}
-            maxLength={200}
-            placeholder={nova ? 'по избор' : undefined}
-          />
-        )}
-      </Pole>
-
-      <Pole
-        id="opisanie"
-        label="Текст над решетката"
-        hint="Показва се на категорийната страница. На мобилно влиза в акордеон, но стои в HTML-а."
-        error={poPoleta.description}
-      >
-        {(rekviziti) => (
-          <textarea
-            {...rekviziti}
-            className="forma__vhod"
-            rows={5}
-            value={stoynosti.description}
-            onChange={(event) => postavi({ description: event.target.value })}
-            maxLength={8000}
-          />
-        )}
-      </Pole>
-
-      <PoleSnimka
-        label="Плочка на категорията"
-        izbrano={stoynosti.imageMediaAssetId}
-        hint="Показва се в решетката с подкатегории на витрината."
-        error={poPoleta.imageMediaAssetId}
-        onSmyana={(izbrano) => postavi({ imageMediaAssetId: izbrano })}
+      <ImeIAdresPoleta
+        stoynosti={stoynosti}
+        poPoleta={poPoleta}
+        onPromyana={postavi}
+        nova={nova}
       />
 
-      <div className="forma__pole">
-        <label className="taks-forma__kutiyka">
-          <input
-            type="checkbox"
-            checked={stoynosti.isActive}
-            onChange={(event) => postavi({ isActive: event.target.checked })}
-          />
-          Активна — вижда се на витрината
-        </label>
+      <OpisaniePole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
 
-        <label className="taks-forma__kutiyka">
-          <input
-            type="checkbox"
-            checked={stoynosti.showInMenu}
-            onChange={(event) => postavi({ showInMenu: event.target.checked })}
-          />
-          В менюто
-        </label>
+      {/* Банерът е до плочката: двете снимки на категорията са едно до друго. */}
+      <PlochkaPole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
+      <BanerPole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
 
-        <p className="forma__podskazka">
-          Двата флага са отделни: категория може да е достъпна по адрес и да я няма в
-          менюто — например сезонна. Менюто и блокът с подкатегории в страницата четат
-          един и същи флаг.
-        </p>
-      </div>
+      <FlagovePoleta stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
+
+      <PodredbaPoPodrazbiranePole
+        stoynosti={stoynosti}
+        poPoleta={poPoleta}
+        onPromyana={postavi}
+      />
+    </>
+  );
+
+  // Долното описание и ЧЗВ са в свой таб: двете са дълго съдържание и в
+  // „Основни“ биха избутали флаговете и снимките извън екрана.
+  const sadarzhanie = (
+    <>
+      <DolnoOpisaniePole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
+      <ChzvRedaktor stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
     </>
   );
 
   const seo = (
     <>
-      <Pole
-        id="meta-zaglavie"
-        label="SEO заглавие"
-        hint="Празно значи, че заглавието се прави от името на категорията."
-        error={poPoleta.metaTitle}
-      >
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.metaTitle}
-            onChange={(event) => postavi({ metaTitle: event.target.value })}
-            maxLength={200}
-          />
-        )}
-      </Pole>
-
-      <Pole
-        id="meta-opisanie"
-        label="SEO описание"
-        hint="До 400 знака. Търсачката показва първите около 160."
-        error={poPoleta.metaDescription}
-      >
-        {(rekviziti) => (
-          <textarea
-            {...rekviziti}
-            className="forma__vhod"
-            rows={3}
-            value={stoynosti.metaDescription}
-            onChange={(event) => postavi({ metaDescription: event.target.value })}
-            maxLength={400}
-          />
-        )}
-      </Pole>
+      <SeoPoleta stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
 
       <p className="forma__podskazka">
         Адресът на витрината ще е <code>/kategoriya/{stoynosti.slug || '…'}</code>
@@ -338,6 +231,7 @@ export function KategoriyaForm() {
 
   const tabove: FormTab[] = [
     { id: 'osnovni', label: 'Основни', errors: greshkiVOsnovni, content: osnovni },
+    { id: 'sadarzhanie', label: 'Съдържание', errors: greshkiVSadarzhanie, content: sadarzhanie },
     { id: 'seo', label: 'SEO', errors: greshkiVSeo, content: seo },
   ];
 

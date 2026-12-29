@@ -1,0 +1,28 @@
+/* Поп-ъпът „Добавяне на нова категория“: черупката е на прозореца за файлове
+   (pz-faylove), тялото е една колона полета, с бутоните долу. */
+
+.nk-prozorec {
+  width: min(760px, 94vw);
+  height: min(840px, 92vh);
+}
+
+.nk-tyalo {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow: auto;
+}
+
+.nk-kray {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line2);
+}
+
+/* Общата грешка стои до бутоните, за да се вижда и при превъртяно тяло. */
+.nk-kray .forma__greshka {
+  margin: 0 auto 0 0;
+}
