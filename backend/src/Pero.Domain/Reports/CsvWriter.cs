@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace Pero.Domain.Reports;
 
@@ -21,6 +20,11 @@ namespace Pero.Domain.Reports;
 ///
 /// Екранирането следва стандарта: поле с разделител, кавичка или нов ред се
 /// обгражда в кавички, а кавичката вътре се удвоява.
+///
+/// От задачата „Експорт/импорт“ решенията са параметри на
+/// <see cref="CsvDialect"/> и този клас е името на диалекта „за Excel“:
+/// старите повиквания и тестове остават верни дума по дума, а машинният CSV
+/// и TSV са другите две му лица.
 /// </summary>
 public static class CsvWriter
 {
@@ -35,22 +39,11 @@ public static class CsvWriter
     /// Нов ред е CRLF: стандартът го иска и старите четци на Windows го
     /// очакват.
     /// </summary>
-    public static string Sglobi(IReadOnlyList<string> zaglavki, IEnumerable<IReadOnlyList<string>> redove)
-    {
-        var tekst = new StringBuilder(Bom);
-
-        tekst.Append(Red(zaglavki));
-
-        foreach (var red in redove)
-        {
-            tekst.Append(Red(red));
-        }
-
-        return tekst.ToString();
-    }
+    public static string Sglobi(IReadOnlyList<string> zaglavki, IEnumerable<IReadOnlyList<string>> redove) =>
+        CsvDialect.ExcelBg.Sglobi(zaglavki, redove);
 
     public static string Red(IReadOnlyList<string> poleta) =>
-        string.Join(Razdelitel, poleta.Select(Pole)) + "\r\n";
+        CsvDialect.ExcelBg.Red(poleta);
 
     /// <summary>
     /// Едно поле, екранирано.
@@ -60,28 +53,12 @@ public static class CsvWriter
     /// който изпълнява формули, е дупка (CSV injection). Отчетът носи имена на
     /// продукти и бележки от клиенти — текст, писан отвън.
     /// </summary>
-    public static string Pole(string? stoynost)
-    {
-        var tekst = stoynost ?? string.Empty;
-
-        if (tekst.Length > 0 && (tekst[0] is '=' or '+' or '-' or '@'))
-        {
-            tekst = "'" + tekst;
-        }
-
-        var iskaKavichki = tekst.Contains(Razdelitel)
-            || tekst.Contains('"')
-            || tekst.Contains('\n')
-            || tekst.Contains('\r');
-
-        return iskaKavichki
-            ? '"' + tekst.Replace("\"", "\"\"", StringComparison.Ordinal) + '"'
-            : tekst;
-    }
+    public static string Pole(string? stoynost) =>
+        CsvDialect.ExcelBg.Pole(stoynost);
 
     /// <summary>Пари за Excel: две десетични с ЗАПЕТАЯ, без знак за валута.</summary>
     public static string Pari(decimal suma) =>
-        suma.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
+        CsvDialect.ExcelBg.Pari(suma);
 
     /// <summary>Дата за Excel: ISO, за да се подрежда като текст и да се чете като дата.</summary>
     public static string Data(DateOnly den) =>

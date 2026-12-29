@@ -21,6 +21,12 @@ export interface ShopSettings {
   bankIban: string;
   bankBic: string;
   bankHolder: string;
+
+  /**
+   * `google_product_category` за фидовете (задача „Експорт/импорт“, решение
+   * 1): ЕДНА обща стойност за магазина. Празно = атрибутът не се праща.
+   */
+  googleProductCategory: string;
 }
 
 export function vzemiNastroykiNaMagazina(): Promise<ShopSettings> {

@@ -16,6 +16,9 @@ using Pero.Domain.Identity;
 using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Customers;
+using Pero.Domain.Exports;
+using Pero.Domain.Feeds;
+using Pero.Domain.Imports;
 using Pero.Domain.Media;
 using Pero.Domain.Orders;
 using Pero.Domain.Seo;
@@ -176,6 +179,19 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     public DbSet<Supplier> Suppliers => Set<Supplier>();
+
+    /// <summary>Запазените профили на експорта (задача „Експорт/импорт“).</summary>
+    public DbSet<ExportProfile> ExportProfiles => Set<ExportProfile>();
+
+    /// <summary>Журналът на импортите (задача „Експорт/импорт“, Етап 2).</summary>
+    public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
+
+    public DbSet<ImportRunError> ImportRunErrors => Set<ImportRunError>();
+
+    /// <summary>Динамичните фидове (задача „Експорт/импорт“, Етап 3).</summary>
+    public DbSet<Feed> Feeds => Set<Feed>();
+
+    public DbSet<FeedFetchLog> FeedFetchLogs => Set<FeedFetchLog>();
 
     public IDbContextTransaction? CurrentTransaction => Database.CurrentTransaction;
 

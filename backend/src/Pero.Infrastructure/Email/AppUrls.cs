@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Media;
 
 namespace Pero.Infrastructure.Email;
 
@@ -41,6 +42,19 @@ public class AppUrls : IAppUrls
 
     /// <summary>`/sklad` в панела — без заявка, защото екранът няма какво да приеме.</summary>
     public string Stock() => _nastroyki.AdminBase.TrimEnd('/') + "/sklad";
+
+    public string MediaFile(Guid mediaAssetId, string? variant = null) =>
+        _nastroyki.StorefrontBase.TrimEnd('/') + MediaUrls.Za(mediaAssetId, variant);
+
+    /// <summary>
+    /// Адресът на продукта. Slug-ът се екранира, макар нашите да са чист
+    /// ASCII: адресът влиза в CSV, който отива в чужда система.
+    /// </summary>
+    public string ProductPage(string slug) =>
+        _nastroyki.StorefrontBase.TrimEnd('/') + "/produkt/" + Uri.EscapeDataString(slug);
+
+    public string FeedUrl(string token) =>
+        _nastroyki.StorefrontBase.TrimEnd('/') + "/feeds/" + Uri.EscapeDataString(token);
 
     private string Osnova(AppZone zona) => zona switch
     {

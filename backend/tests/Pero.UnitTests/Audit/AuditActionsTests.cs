@@ -36,8 +36,14 @@ public class AuditActionsTests
             // мълчешком. „order“ стои отделно от „customer“, защото поръчката
             // преживява профила: тя се прави и без влизане, и остава в
             // дневника дори ако профилът бъде изтрит.
+            // Задачата „Експорт/импорт“ добави „product“: експортът е изрично
+            // действие върху продуктите (нищо не променя, значи автоматичен
+            // запис няма) и стои в пространството на ентитито, както
+            // „user.role_changed“ стои при автоматичните „user.*“. „feed“ е
+            // пространството на фидовете — ръчното „Генерирай сега“, до
+            // автоматичните „feed.created/updated/deleted“.
             Assert.True(
-                prostranstvo is "auth" or "user" or "customer" or "order",
+                prostranstvo is "auth" or "user" or "customer" or "order" or "product" or "feed",
                 $"Непознато пространство „{prostranstvo}“ в „{deystvie}“.");
         });
     }

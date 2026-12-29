@@ -120,6 +120,27 @@ public static class AuditActions
     /// </summary>
     public const string OrdersLinked = "customer.orders_linked";
 
+    /// <summary>
+    /// Генериран експортен файл (задача „Експорт/импорт“). Изрично, защото
+    /// експортът не променя нито един запис — а кой какво е изнесъл от
+    /// каталога е точно въпросът, който одитът после получава.
+    /// </summary>
+    public const string ProductsExported = "product.exported";
+
+    /// <summary>
+    /// Приключил импорт (задача „Експорт/импорт“, Етап 2). Един ред на пуск,
+    /// с броячите; подробностите по ред живеят в ImportRuns/ImportRunErrors.
+    /// Прогресът нарочно не се одитира — ImportRun не е IAuditable.
+    /// </summary>
+    public const string ProductsImported = "product.imported";
+
+    /// <summary>
+    /// Ръчно „Генерирай сега“ на фид (Етап 3). Фоновото генериране по график
+    /// НЕ пише в дневника — то е на всеки половин час и статистиката му живее
+    /// на самия фид; дневникът е за човешки действия.
+    /// </summary>
+    public const string FeedGenerated = "feed.generated";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -159,6 +180,9 @@ public static class AuditActions
         OrderTracking,
         OrderNoteAdded,
         OrdersLinked,
+        ProductsExported,
+        ProductsImported,
+        FeedGenerated,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

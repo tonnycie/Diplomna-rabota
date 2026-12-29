@@ -32,6 +32,15 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+
+      // Динамичните фидове (задача „Експорт/импорт“): адресът, който панелът
+      // показва за копиране, е върху произхода на витрината — и в разработка
+      // трябва да води до същото API, както ще е в продукция.
+      '/feeds': {
+        target: 'https://localhost:7114',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
 });

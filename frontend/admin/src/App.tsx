@@ -20,6 +20,9 @@ import { DobreDoshliPage } from './pages/DobreDoshliPage';
 const ProduktiPage = lazy(() =>
   import('./pages/ProduktiPage').then((modul) => ({ default: modul.ProduktiPage })),
 );
+const EksportiPage = lazy(() =>
+  import('./pages/EksportiPage').then((modul) => ({ default: modul.EksportiPage })),
+);
 const ProduktRedaktirane = lazy(() =>
   import('./pages/ProduktRedaktirane').then((modul) => ({ default: modul.ProduktRedaktirane })),
 );
@@ -252,6 +255,18 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <MarkaForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      // Общият изглед „Експорти“ (задача „Експорт/импорт“, решение 14):
+      // фидовете и импортите с техните статуси. Без редактора — всичко по
+      // експорта е под политика „каталог“.
+      {
+        path: 'eksporti',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <EksportiPage />
           </ProtectedRoute>
         ),
       },

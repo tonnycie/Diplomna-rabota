@@ -22,4 +22,10 @@
     <ProjectReference Include="..\..\src\Pero.Api\Pero.Api.csproj" />
   </ItemGroup>
 
+  <!-- Фикстурите на импорта: реалният WooCommerce експорт и официалните
+       Magento примери (задача „Експорт/импорт“). -->
+  <ItemGroup>
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
