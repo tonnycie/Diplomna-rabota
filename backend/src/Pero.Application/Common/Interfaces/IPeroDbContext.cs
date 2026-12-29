@@ -7,6 +7,9 @@ using Pero.Domain.Identity;
 using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Customers;
+using Pero.Domain.Exports;
+using Pero.Domain.Feeds;
+using Pero.Domain.Imports;
 using Pero.Domain.Media;
 using Pero.Domain.Orders;
 using Pero.Domain.Seo;
@@ -190,6 +193,19 @@ public interface IPeroDbContext
 
     /// <summary>Доставчиците (Р209).</summary>
     DbSet<Supplier> Suppliers { get; }
+
+    /// <summary>Запазените профили на експорта (задача „Експорт/импорт“).</summary>
+    DbSet<ExportProfile> ExportProfiles { get; }
+
+    /// <summary>Журналът на импортите (задача „Експорт/импорт“, Етап 2).</summary>
+    DbSet<ImportRun> ImportRuns { get; }
+
+    DbSet<ImportRunError> ImportRunErrors { get; }
+
+    /// <summary>Динамичните фидове (задача „Експорт/импорт“, Етап 3).</summary>
+    DbSet<Feed> Feeds { get; }
+
+    DbSet<FeedFetchLog> FeedFetchLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

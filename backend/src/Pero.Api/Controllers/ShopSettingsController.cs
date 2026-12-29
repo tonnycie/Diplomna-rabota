@@ -47,7 +47,8 @@ public class ShopSettingsController : ApiControllerBase
             redove.GetValueOrDefault(ShopSettingKeys.BankaIme) ?? string.Empty,
             redove.GetValueOrDefault(ShopSettingKeys.BankaIban) ?? string.Empty,
             redove.GetValueOrDefault(ShopSettingKeys.BankaBic) ?? string.Empty,
-            redove.GetValueOrDefault(ShopSettingKeys.BankaPoluchatel) ?? string.Empty));
+            redove.GetValueOrDefault(ShopSettingKeys.BankaPoluchatel) ?? string.Empty,
+            redove.GetValueOrDefault(ShopSettingKeys.GoogleProductCategory) ?? string.Empty));
     }
 
     [HttpPut("settings")]
@@ -100,7 +101,11 @@ public class ShopSettingsController : ApiControllerBase
             (ShopSettingKeys.BankaIme, Podrjazan(request.BankName)),
             (ShopSettingKeys.BankaIban, PodrjazanBezIntervali(request.BankIban)),
             (ShopSettingKeys.BankaBic, PodrjazanBezIntervali(request.BankBic)),
-            (ShopSettingKeys.BankaPoluchatel, Podrjazan(request.BankHolder)));
+            (ShopSettingKeys.BankaPoluchatel, Podrjazan(request.BankHolder)),
+
+            // Фидовете (задача „Експорт/импорт“, решение 1): едната обща
+            // стойност за google_product_category. Празно = не се праща.
+            (ShopSettingKeys.GoogleProductCategory, Podrjazan(request.GoogleProductCategory)));
 
         return await Get(cancellationToken);
     }
@@ -172,7 +177,8 @@ public record ShopSettingsView(
     string BankName,
     string BankIban,
     string BankBic,
-    string BankHolder);
+    string BankHolder,
+    string GoogleProductCategory);
 
 public record ShopSettingsRequest(
     decimal FreeShippingThreshold,
@@ -181,4 +187,5 @@ public record ShopSettingsRequest(
     string? BankName,
     string? BankIban,
     string? BankBic,
-    string? BankHolder);
+    string? BankHolder,
+    string? GoogleProductCategory = null);

@@ -8,6 +8,9 @@ using Pero.Application.Seo;
 using Pero.Application.Account;
 using Pero.Application.Carts;
 using Pero.Application.Checkout;
+using Pero.Application.Exports;
+using Pero.Application.Feeds;
+using Pero.Application.Imports;
 using Pero.Application.Orders;
 using Pero.Application.Stock;
 using Pero.Application.Users;
@@ -63,6 +66,24 @@ public static class DependencyInjection
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ICouponService, CouponService>();
         services.AddScoped<ICouponAdminService, CouponAdminService>();
+
+        // Експортът (задача „Експорт/импорт“): профилите и генераторът.
+        services.AddScoped<IExportProfileService, ExportProfileService>();
+        services.AddScoped<IProductExportService, ProductExportService>();
+
+        // Импортът (Етап 2 от същата задача). Писачът и планировчикът са без
+        // интерфейс като StockLedger: едно място, не точка на разширение.
+        // ProductImportService се регистрира и като себе си: изпълнителят
+        // ползва общата му сметка на плана.
+        services.AddScoped<ImportPlanner>();
+        services.AddScoped<ImportProductWriter>();
+        services.AddScoped<ProductImportService>();
+        services.AddScoped<IProductImportService>(dostavchik =>
+            dostavchik.GetRequiredService<ProductImportService>());
+        services.AddScoped<ImportRunner>();
+
+        // Динамичните фидове (Етап 3 от същата задача).
+        services.AddScoped<IFeedService, FeedService>();
 
         // Складът (Етап 13). Книгата е без интерфейс нарочно: тя е едно място, не
         // точка на разширение, и работи вътре в чуждата транзакция (Р206).

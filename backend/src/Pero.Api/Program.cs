@@ -461,6 +461,14 @@ if (hangfireVklyuchen)
         "publikuvane-na-nasrocheni",
         job => job.RunAsync(CancellationToken.None),
         Cron.Minutely);
+
+    // На минута: задачата сама вижда кой фид е узрял по интервала си
+    // (30 мин … седмично) и пише файла му с атомарна подмяна; пак тя чисти
+    // лога на тегленията (90 дни).
+    zadachi.AddOrUpdate<GenerateFeedsJob>(
+        "generirane-na-fidove",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Minutely);
 }
 
 app.Run();

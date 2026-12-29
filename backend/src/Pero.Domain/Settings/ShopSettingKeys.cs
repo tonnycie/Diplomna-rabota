@@ -73,6 +73,13 @@ public static class ShopSettingKeys
     public const string MyastoZaNomer = "{number}";
 
     /// <summary>
+    /// `google_product_category` за фидовете (задача „Експорт/импорт“,
+    /// решение 1): ЕДНА обща стойност за магазина — ид или път от таксономията
+    /// на Google. Празно значи „не пращай атрибута“.
+    /// </summary>
+    public const string GoogleProductCategory = "Shop.GoogleProductCategory";
+
+    /// <summary>
     /// Връзката за проследяване или `null`.
     ///
     /// Връща `null` при празен шаблон, при празен номер И при шаблон без

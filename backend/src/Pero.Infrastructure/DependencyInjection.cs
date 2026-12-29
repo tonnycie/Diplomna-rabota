@@ -9,6 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pero.Application.Checkout;
 using Pero.Application.Common.Interfaces;
+using Pero.Application.Feeds;
+using Pero.Application.Imports;
 using Pero.Domain.Common;
 using Pero.Domain.Identity;
 using Pero.Infrastructure.Audit;
@@ -149,6 +151,26 @@ public static class DependencyInjection
         // Публикуването на насрочените продукти (Р225).
         services.AddScoped<PublishScheduledProductsJob>();
 
+        // Импортът (задача „Експорт/импорт“): тегличът на снимки със свой
+        // HttpClient с кратък таймаут — едно бавно чуждо CDN не бива да държи
+        // импорта с часове. Опашката зависи от Hangfire и се избира долу.
+        services.AddHttpClient(HttpImportImageDownloader.ClientName, klient =>
+        {
+            klient.Timeout = TimeSpan.FromSeconds(30);
+            klient.DefaultRequestHeaders.UserAgent.ParseAdd("PeroImport/1.0");
+        });
+
+        services.AddSingleton<IImportImageDownloader, HttpImportImageDownloader>();
+        services.AddScoped<ImportJob>();
+
+        // Фидовете (Етап 3): генерирането по график.
+        services.AddScoped<GenerateFeedsJob>();
+
+        services.AddSingleton<IImportQueue>(dostavchik =>
+            configuration.GetValue("Hangfire:Enabled", true)
+                ? new HangfireImportQueue()
+                : new NullImportQueue());
+
         // Плащанията (Етап 11, Р120). Три реализации на един интерфейс:
         // всяка казва сама кой код обслужва, значи добавянето на четвърта не
         // пипа нито един от тримата. Stripe би влязъл точно тук.
@@ -222,11 +244,27 @@ public static class DependencyInjection
             IValidateOptions<OrderDocumentStorageOptions>,
             SeparateFoldersValidator>();
 
+        services.AddOptions<ImportStorageOptions>()
+            .Bind(configuration.GetSection(ImportStorageOptions.SectionName))
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.Root),
+                "Imports:Root не бива да е празен.")
+            .ValidateOnStart();
+
+        services.AddOptions<FeedStorageOptions>()
+            .Bind(configuration.GetSection(FeedStorageOptions.SectionName))
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.Root),
+                "Feeds:Root не бива да е празен.")
+            .ValidateOnStart();
+
         // Без състояние и без зависимост от заявката — singleton, както
         // доставчика на имейли. Облачната реализация, ако дойде, сменя само
         // тези редове.
         services.AddSingleton<IMediaStorage, FileMediaStorage>();
         services.AddSingleton<IOrderDocumentStorage, FileOrderDocumentStorage>();
+        services.AddSingleton<IImportFileStorage, FileImportFileStorage>();
+        services.AddSingleton<IFeedFileStorage, FileFeedStorage>();
 
         return services;
     }
