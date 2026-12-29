@@ -28,6 +28,15 @@ public class MediaController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Ok(await _media.SearchAsync(query, cancellationToken));
 
+    /// <summary>
+    /// Месеците, в които има файлове (Р226): пълнят филтъра по дата в
+    /// прозореца за файлове. Преди `{id:guid}` по ред на четене, но не се
+    /// бият: „months“ не е Guid.
+    /// </summary>
+    [HttpGet("months")]
+    public async Task<IActionResult> Months(CancellationToken cancellationToken) =>
+        Ok(await _media.MonthsAsync(cancellationToken));
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
         Otgovor(await _media.GetAsync(id, cancellationToken));
@@ -36,10 +45,17 @@ public class MediaController : ApiControllerBase
     /// Качване на един файл. Таванът е и тук, не само в настройките на
     /// сървъра: без него петнайсетте мегабайта се проверяват едва след като
     /// целият файл е пристигнал.
+    ///
+    /// `spin=true` е качване от 360 поп-ъпа: същият запис в библиотеката, но
+    /// файловете стоят в под-папката `360`. Флаг на същата крайна точка, не
+    /// отделна: всичко друго по качването е едно и също.
     /// </summary>
     [HttpPost]
     [RequestSizeLimit(MediaLimits.MaxFileBytes)]
-    public async Task<IActionResult> Upload(IFormFile? file, CancellationToken cancellationToken)
+    public async Task<IActionResult> Upload(
+        IFormFile? file,
+        [FromQuery] bool spin,
+        CancellationToken cancellationToken)
     {
         if (file is null)
         {
@@ -52,7 +68,7 @@ public class MediaController : ApiControllerBase
         await using var sadarzhanie = file.OpenReadStream();
 
         var rezultat = await _media.UploadAsync(
-            new MediaUpload(file.FileName, file.Length, sadarzhanie),
+            new MediaUpload(file.FileName, file.Length, sadarzhanie, spin),
             cancellationToken);
 
         if (!rezultat.Succeeded)

@@ -146,6 +146,9 @@ public static class DependencyInjection
         // Дневното напомняне за ниска наличност (Етап 13, Ф2.2).
         services.AddScoped<LowStockNoticeJob>();
 
+        // Публикуването на насрочените продукти (Р225).
+        services.AddScoped<PublishScheduledProductsJob>();
+
         // Плащанията (Етап 11, Р120). Три реализации на един интерфейс:
         // всяка казва сама кой код обслужва, значи добавянето на четвърта не
         // пипа нито един от тримата. Stripe би влязъл точно тук.

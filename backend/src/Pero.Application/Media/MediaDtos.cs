@@ -54,8 +54,12 @@ public record MediaDetail(
 /// Файл за качване. Нарочно не е `IFormFile`: приложният слой не бива да
 /// знае, че отсреща има HTTP — утре същото качване може да дойде от фонов
 /// внос на каталог.
+///
+/// `Spin` значи кадър за 360° изглед: записът е същият ред в библиотеката,
+/// но файловете му стоят в под-папката `360` (виж `MediaPaths.SpinPodKoren`).
+/// НАЙ-ОТЗАД и със стойност по подразбиране: записите се четат по позиция.
 /// </summary>
-public record MediaUpload(string FileName, long Length, Stream Content);
+public record MediaUpload(string FileName, long Length, Stream Content, bool Spin = false);
 
 /// <summary>
 /// Резултатът от качване. `AlreadyExisted` казва, че файлът вече е бил в
@@ -92,11 +96,23 @@ public class MediaQuery
 
     public string? Kind { get; set; }
 
+    /// <summary>
+    /// Филтърът по дата (Р226): двете вървят само заедно — година без месец е
+    /// половин въпрос и валидаторът я отказва. По `CreatedAt`, който е UTC,
+    /// като папките на хранилището (Д40).
+    /// </summary>
+    public int? Year { get; set; }
+
+    public int? Month { get; set; }
+
     public int Page { get; set; } = 1;
 
     /// <summary>Двайсет и четири се дели на 2, 3, 4 и 6 — всяка решетка излиза пълна.</summary>
     public int PageSize { get; set; } = 24;
 }
+
+/// <summary>Месец, в който има качени файлове (Р226): за филтъра по дата.</summary>
+public record MediaMonth(int Year, int Month);
 
 /// <summary>
 /// Четирите SEO полета от Ф1.3. Само те се редактират: размерите, типът и

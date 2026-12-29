@@ -425,9 +425,14 @@ public class CategoryService : ICategoryService
 
         // Етап 5: вече има какво да се брои. Без тази проверка чуждият ключ
         // отказва изтриването с изключение от базата, тоест 500 — а причината
-        // е разбираема и трябва да стигне до човека като такава.
+        // е разбираема и трябва да стигне до човека като такава. Броят се и
+        // връзките (Р229): продукт може да е тук и без това да е основната му
+        // категория, а изтриването би го свалило от страницата ѝ.
         var brayProdukti = await _context.Products
-            .CountAsync(produkt => produkt.CategoryId == id, cancellationToken);
+            .CountAsync(produkt => produkt.CategoryId == id
+                || _context.ProductCategories.Any(vrazka =>
+                    vrazka.ProductId == produkt.Id && vrazka.CategoryId == id),
+                cancellationToken);
 
         if (brayProdukti > 0)
         {

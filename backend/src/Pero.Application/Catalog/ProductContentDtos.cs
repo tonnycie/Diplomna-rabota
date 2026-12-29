@@ -24,7 +24,12 @@ public record ProductImageItem(
 
     // Вариантите, които показват тази снимка. Празно значи обща за продукта.
     // Панелът ги брои, за да каже защо махането на реда е отказано.
-    IReadOnlyList<Guid> VariantIds);
+    IReadOnlyList<Guid> VariantIds,
+
+    // Името на файла за човек: заглавието, а без него името при качването.
+    // X-ът в галерията на лентата го казва (Р228). НАЙ-ОТЗАД: записите се
+    // четат по позиция.
+    string FileName = "");
 
 /// <summary>Един ред в заявката. Празно `Id` значи нов ред.</summary>
 public record ProductImageInput(
@@ -42,6 +47,38 @@ public record ProductImageInput(
 /// първа, а падане по средата би оставило галерия с две главни снимки.
 /// </summary>
 public record ProductImagesRequest(IReadOnlyList<ProductImageInput> Images);
+
+// --- 360° изглед ------------------------------------------------------------
+
+/// <summary>
+/// Един кадър от 360° галерията, както го чете панелът. По-прост от
+/// <see cref="ProductImageItem"/>: без роля, без alt текст и без варианти —
+/// кадърът е стъпка от завъртането, не самостоятелна снимка.
+/// </summary>
+public record ProductSpinImageItem(
+    Guid Id,
+    Guid MediaAssetId,
+    int SortOrder,
+    string Url,
+    string? ThumbUrl,
+    int Width,
+    int Height,
+
+    // Името на файла за човек: заглавието, а без него името при качването.
+    // X-ът в секцията го казва, както при галерията (Р228).
+    string FileName);
+
+/// <summary>Един ред в заявката. Празно `Id` значи нов кадър.</summary>
+public record ProductSpinImageInput(
+    Guid? Id,
+    Guid MediaAssetId);
+
+/// <summary>
+/// Всички кадри наведнъж: редът в списъка е редът на въртене. Празен списък
+/// маха всички кадри — 360° изгледът е по избор и „никакви“ е законно
+/// състояние, за разлика от галерията с главната снимка.
+/// </summary>
+public record ProductSpinImagesRequest(IReadOnlyList<ProductSpinImageInput> Images);
 
 // --- Спецификации ---------------------------------------------------------
 
@@ -167,3 +204,21 @@ public record ProductLinksResult(
 public record ProductLinksRequest(
     IReadOnlyList<Guid> Upsells,
     IReadOnlyList<Guid> Complements);
+
+// --- Вариации (групи от самостоятелни продукти, Р221) ----------------------
+
+/// <summary>
+/// Членовете на групата вариации на продукта, по общия ред, ВКЛЮЧИТЕЛНО
+/// самия продукт — редицата на страницата го съдържа и табът го показва с
+/// „(този продукт)“. Продукт без група връща списък само със себе си.
+/// Елементът е същият като при съвместимостта: един ред в таблица на панела.
+/// </summary>
+public record ProductVariationsResult(IReadOnlyList<CompatibleProductItem> Members);
+
+/// <summary>
+/// Целият списък членове наведнъж, включително самия продукт; редът на
+/// ид-тата е редът на кръгчетата. Семантиката: „групата на продукта вече се
+/// състои точно от тези продукти, в този ред“. Списък само от самия продукт
+/// значи „напусни групата“.
+/// </summary>
+public record ProductVariationsRequest(IReadOnlyList<Guid> MemberIds);

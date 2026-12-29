@@ -92,6 +92,19 @@ public record ProductVariantView(
     string? Gtin,
     string? Mpn);
 
+/// <summary>
+/// Една връзка от редицата „Вариации“ (Р221): член на групата, като
+/// САМОСТОЯТЕЛЕН продукт със своя страница. Миниатюрата е главната снимка
+/// на члена — същото четене като при картите; кликът води към `Url`, не
+/// сменя снимка на място. `Selected` бележи текущия продукт в редицата.
+/// </summary>
+public record ProductVariationLink(
+    Guid ProductId,
+    string Name,
+    string Url,
+    Guid? ThumbMediaAssetId,
+    bool Selected);
+
 /// <summary>Ред от таблицата със спецификации.</summary>
 public record ProductSpecRow(string Label, string Value, bool IsHighlight);
 
@@ -203,4 +216,14 @@ public record ProductPage(
     DateTimeOffset ServerNow,
 
     // „От по-висок клас“ (Р212): избраното на ръка, само публикуваното.
-    IReadOnlyList<CatalogCard> Upsells);
+    IReadOnlyList<CatalogCard> Upsells,
+
+    // Членовете на групата вариации (Р221): само публикуваните, по общия
+    // ред, включително текущия продукт. НАЙ-ОТЗАД: записите се четат по
+    // позиция. Показва се при секция `VariantLinks`.
+    IReadOnlyList<ProductVariationLink> Variations,
+
+    // Кадрите за 360° изглед: адресите им по реда на въртене. Празен списък
+    // значи „без бутон 360°“ — витрината не пита втори път. Пак НАЙ-ОТЗАД,
+    // по същата причина.
+    IReadOnlyList<string> SpinImageUrls);

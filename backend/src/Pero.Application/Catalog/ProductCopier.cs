@@ -7,14 +7,22 @@ using Pero.Domain.Catalog;
 
 namespace Pero.Application.Catalog;
 
-/// <summary>Всичко, което виси на оригинала и минава в копието.</summary>
+/// <summary>
+/// Всичко, което виси на оригинала и минава в копието.
+/// Новото поле стои НАЙ-ОТЗАД: записите се четат по позиция.
+/// </summary>
 public sealed record ProductCopySource(
     Guid ProductId,
     IReadOnlyList<ProductImage> Images,
     IReadOnlyList<ProductVariant> Variants,
     IReadOnlyList<ProductAttributeValue> Specs,
     IReadOnlyList<ProductCompatibility> Compatibility,
-    IReadOnlyList<ProductLink> Links);
+    IReadOnlyList<ProductLink> Links,
+    IReadOnlyList<ProductBundle> Bundles,
+
+    // Кадрите за 360° изглед. Със стойност по подразбиране, за да не пипа
+    // старите тестове, които сглобяват записа без тях.
+    IReadOnlyList<ProductSpinImage>? SpinImages = null);
 
 /// <summary>
 /// Копирането на онова, което не е във формата за нов продукт (Р180): галерия,
@@ -92,6 +100,13 @@ public class ProductCopier
             .Where(snimka => snimka.ProductId == originalId)
             .ToListAsync(cancellationToken);
 
+        // 360 кадрите минават в копието като галерията: редовете, не файловете.
+        // Без това копието тихо губи завъртането, а никой не го е махал.
+        var kadri = await _context.ProductSpinImages
+            .AsNoTracking()
+            .Where(kadar => kadar.ProductId == originalId)
+            .ToListAsync(cancellationToken);
+
         var svoystva = await _context.ProductAttributeValues
             .AsNoTracking()
             .Where(svoystvo => svoystvo.ProductId == originalId)
@@ -109,8 +124,22 @@ public class ProductCopier
                 || vrazka.LinkedProductId == originalId)
             .ToListAsync(cancellationToken);
 
+        // Само ЗАКАЧАНИЯТА на оригинала (Р219): какво предлага страницата му.
+        // Съставите не се четат нарочно — копието не влиза в ничий бъндъл,
+        // защото „включва и копието“ е търговско решение, което собственикът
+        // взима сам, а подареният дубъл в състава е дубъл в предложението.
+        var bandali = await _context.ProductBundles
+            .AsNoTracking()
+            .Where(red => red.ProductId == originalId)
+            .ToListAsync(cancellationToken);
+
+        // Групата вариации НЕ се чете нарочно (Р222): копието е нов продукт,
+        // не нова разцветка на модела — дали влиза в групата, решава
+        // собственикът от таба „Вариации“, а тихото закачане би показало
+        // две еднакви кръгчета на страниците на целия модел.
+
         return Result<ProductCopySource>.Success(new ProductCopySource(
-            originalId, snimki, varianti, svoystva, savmestimost, vrazki));
+            originalId, snimki, varianti, svoystva, savmestimost, vrazki, bandali, kadri));
     }
 
     /// <summary>
@@ -125,6 +154,23 @@ public class ProductCopier
         DobaviSvoystva(original.Specs, copyId);
         DobaviSavmestimost(original, copyId);
         DobaviVrazki(original, copyId);
+        DobaviBandali(original, copyId);
+        DobaviKadri(original.SpinImages ?? [], copyId);
+    }
+
+    /// <summary>Кадрите за 360° изглед: редовете към файловете, не самите файлове.</summary>
+    private void DobaviKadri(IReadOnlyList<ProductSpinImage> kadri, Guid copyId)
+    {
+        foreach (var kadar in kadri)
+        {
+            _context.ProductSpinImages.Add(new ProductSpinImage
+            {
+                Id = Guid.CreateVersion7(),
+                ProductId = copyId,
+                MediaAssetId = kadar.MediaAssetId,
+                SortOrder = kadar.SortOrder,
+            });
+        }
     }
 
     /// <summary>Връща старото ид на реда → новото: вариантите сочат към тези редове.</summary>
@@ -272,6 +318,24 @@ public class ProductCopier
                 LinkedProductId = predlaga ? vrazka.LinkedProductId : copyId,
                 Kind = vrazka.Kind,
                 SortOrder = vrazka.SortOrder,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Закачанията минават в копието (Р219): страницата му предлага същите
+    /// бъндъли като оригинала. В съставите копието НЕ влиза — `BundleItems`
+    /// не се пипа (виж бележката в `ReadAsync`).
+    /// </summary>
+    private void DobaviBandali(ProductCopySource original, Guid copyId)
+    {
+        foreach (var red in original.Bundles)
+        {
+            _context.ProductBundles.Add(new ProductBundle
+            {
+                ProductId = copyId,
+                BundleId = red.BundleId,
+                SortOrder = red.SortOrder,
             });
         }
     }

@@ -113,6 +113,29 @@ export interface BrandFilters {
   pageSize: number;
 }
 
+/**
+ * Всички марки, през всички страници: таванът на сървъра е 200 на страница, а
+ * лентата на продукта трябва да покаже пълния списък (Р230) — отметнат термин
+ * извън списъка би изглеждал „свален“. Без филтъра `isActive`: продукт може
+ * вече да носи скрита марка.
+ */
+export async function vzemiVsichkiMarki(): Promise<BrandListItem[]> {
+  const parva = await tarsiMarki({
+    search: '', isActive: '', sort: 'name', desc: false, page: 1, pageSize: 200,
+  });
+  const vsichki = [...parva.items];
+
+  for (let stranica = 2; stranica <= parva.pages; stranica += 1) {
+    const sledvashta = await tarsiMarki({
+      search: '', isActive: '', sort: 'name', desc: false, page: stranica, pageSize: 200,
+    });
+
+    vsichki.push(...sledvashta.items);
+  }
+
+  return vsichki;
+}
+
 export function tarsiMarki(filtri: BrandFilters): Promise<PagedResult<BrandListItem>> {
   const zapitvane = new URLSearchParams({
     page: String(filtri.page),

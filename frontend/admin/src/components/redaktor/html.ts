@@ -136,7 +136,7 @@ export function naRedove(html: string): string {
   return html
     .replace(/<li><p>((?:(?!<\/?p[ >]).)*)<\/p><\/li>/g, '<li>$1</li>')
     .replace(
-      /(<\/(?:p|h[1-6]|ul|ol|li|blockquote)>|<hr ?\/?>|<!--more-->|<(?:ul|ol|blockquote)>)(?!\n|<\/li>)/g,
+      /(<\/(?:p|h[1-6]|ul|ol|li|blockquote)>|<hr ?\/?>|<img[^>]*>|<!--more-->|<(?:ul|ol|blockquote)>)(?!\n|<\/li>)/g,
       '$1\n',
     )
     .trim();

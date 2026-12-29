@@ -59,6 +59,16 @@ public class MediaService : IMediaService
             zapisi = zapisi.Where(zapis => zapis.Kind == vid);
         }
 
+        if (query is { Year: { } godina, Month: { } mesec })
+        {
+            // `CreatedAt` се пази в UTC, затова `Year`/`Month` върху колоната
+            // СА месецът по UTC — както папките на хранилището (Д40).
+            // Разминаване от час-два на границата на месеца е известно и не се
+            // „поправя“ по местно време.
+            zapisi = zapisi.Where(zapis =>
+                zapis.CreatedAt.Year == godina && zapis.CreatedAt.Month == mesec);
+        }
+
         var obshto = await zapisi.CountAsync(cancellationToken);
 
         var stranica = await zapisi
@@ -106,6 +116,24 @@ public class MediaService : IMediaService
             .ToList();
 
         return new PagedResult<MediaListItem>(redove, query.Page, query.PageSize, obshto);
+    }
+
+    public async Task<IReadOnlyList<MediaMonth>> MonthsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // По `CreatedAt`, който е UTC — като папките на хранилището (Д40).
+        // Най-новият месец пръв: менюто на филтъра се чете отгоре надолу.
+        var meseci = await _context.MediaAssets
+            .AsNoTracking()
+            .GroupBy(zapis => new { zapis.CreatedAt.Year, zapis.CreatedAt.Month })
+            .Select(grupa => grupa.Key)
+            .OrderByDescending(mesec => mesec.Year)
+            .ThenByDescending(mesec => mesec.Month)
+            .ToListAsync(cancellationToken);
+
+        return meseci
+            .Select(mesec => new MediaMonth(mesec.Year, mesec.Month))
+            .ToList();
     }
 
     public async Task<Result<MediaDetail>> GetAsync(
@@ -171,7 +199,7 @@ public class MediaService : IMediaService
             // браузъра не са проверени, а прочетени от името на файла.
             return Result<MediaUploadResult>.Failure(
                 "media.unsupported_type",
-                "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC и PDF.");
+                "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC, PDF и DOCX.");
         }
 
         var hesh = Convert.ToHexStringLower(SHA256.HashData(baytove));
@@ -191,7 +219,7 @@ public class MediaService : IMediaService
                 upload,
                 hesh,
                 (zapis, zapisani) => DobaviDokumentaAsync(
-                    zapis, baytove, tipNaDokument, zapisani, cancellationToken),
+                    zapis, baytove, tipNaDokument, upload.Spin, zapisani, cancellationToken),
                 cancellationToken);
         }
 
@@ -224,7 +252,7 @@ public class MediaService : IMediaService
             upload,
             hesh,
             (zapis, zapisani) => DobaviSnimkataAsync(
-                zapis, pamet, animirana: info.Frames > 1, zapisani, cancellationToken),
+                zapis, pamet, animirana: info.Frames > 1, upload.Spin, zapisani, cancellationToken),
             cancellationToken);
     }
 
@@ -435,6 +463,7 @@ public class MediaService : IMediaService
         MediaAsset zapis,
         MemoryStream pamet,
         bool animirana,
+        bool spin,
         List<string> zapisani,
         CancellationToken cancellationToken)
     {
@@ -446,7 +475,8 @@ public class MediaService : IMediaService
         var original = _procesor.Strip(pamet);
 
         zapis.Kind = MediaKind.Image;
-        zapis.StoredPath = MediaPaths.ForOriginal(zapis.Id, zapis.CreatedAt, original.Extension);
+        zapis.StoredPath = MediaPaths.ForOriginal(
+            zapis.Id, zapis.CreatedAt, original.Extension, spin);
         zapis.ContentType = original.ContentType;
         zapis.SizeBytes = original.Bytes.Length;
         zapis.Width = original.Width;
@@ -464,7 +494,7 @@ public class MediaService : IMediaService
                 MediaVariants.IsAnimated(variant));
 
             var pat = MediaPaths.ForRendition(
-                zapis.Id, zapis.CreatedAt, variant, versiya.Extension);
+                zapis.Id, zapis.CreatedAt, variant, versiya.Extension, spin);
 
             await ZapishiFaylAsync(pat, versiya.Bytes, zapisani, cancellationToken);
 
@@ -493,12 +523,13 @@ public class MediaService : IMediaService
         MediaAsset zapis,
         byte[] baytove,
         string tip,
+        bool spin,
         List<string> zapisani,
         CancellationToken cancellationToken)
     {
         zapis.Kind = MediaKind.Document;
         zapis.StoredPath = MediaPaths.ForOriginal(
-            zapis.Id, zapis.CreatedAt, DocumentSignatures.ExtensionFor(tip)!);
+            zapis.Id, zapis.CreatedAt, DocumentSignatures.ExtensionFor(tip)!, spin);
         zapis.ContentType = tip;
         zapis.SizeBytes = baytove.Length;
 

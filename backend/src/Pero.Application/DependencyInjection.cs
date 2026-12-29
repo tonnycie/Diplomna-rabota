@@ -37,6 +37,12 @@ public static class DependencyInjection
         services.AddScoped<IProductVariantService, ProductVariantService>();
         services.AddScoped<IProductContentService, ProductContentService>();
 
+        // „Често купувани заедно“ (Р218). Читателят е без интерфейс, като
+        // `CatalogCards`: едно място за строежа на подробния запис, не точка
+        // на разширение.
+        services.AddScoped<BundleReader>();
+        services.AddScoped<IBundleService, BundleService>();
+
         // Публичното четене на каталога. Ползва `ICategoryService` за
         // наследяването на филтрите (Р37) — една реализация на правилото,
         // обща за панела и за витрината.

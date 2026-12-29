@@ -79,6 +79,28 @@ export interface TagFilters {
   pageSize: number;
 }
 
+/**
+ * Всички тагове, през всички страници — по същата причина като
+ * `vzemiVsichkiMarki`: таванът е 200 на страница, а списъкът в лентата трябва
+ * да е пълен. Без филтри по вид и активност (Р230).
+ */
+export async function vzemiVsichkiTagove(): Promise<TagListItem[]> {
+  const parva = await tarsiTagove({
+    search: '', kind: '', isActive: '', sort: 'name', desc: false, page: 1, pageSize: 200,
+  });
+  const vsichki = [...parva.items];
+
+  for (let stranica = 2; stranica <= parva.pages; stranica += 1) {
+    const sledvashta = await tarsiTagove({
+      search: '', kind: '', isActive: '', sort: 'name', desc: false, page: stranica, pageSize: 200,
+    });
+
+    vsichki.push(...sledvashta.items);
+  }
+
+  return vsichki;
+}
+
 export function tarsiTagove(filtri: TagFilters): Promise<PagedResult<TagListItem>> {
   const zapitvane = new URLSearchParams({
     page: String(filtri.page),

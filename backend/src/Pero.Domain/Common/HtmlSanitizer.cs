@@ -37,12 +37,13 @@ public static class HtmlSanitizer
 
     /// <summary>
     /// Описанията на продукта (Р46, Р196): общите и онова, за което има бутон в
-    /// лентата на редактора.
+    /// лентата на редактора. Снимката влезе с „Добавяне на файл“ (Р227) и
+    /// минава през същата проверка на адреса като при описанията на файл.
     /// </summary>
     private static readonly HashSet<string> RazresheniZaProdukt =
         new(Obshti, StringComparer.OrdinalIgnoreCase)
         {
-            "h1", "h2", "h5", "h6", "blockquote", "del", "hr", Span,
+            "h1", "h2", "h5", "h6", "blockquote", "del", "hr", Span, Snimka,
         };
 
     /// <summary>

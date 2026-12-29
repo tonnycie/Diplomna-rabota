@@ -134,9 +134,22 @@ public class Product : BaseEntity, IAuditable
 
     public int SortOrder { get; set; }
 
+    /// <summary>
+    /// Кога да бъде публикуван, при статус „Насрочен“ (Р225). НЕ е в
+    /// <see cref="PublishedAt"/>, защото тя е „откога го има“ за 410/404 и за
+    /// търсачките и не се пренаписва: насроченият час е намерение, а
+    /// `PublishedAt` се слага чак в мига на публикуването. Всяка друга смяна
+    /// на статус я чисти, за да не публикува фоновата задача продукт, който
+    /// междувременно е върнат в чернова.
+    /// </summary>
+    public DateTimeOffset? ScheduledFor { get; set; }
+
     public ICollection<ProductVariant> Variants { get; set; } = new List<ProductVariant>();
 
     public ICollection<ProductImage> Images { get; set; } = new List<ProductImage>();
+
+    /// <summary>Кадрите за 360° изглед, по реда на въртене.</summary>
+    public ICollection<ProductSpinImage> SpinImages { get; set; } = new List<ProductSpinImage>();
 
     public string AuditEntityType => AuditType;
 

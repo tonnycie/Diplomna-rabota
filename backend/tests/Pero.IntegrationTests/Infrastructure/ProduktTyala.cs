@@ -111,4 +111,16 @@ public sealed record VitrinaProduktTyalo(
     DateTimeOffset ServerNow,
 
     // „От по-висок клас“ (Р212).
-    KatalogKartaTyalo[] Upsells);
+    KatalogKartaTyalo[] Upsells,
+
+    // Редицата „Вариации“ (Р221). По подразбиране празна, за да не пипа
+    // старите тестове, които не я четат.
+    ProduktVariaciyaTyalo[]? Variations = null);
+
+/// <summary>Една връзка от редицата „Вариации“ (Р221).</summary>
+public sealed record ProduktVariaciyaTyalo(
+    Guid ProductId,
+    string Name,
+    string Url,
+    Guid? ThumbMediaAssetId,
+    bool Selected);

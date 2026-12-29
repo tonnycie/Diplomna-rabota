@@ -91,6 +91,9 @@ public interface IPeroDbContext
     /// <summary>Галерията, с подредба и роля на всяка снимка.</summary>
     DbSet<ProductImage> ProductImages { get; }
 
+    /// <summary>Кадрите за 360° изглед: редът е редът на въртене.</summary>
+    DbSet<ProductSpinImage> ProductSpinImages { get; }
+
     /// <summary>Спецификациите: стойност от речник или сурова стойност.</summary>
     DbSet<ProductAttributeValue> ProductAttributeValues { get; }
 
@@ -106,8 +109,29 @@ public interface IPeroDbContext
     /// <summary>„От по-висок клас“ и „Допълващи продукти“ (Р212).</summary>
     DbSet<ProductLink> ProductLinks { get; }
 
+    /// <summary>Бъндълите „Често купувани заедно“ — глобални (Р218).</summary>
+    DbSet<Bundle> Bundles { get; }
+
+    /// <summary>Съставът на бъндъла: продукт, намаление, място (Р218).</summary>
+    DbSet<BundleItem> BundleItems { get; }
+
+    /// <summary>Закачанията: кой продукт показва кой бъндъл (Р218).</summary>
+    DbSet<ProductBundle> ProductBundles { get; }
+
+    /// <summary>Групите вариации: „тези продукти са един модел“ (Р221).</summary>
+    DbSet<VariantGroup> VariantGroups { get; }
+
+    /// <summary>Членствата, с общия ред; продукт е в най-много една група (Р222).</summary>
+    DbSet<VariantGroupMember> VariantGroupMembers { get; }
+
     /// <summary>Таговете на продукта — третата ос получава употреба.</summary>
     DbSet<ProductTag> ProductTags { get; }
+
+    /// <summary>Категориите на продукта; основната остава в `Products.CategoryId` (Р229).</summary>
+    DbSet<ProductCategory> ProductCategories { get; }
+
+    /// <summary>Марките на продукта; основната остава в `Products.BrandId` (Р229).</summary>
+    DbSet<ProductBrand> ProductBrands { get; }
 
     /// <summary>Адресната книга на клиента (Етап 9, Р86).</summary>
     DbSet<CustomerAddress> CustomerAddresses { get; }

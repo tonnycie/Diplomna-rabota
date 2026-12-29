@@ -82,6 +82,12 @@ const MagazinNastroykiPage = lazy(() =>
     default: modul.MagazinNastroykiPage,
   })),
 );
+const ChestoKupuvaniPage = lazy(() =>
+  import('./pages/ChestoKupuvaniPage').then((modul) => ({ default: modul.ChestoKupuvaniPage })),
+);
+const ChestoKupuvaniForm = lazy(() =>
+  import('./pages/ChestoKupuvaniForm').then((modul) => ({ default: modul.ChestoKupuvaniForm })),
+);
 const KuponiPage = lazy(() =>
   import('./pages/KuponiPage').then((modul) => ({ default: modul.KuponiPage })),
 );
@@ -246,6 +252,35 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <MarkaForm />
+          </ProtectedRoute>
+        ),
+      },
+
+      // „Често купувани заедно“ (Р218). И трите без редактора, както е и в
+      // менюто: четенето на бъндълите е под „служител“, но екранът е за
+      // писане, а записът е под „каталог“.
+      {
+        path: 'chesto-kupuvani',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <ChestoKupuvaniPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Стои ПРЕД chesto-kupuvani/:id, иначе „nov“ се чете като ид.
+        path: 'chesto-kupuvani/nov',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <ChestoKupuvaniForm />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'chesto-kupuvani/:id',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <ChestoKupuvaniForm />
           </ProtectedRoute>
         ),
       },

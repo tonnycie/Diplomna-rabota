@@ -85,6 +85,10 @@ export interface MediaFilters {
 
   /** Само този вид. Без него идват и снимките, и документите. */
   kind?: string;
+
+  /** Филтърът по дата (Р226): двете вървят само заедно, иначе сървърът отказва. */
+  year?: number;
+  month?: number;
 }
 
 export function tarsiMediya(filtri: MediaFilters): Promise<PagedResult<MediaListItem>> {
@@ -103,19 +107,44 @@ export function tarsiMediya(filtri: MediaFilters): Promise<PagedResult<MediaList
     zapitvane.set('kind', filtri.kind);
   }
 
+  if (filtri.year !== undefined && filtri.month !== undefined) {
+    zapitvane.set('year', String(filtri.year));
+    zapitvane.set('month', String(filtri.month));
+  }
+
   return api.get<PagedResult<MediaListItem>>(`/api/media?${zapitvane}`);
+}
+
+/** Месец, в който има качени файлове (Р226): за филтъра по дата в прозореца. */
+export interface MediaMonth {
+  year: number;
+  month: number;
+}
+
+/** Месеците с файлове, най-новият пръв, по `CreatedAt` в UTC (Д40). */
+export function vzemiMesecite(): Promise<MediaMonth[]> {
+  return api.get<MediaMonth[]>('/api/media/months');
 }
 
 export function vzemiFayl(id: string): Promise<MediaDetail> {
   return api.get<MediaDetail>(`/api/media/${id}`);
 }
 
+/**
+ * `spin` значи кадър за 360° изглед: същият запис в библиотеката, но файлът
+ * отива във физическата под-папка `360` на хранилището.
+ */
 export function kachiFayl(
   file: File,
   onProgress?: (procent: number) => void,
   signal?: AbortSignal,
+  spin = false,
 ): Promise<MediaUploadResult> {
-  return uploadFile<MediaUploadResult>('/api/media', file, { onProgress, signal });
+  return uploadFile<MediaUploadResult>(
+    spin ? '/api/media?spin=true' : '/api/media',
+    file,
+    { onProgress, signal },
+  );
 }
 
 export interface MediaChange {
@@ -143,10 +172,12 @@ export function iztriyFayl(id: string): Promise<void> {
  */
 export const PRIETI_TIPOVE =
   'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif,'
-  + 'application/pdf,.heic,.heif';
+  + 'application/pdf,'
+  + 'application/vnd.openxmlformats-officedocument.wordprocessingml.document,'
+  + '.heic,.heif,.docx';
 
 /** Същите формати за човек. Редът е като в отказа на сървъра. */
-export const PRIETI_FORMATI = 'JPEG, PNG, WebP, AVIF, GIF, HEIC и PDF';
+export const PRIETI_FORMATI = 'JPEG, PNG, WebP, AVIF, GIF, HEIC, PDF и DOCX';
 
 /** Таванът на файла. Същото число като `MediaLimits.MaxFileBytes`. */
 export const TAVAN_BAYTOVE = 15 * 1024 * 1024;
@@ -195,6 +226,7 @@ const TIPOVE: Record<string, string> = {
   'image/avif': 'AVIF',
   'image/gif': 'GIF',
   'application/pdf': 'PDF',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
 };
 
 export function tipNaFayla(contentType: string): string {
@@ -207,7 +239,7 @@ export function tipNaFayla(contentType: string): string {
  * сървъра.
  */
 export function bezRazshirenie(ime: string): string {
-  return ime.replace(/(?<=.)\.(jpe?g|png|webp|avif|gif|hei[cf]|pdf)$/i, '');
+  return ime.replace(/(?<=.)\.(jpe?g|png|webp|avif|gif|hei[cf]|pdf|docx)$/i, '');
 }
 
 /**

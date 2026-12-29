@@ -100,6 +100,20 @@ public static partial class ProduktScenata
 
         baza.Products.Add(produkt);
 
+        // Връзките (Р229): продукт без ред в тях чупи инварианта „основната е
+        // сред връзките“, а каталогът чете именно връзките.
+        baza.ProductCategories.Add(new ProductCategory
+        {
+            ProductId = produkt.Id,
+            CategoryId = kategoriya.Id,
+        });
+
+        baza.ProductBrands.Add(new ProductBrand
+        {
+            ProductId = produkt.Id,
+            BrandId = marka.Id,
+        });
+
         return produkt;
     }
 

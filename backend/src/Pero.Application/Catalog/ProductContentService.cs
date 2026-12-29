@@ -10,11 +10,16 @@ public class ProductContentService : IProductContentService
 {
     private readonly IPeroDbContext _context;
     private readonly ICategoryService _kategorii;
+    private readonly BundleReader _bandali;
 
-    public ProductContentService(IPeroDbContext context, ICategoryService kategorii)
+    public ProductContentService(
+        IPeroDbContext context,
+        ICategoryService kategorii,
+        BundleReader bandali)
     {
         _context = context;
         _kategorii = kategorii;
+        _bandali = bandali;
     }
 
     // --- Галерия ----------------------------------------------------------
@@ -153,6 +158,112 @@ public class ProductContentService : IProductContentService
 
         return Result<IReadOnlyList<ProductImageItem>>.Success(
             await GaleriyaAsync(productId, cancellationToken));
+    }
+
+    // --- 360° изглед --------------------------------------------------------
+
+    public async Task<Result<IReadOnlyList<ProductSpinImageItem>>> SpinImagesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        return Result<IReadOnlyList<ProductSpinImageItem>>.Success(
+            await KadriteAsync(productId, cancellationToken));
+    }
+
+    public async Task<Result<IReadOnlyList<ProductSpinImageItem>>> SetSpinImagesAsync(
+        Guid productId,
+        ProductSpinImagesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        var poiskani = request.Images;
+
+        // Кадрите трябва да са от библиотеката и да са снимки — документ не
+        // може да е кадър. Същата проверка като при галерията: чужд ключ няма
+        // нарочно (виж `ProductImage.MediaAssetId`).
+        var idtaNaFaylove = poiskani.Select(red => red.MediaAssetId).Distinct().ToList();
+
+        var namereni = await _context.MediaAssets
+            .Where(zapis => idtaNaFaylove.Contains(zapis.Id)
+                && zapis.Kind == MediaKind.Image)
+            .CountAsync(cancellationToken);
+
+        if (namereni != idtaNaFaylove.Count)
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "media.not_found", "Един от избраните кадри го няма в библиотеката.");
+        }
+
+        var sashtestvuvashti = await _context.ProductSpinImages
+            .Where(kadar => kadar.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        var poId = sashtestvuvashti.ToDictionary(kadar => kadar.Id);
+
+        // Подаден ред с чуждо ид не е липсващ ресурс на този адрес, а
+        // стойност в тялото, която сочи накъде ли не — затова 400, както при
+        // галерията.
+        var chuzhdo = poiskani
+            .Where(red => red.Id is { } id && !poId.ContainsKey(id))
+            .Select(red => red.Id!.Value)
+            .FirstOrDefault();
+
+        if (chuzhdo != Guid.Empty)
+        {
+            return Result<IReadOnlyList<ProductSpinImageItem>>.Failure(
+                "product.spin_image_not_found",
+                "Един от редовете не е от 360° галерията на този продукт.");
+        }
+
+        var ostavashti = poiskani
+            .Where(red => red.Id != null)
+            .Select(red => red.Id!.Value)
+            .ToHashSet();
+
+        // Вариантите не сочат към кадри, затова махането тук е без отказа
+        // „ползва се от вариант“, който пази галерията. Празен списък маха
+        // всичко: 360° изгледът е по избор.
+        _context.ProductSpinImages.RemoveRange(
+            sashtestvuvashti.Where(kadar => !ostavashti.Contains(kadar.Id)));
+
+        // Редът в списъка е редът на въртене: подредбата се ПРЕСМЯТА от
+        // позицията, не се подава — както при галерията.
+        for (var poziciya = 0; poziciya < poiskani.Count; poziciya++)
+        {
+            var red = poiskani[poziciya];
+
+            if (red.Id is { } id && poId.TryGetValue(id, out var kadar))
+            {
+                kadar.MediaAssetId = red.MediaAssetId;
+                kadar.SortOrder = poziciya;
+
+                continue;
+            }
+
+            _context.ProductSpinImages.Add(new ProductSpinImage
+            {
+                Id = Guid.CreateVersion7(),
+                ProductId = productId,
+                MediaAssetId = red.MediaAssetId,
+                SortOrder = poziciya,
+            });
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<IReadOnlyList<ProductSpinImageItem>>.Success(
+            await KadriteAsync(productId, cancellationToken));
     }
 
     // --- Спецификации -----------------------------------------------------
@@ -531,6 +642,324 @@ public class ProductContentService : IProductContentService
             await VrazkiteAsync(productId, cancellationToken));
     }
 
+    // --- Често купувани заедно ---------------------------------------------
+
+    public async Task<Result<IReadOnlyList<BundleDetail>>> BundlesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        return Result<IReadOnlyList<BundleDetail>>.Success(
+            await ZakachenitEAsync(productId, cancellationToken));
+    }
+
+    public async Task<Result<IReadOnlyList<BundleDetail>>> SetBundlesAsync(
+        Guid productId,
+        ProductBundlesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        var poiskani = request.BundleIds;
+
+        var namereni = await _context.Bundles
+            .CountAsync(bandal => poiskani.Contains(bandal.Id), cancellationToken);
+
+        if (namereni != poiskani.Distinct().Count())
+        {
+            // Стойност в тялото сочи към бъндъл, който го няма — 400, не
+            // 404: ресурсът на този адрес (продуктът) си е на мястото.
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "bundle.not_found", "Един от посочените бъндъли го няма.");
+        }
+
+        // Бъндъл, който СЪДЪРЖА този продукт, не се закача към него (Р219):
+        // „купи писалката заедно с нея самата“ не е предложение. Обратната
+        // посока на същото правило пази `BundleService.UpdateAsync`.
+        var sadarzhaGo = await _context.BundleItems
+            .AnyAsync(
+                red => poiskani.Contains(red.BundleId) && red.ProductId == productId,
+                cancellationToken);
+
+        if (sadarzhaGo)
+        {
+            return Result<IReadOnlyList<BundleDetail>>.Failure(
+                "bundle.contains_product", "Бъндълът съдържа самия продукт.");
+        }
+
+        var redove = await _context.ProductBundles
+            .Where(red => red.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        // Разлика, не „изтрий и напиши наново“ — същата причина като при
+        // съвместимостта: съставният ключ и необещаният ред на командите.
+        Zameni(
+            _context.ProductBundles,
+            redove,
+            poiskani,
+            red => red.BundleId,
+            bandal => new ProductBundle { ProductId = productId, BundleId = bandal },
+            (red, poziciya) => red.SortOrder = poziciya);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<IReadOnlyList<BundleDetail>>.Success(
+            await ZakachenitEAsync(productId, cancellationToken));
+    }
+
+    // --- Вариации (Р221, Р222) ---------------------------------------------
+
+    public async Task<Result<ProductVariationsResult>> VariationsAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        return Result<ProductVariationsResult>.Success(
+            await ChlenoveteAsync(productId, cancellationToken));
+    }
+
+    public async Task<Result<ProductVariationsResult>> SetVariationsAsync(
+        Guid productId,
+        ProductVariationsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Products.AnyAsync(red => red.Id == productId, cancellationToken))
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.not_found", "Няма такъв продукт.");
+        }
+
+        var poiskani = request.MemberIds;
+
+        // Семантиката е „групата на {id} вече се състои точно от тези
+        // продукти“ — без самия продукт не се знае дали той напуска, или е
+        // забравен. Напускането се казва със списък само от самия продукт.
+        if (!VariantGroupRules.SadarzhaSamiyaProdukt(poiskani, productId))
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.variations_invalid", "Списъкът трябва да съдържа и самия продукт.");
+        }
+
+        var namereni = await _context.Products
+            .CountAsync(red => poiskani.Contains(red.Id), cancellationToken);
+
+        if (namereni != poiskani.Count)
+        {
+            return Result<ProductVariationsResult>.Failure(
+                "product.variations_invalid", "Един от посочените продукти го няма.");
+        }
+
+        // Членствата на поисканите продукти: виждат се и чуждата група
+        // (конфликтът), и собствената (за разликовия запис).
+        var chlenstva = await _context.VariantGroupMembers
+            .Where(chlen => poiskani.Contains(chlen.ProductId))
+            .ToListAsync(cancellationToken);
+
+        Guid? moyataGrupa = chlenstva
+            .Find(chlen => chlen.ProductId == productId)?.VariantGroupId;
+
+        // Продукт от ДРУГА група е отказ, не тихо сливане (И7): собственикът
+        // първо го маха оттам. Продукти от същата група са си наред.
+        var chuzhd = chlenstva.Find(chlen =>
+            chlen.ProductId != productId
+            && (moyataGrupa is null || chlen.VariantGroupId != moyataGrupa));
+
+        if (chuzhd is not null)
+        {
+            return await KonfliktAsync(chuzhd.ProductId, cancellationToken);
+        }
+
+        if (poiskani.Count == 1)
+        {
+            // Напускане. Без група то е празен запис: нищо не се пише.
+            if (moyataGrupa is { } grupata)
+            {
+                var vsichki = await _context.VariantGroupMembers
+                    .Where(chlen => chlen.VariantGroupId == grupata)
+                    .OrderBy(chlen => chlen.SortOrder)
+                    .ToListAsync(cancellationToken);
+
+                _context.VariantGroupMembers.RemoveRange(
+                    vsichki.Where(chlen => chlen.ProductId == productId));
+
+                var ostanali = vsichki
+                    .Where(chlen => chlen.ProductId != productId)
+                    .ToList();
+
+                RazpusniIliPrenomerirai(grupata, ostanali);
+            }
+        }
+        else if (moyataGrupa is null)
+        {
+            // Нова група. Ид-то е тук, а не от базата: членовете го искат
+            // веднага, а записът е един, най-отдолу.
+            var grupa = new VariantGroup { Id = Guid.CreateVersion7() };
+
+            _context.VariantGroups.Add(grupa);
+
+            for (var poziciya = 0; poziciya < poiskani.Count; poziciya++)
+            {
+                _context.VariantGroupMembers.Add(new VariantGroupMember
+                {
+                    VariantGroupId = grupa.Id,
+                    ProductId = poiskani[poziciya],
+                    SortOrder = poziciya,
+                });
+            }
+        }
+        else
+        {
+            // Разликов запис (по подхода на „Zameni“): липсващ ред се трие —
+            // изпадналият остава БЕЗ група — нов се добавя, редът се
+            // пренарежда. Повторният идентичен запис не променя нищо.
+            var grupata = moyataGrupa.Value;
+
+            var nalichni = await _context.VariantGroupMembers
+                .Where(chlen => chlen.VariantGroupId == grupata)
+                .ToListAsync(cancellationToken);
+
+            Zameni(
+                _context.VariantGroupMembers,
+                nalichni,
+                poiskani,
+                chlen => chlen.ProductId,
+                drug => new VariantGroupMember { VariantGroupId = grupata, ProductId = drug },
+                (chlen, poziciya) => chlen.SortOrder = poziciya);
+        }
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Уникалният индекс по `ProductId` е опората при едновременни
+            // заявки (Р222): изпреварилата е записала продукта в друга група
+            // и проверката горе не е могла да го види. Същият учтив отказ,
+            // не 500 — диагнозата пита базата наново кой е зает.
+            var zaet = await _context.VariantGroupMembers
+                .AsNoTracking()
+                .Where(chlen => poiskani.Contains(chlen.ProductId)
+                    && chlen.ProductId != productId
+                    && (moyataGrupa == null || chlen.VariantGroupId != moyataGrupa))
+                .Select(chlen => (Guid?)chlen.ProductId)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return zaet is { } produkt
+                ? await KonfliktAsync(produkt, cancellationToken)
+                : Result<ProductVariationsResult>.Failure(
+                    "product.variations_conflict",
+                    "Продукт от списъка вече е във вариации на друг продукт."
+                    + " Първо го махни оттам.");
+        }
+
+        return Result<ProductVariationsResult>.Success(
+            await ChlenoveteAsync(productId, cancellationToken));
+    }
+
+    /// <summary>
+    /// Групата СЛЕД прилагането: под два члена се разпуска — редовете ѝ и
+    /// самата тя (Р222), а жива група се преномерира плътно, за да няма
+    /// дупки в реда след напускане.
+    /// </summary>
+    private void RazpusniIliPrenomerirai(Guid grupaId, List<VariantGroupMember> ostanali)
+    {
+        if (!VariantGroupRules.ZhivaGrupa(ostanali.Count))
+        {
+            _context.VariantGroupMembers.RemoveRange(ostanali);
+            _context.VariantGroups.Remove(new VariantGroup { Id = grupaId });
+
+            return;
+        }
+
+        for (var poziciya = 0; poziciya < ostanali.Count; poziciya++)
+        {
+            ostanali[poziciya].SortOrder = poziciya;
+        }
+    }
+
+    private async Task<Result<ProductVariationsResult>> KonfliktAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var ime = await _context.Products
+            .AsNoTracking()
+            .Where(red => red.Id == productId)
+            .Select(red => red.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return Result<ProductVariationsResult>.Failure(
+            "product.variations_conflict",
+            $"„{ime}“ вече е във вариации на друг продукт. Първо го махни оттам.");
+    }
+
+    private async Task<ProductVariationsResult> ChlenoveteAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var grupaId = await _context.VariantGroupMembers
+            .AsNoTracking()
+            .Where(chlen => chlen.ProductId == productId)
+            .Select(chlen => (Guid?)chlen.VariantGroupId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        // Продукт без група връща списък само със себе си: табът пак има
+        // какво да покаже, а записът „само себе си“ е и напускането.
+        List<(Guid Id, int SortOrder)> redove = grupaId is null
+            ? [(productId, 0)]
+            : (await _context.VariantGroupMembers
+                .AsNoTracking()
+                .Where(chlen => chlen.VariantGroupId == grupaId)
+                .OrderBy(chlen => chlen.SortOrder)
+                .ThenBy(chlen => chlen.ProductId)
+                .Select(chlen => new { chlen.ProductId, chlen.SortOrder })
+                .ToListAsync(cancellationToken))
+                .Select(chlen => (Id: chlen.ProductId, chlen.SortOrder))
+                .ToList();
+
+        var danni = await DanniZaProduktiAsync(
+            redove.Select(red => red.Id).ToList(), cancellationToken);
+
+        return new ProductVariationsResult(Podredi(redove, danni));
+    }
+
+    private async Task<IReadOnlyList<BundleDetail>> ZakachenitEAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var redove = await _context.ProductBundles
+            .AsNoTracking()
+            .Where(red => red.ProductId == productId)
+            .OrderBy(red => red.SortOrder)
+            .ThenBy(red => red.BundleId)
+            .Select(red => red.BundleId)
+            .ToListAsync(cancellationToken);
+
+        var detaili = (await _bandali.DetailiAsync(redove, cancellationToken))
+            .ToDictionary(bandal => bandal.Id);
+
+        // Редът на закачане, не редът на четене: табът показва списъка така,
+        // както собственикът го е наредил.
+        return redove
+            .Where(detaili.ContainsKey)
+            .Select(id => detaili[id])
+            .ToList();
+    }
+
     private async Task<ProductLinksResult> VrazkiteAsync(
         Guid productId,
         CancellationToken cancellationToken)
@@ -739,6 +1168,8 @@ public class ProductContentService : IProductContentService
             {
                 zapis.Id,
                 zapis.AltText,
+                zapis.Title,
+                zapis.OriginalFileName,
                 zapis.Width,
                 zapis.Height,
                 ImaMiniatyura = zapis.Renditions.Any(
@@ -780,7 +1211,64 @@ public class ProductContentService : IProductContentService
                         : null,
                     fayl?.Width ?? 0,
                     fayl?.Height ?? 0,
-                    varianti.GetValueOrDefault(snimka.Id) ?? []);
+                    varianti.GetValueOrDefault(snimka.Id) ?? [],
+                    fayl?.Title ?? fayl?.OriginalFileName ?? string.Empty);
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Кадрите на 360° галерията, с данните на файловете с ЕДНА заявка — по
+    /// образеца на <see cref="GaleriyaAsync"/>: подзаявка на ред значи
+    /// двайсет и четири заявки за едно завъртане.
+    /// </summary>
+    private async Task<IReadOnlyList<ProductSpinImageItem>> KadriteAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var kadri = await _context.ProductSpinImages
+            .AsNoTracking()
+            .Where(kadar => kadar.ProductId == productId)
+            .OrderBy(kadar => kadar.SortOrder)
+            .ThenBy(kadar => kadar.Id)
+            .Select(kadar => new { kadar.Id, kadar.MediaAssetId, kadar.SortOrder })
+            .ToListAsync(cancellationToken);
+
+        var idtaNaFaylove = kadri.Select(kadar => kadar.MediaAssetId).Distinct().ToList();
+
+        var faylove = await _context.MediaAssets
+            .AsNoTracking()
+            .Where(zapis => idtaNaFaylove.Contains(zapis.Id))
+            .Select(zapis => new
+            {
+                zapis.Id,
+                zapis.Title,
+                zapis.OriginalFileName,
+                zapis.Width,
+                zapis.Height,
+                ImaMiniatyura = zapis.Renditions.Any(
+                    versiya => versiya.Variant == MediaVariants.Thumb),
+            })
+            .ToListAsync(cancellationToken);
+
+        var poFayl = faylove.ToDictionary(zapis => zapis.Id);
+
+        return kadri
+            .Select(kadar =>
+            {
+                var fayl = poFayl.GetValueOrDefault(kadar.MediaAssetId);
+
+                return new ProductSpinImageItem(
+                    kadar.Id,
+                    kadar.MediaAssetId,
+                    kadar.SortOrder,
+                    MediaUrls.Za(kadar.MediaAssetId),
+                    fayl?.ImaMiniatyura == true
+                        ? MediaUrls.Za(kadar.MediaAssetId, MediaVariants.Thumb)
+                        : null,
+                    fayl?.Width ?? 0,
+                    fayl?.Height ?? 0,
+                    fayl?.Title ?? fayl?.OriginalFileName ?? string.Empty);
             })
             .ToList();
     }
@@ -830,53 +1318,12 @@ public class ProductContentService : IProductContentService
             .Select(vrazka => danni[vrazka.Id] with { SortOrder = vrazka.SortOrder })
             .ToList();
 
-    private async Task<Dictionary<Guid, CompatibleProductItem>> DanniZaProduktiAsync(
+    // Тялото е в `ProductCardData`: същата заявка пълни и редовете на
+    // бъндъла (Р218), а две копия биха се разминали при първата промяна.
+    private Task<Dictionary<Guid, CompatibleProductItem>> DanniZaProduktiAsync(
         List<Guid> idta,
-        CancellationToken cancellationToken)
-    {
-        if (idta.Count == 0)
-        {
-            return [];
-        }
-
-        var redove = await _context.Products
-            .AsNoTracking()
-            .Where(produkt => idta.Contains(produkt.Id))
-            .Select(produkt => new
-            {
-                produkt.Id,
-                produkt.Name,
-                produkt.Slug,
-                produkt.Kind,
-                produkt.Status,
-                BrandName = produkt.Brand == null ? null : produkt.Brand.Name,
-                MainImage = produkt.Images
-                    .OrderByDescending(snimka => snimka.Role == ProductImageRole.Main)
-                    .ThenBy(snimka => snimka.SortOrder)
-                    .Select(snimka => (Guid?)snimka.MediaAssetId)
-                    .FirstOrDefault(),
-                MinPrice = produkt.Variants
-                    .Where(variant => variant.IsActive)
-                    .Min(variant => (decimal?)variant.Price),
-            })
-            .ToListAsync(cancellationToken);
-
-        return redove.ToDictionary(
-            produkt => produkt.Id,
-            produkt => new CompatibleProductItem(
-                produkt.Id,
-                produkt.Name,
-                produkt.Slug,
-                produkt.Kind.ToString(),
-                produkt.Status.ToString(),
-                produkt.BrandName,
-                produkt.MainImage,
-                produkt.MainImage is { } snimka
-                    ? MediaUrls.Za(snimka, MediaVariants.Thumb)
-                    : null,
-                produkt.MinPrice,
-                0));
-    }
+        CancellationToken cancellationToken) =>
+        ProductCardData.ZaProduktiAsync(_context, idta, cancellationToken);
 
     private static ProductImageRole? Rolya(string? stoynost) =>
         Enum.TryParse<ProductImageRole>(stoynost, ignoreCase: true, out var rolya)

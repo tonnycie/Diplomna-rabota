@@ -66,6 +66,7 @@ const ETIKETI: Record<string, string> = {
   blockquote: 'BLOCKQUOTE',
   horizontalRule: 'HR',
   poveche: 'MORE',
+  snimka: 'IMG',
   link: 'A',
   textStyle: 'SPAN',
   bold: 'STRONG',

@@ -10,6 +10,9 @@ public interface IMediaService
 
     Task<Result<MediaDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Месеците с файлове, най-новият пръв (Р226): за филтъра по дата.</summary>
+    Task<IReadOnlyList<MediaMonth>> MonthsAsync(CancellationToken cancellationToken = default);
+
     Task<Result<MediaUploadResult>> UploadAsync(
         MediaUpload upload,
         CancellationToken cancellationToken = default);

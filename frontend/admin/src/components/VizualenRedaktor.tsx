@@ -5,8 +5,11 @@ import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 
 import '@shared/styles/tekst-html.css';
+import { eDokument } from '../api/media';
+import type { MediaListItem } from '../api/media';
 import { OCHERTANIYA } from './EtiketVMenyuto';
 import { Ikona } from './Ikona';
+import { ProzorecZaFaylove } from './ProzorecZaFaylove';
 import {
   broyDumi,
   ednakvi,
@@ -248,6 +251,7 @@ export function VizualenRedaktor({
   const [kod, setKod] = useState<string | null>(null);
   const [tsyalEkran, setTsyalEkran] = useState(false);
   const [prozorets, setProzorets] = useState<'link' | 'characters' | null>(null);
+  const [faylove, setFaylove] = useState(false);
   const vrazka = useVrazkaPodMishkata();
 
   // Веднъж, при отварянето: оттам нататък текстът е у TipTap, а нов обект при
@@ -330,13 +334,42 @@ export function VizualenRedaktor({
 
   // Прозорецът изчезва от страницата заедно с избора на браузъра. Без това полето е с
   // фокус, но без курсор, и написаното веднага след затварянето се губи.
-  const izvanTeksta = prozorets !== null || vrazka.redaktira;
+  const izvanTeksta = prozorets !== null || faylove || vrazka.redaktira;
 
   useEffect(() => {
     if (izvanTeksta) {
       return () => editor.view.focus();
     }
   }, [izvanTeksta, editor]);
+
+  /**
+   * „Вмъкни в текста“ от прозореца за файлове (Р227): снимка като възел с
+   * адреса на галерийната версия и алт текста от библиотеката; документ като
+   * връзка със заглавието или името на файла.
+   */
+  function vmakniFayl(red: MediaListItem) {
+    setFaylove(false);
+
+    if (!eDokument(red)) {
+      komanda().vmakniSnimka(`/media/${red.id}/gallery`, red.altText ?? '').run();
+
+      return;
+    }
+
+    komanda()
+      .command(({ tr, state: { schema, selection, storedMarks } }) => {
+        const vrazkaKamFayla = schema.mark('link', { href: `/media/${red.id}` });
+        const markirovki = vrazkaKamFayla.addToSet(storedMarks ?? selection.$from.marks());
+
+        tr.replaceSelectionWith(
+          schema.text(red.title ?? red.originalFileName, markirovki),
+          false,
+        );
+
+        return true;
+      })
+      .run();
+  }
 
   /** Написаното в „Код“ минава през редактора: оттам не излиза нищо непознато. */
   function otKoda(tekst: string) {
@@ -436,9 +469,14 @@ export function VizualenRedaktor({
   return (
     <div className={klasove.filter(Boolean).join(' ')}>
       <div className="viz-redaktor__gore">
-        {/* Още не работи: снимка в описанието трябва да влезе и в проверката
-            „ползва ли се“ (Р189). */}
-        <button type="button" className="viz-redaktor__fayl" inert>
+        {/* Записът пази снимката (Р196) и я брои за ползвана (Р189): бутонът
+            вече работи (Р227). */}
+        <button
+          type="button"
+          className="viz-redaktor__fayl"
+          inert={!editable}
+          onClick={() => setFaylove(true)}
+        >
           <Ikona path={OCHERTANIYA.camera} size={16} />
           Добавяне на файл
         </button>
@@ -566,6 +604,13 @@ export function VizualenRedaktor({
           onClose={() => setProzorets(null)}
         />
       )}
+
+      <ProzorecZaFaylove
+        otvoren={faylove}
+        kontekst="redaktor"
+        onZatvori={() => setFaylove(false)}
+        onVmakni={vmakniFayl}
+      />
     </div>
   );
 }

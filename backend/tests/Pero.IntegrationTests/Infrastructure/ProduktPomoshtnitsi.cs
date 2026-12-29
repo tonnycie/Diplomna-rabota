@@ -44,7 +44,12 @@ public static class ProduktPomoshtnitsi
         return new ProduktOsnova(kategoriya.Id, marka.Id);
     }
 
-    /// <summary>Пълно тяло: до публикуване липсва само снимката.</summary>
+    /// <summary>
+    /// Пълно тяло: до публикуване липсва само снимката. `kratko` е за тестове,
+    /// които правят много продукти: „Писалка“ в краткото описание влиза в
+    /// търсенето и десетки такива продукти избутват чужда сцена от първата
+    /// страница на резултатите.
+    /// </summary>
     public static object TyaloNaProdukt(
         ProduktOsnova osnova,
         string ime,
@@ -52,14 +57,15 @@ public static class ProduktPomoshtnitsi
         string? sku = null,
         decimal? cena = Cena,
         int? nalichnost = 3,
-        Guid? kopieOt = null) => new
+        Guid? kopieOt = null,
+        string? kratko = null) => new
         {
             name = ime,
             slug,
             kind = "Instrument",
             categoryId = osnova.Kategoriya,
             brandId = osnova.Marka,
-            shortDescription = "Писалка със златно перо и лакиран корпус.",
+            shortDescription = kratko ?? "Писалка със златно перо и лакиран корпус.",
             description = "<p>Описание, написано за този магазин.</p>",
             manufacturerName = "Newell Brands",
             manufacturerAddress = "Atlanta, GA, USA",

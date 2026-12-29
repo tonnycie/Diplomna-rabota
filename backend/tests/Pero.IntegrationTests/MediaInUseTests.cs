@@ -198,6 +198,71 @@ public class MediaInUseTests
                 .ExecuteUpdateAsync(red => red.SetProperty(x => x.ImageMediaAssetId, (Guid?)null))));
     }
 
+    // --- Снимка в текста на описанието (Р227) -----------------------------------
+
+    /// <summary>
+    /// Вмъкнатата с „Добавяне на файл“ снимка стои в HTML-а на описанието, а
+    /// не в галерията: и тя пази файла. Махната от текста — трие се.
+    /// </summary>
+    [Fact]
+    public async Task Snimka_v_opisanieto_na_produkt()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+        var snimka = await KachiAsync(klient);
+        var osnova = await klient.OsnovaAsync("zs11");
+
+        var produkt = await klient.SazdayAsync<ProduktDetailTyalo>("/api/products", new
+        {
+            name = "Писалка zs11",
+            slug = "zs11-pisalka",
+            kind = "Instrument",
+            categoryId = osnova.Kategoriya,
+            brandId = osnova.Marka,
+            description = $"<p>Перото отблизо: <img src=\"/media/{snimka}/gallery\" alt=\"Перо\" /></p>",
+        });
+
+        await OtkazvaDokatoSePolzvaAsync(klient, snimka, "описанието на продукт „Писалка zs11“", () =>
+            klient.ZapishiAsync<ProduktDetailTyalo>($"/api/products/{produkt.Id}", new
+            {
+                name = "Писалка zs11",
+                slug = "zs11-pisalka",
+                kind = "Instrument",
+                categoryId = osnova.Kategoriya,
+                brandId = osnova.Marka,
+                description = "<p>Перото отблизо, вече без снимка.</p>",
+            }));
+    }
+
+    [Fact]
+    public async Task Snimka_v_kratkoto_opisanie_na_produkt()
+    {
+        var klient = await _fabrika.KatoAsync(PeroApiFactory.UpravitelImeyl);
+        var snimka = await KachiAsync(klient);
+        var osnova = await klient.OsnovaAsync("zs12");
+
+        var produkt = await klient.SazdayAsync<ProduktDetailTyalo>("/api/products", new
+        {
+            name = "Писалка zs12",
+            slug = "zs12-pisalka",
+            kind = "Instrument",
+            categoryId = osnova.Kategoriya,
+            brandId = osnova.Marka,
+            shortDescription = $"<p>Акцент: <img src=\"/media/{snimka}/gallery\" alt=\"Перо\" /></p>",
+        });
+
+        // Двете описания са ЕДНО място на продукт: името не се повтаря.
+        await OtkazvaDokatoSePolzvaAsync(klient, snimka, "описанието на продукт „Писалка zs12“", () =>
+            klient.ZapishiAsync<ProduktDetailTyalo>($"/api/products/{produkt.Id}", new
+            {
+                name = "Писалка zs12",
+                slug = "zs12-pisalka",
+                kind = "Instrument",
+                categoryId = osnova.Kategoriya,
+                brandId = osnova.Marka,
+                shortDescription = "<p>Акцент без снимка.</p>",
+            }));
+    }
+
     // --- Няколко места наведнъж -------------------------------------------------
 
     [Fact]

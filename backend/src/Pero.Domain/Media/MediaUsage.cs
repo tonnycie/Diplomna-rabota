@@ -19,6 +19,20 @@ public static class MediaUsage
     public static string Produkt(string ime, bool vKoshcheto) =>
         $"продукт „{ime}“" + (vKoshcheto ? " (в кошчето)" : string.Empty);
 
+    /// <summary>
+    /// Снимка, вмъкната в текста на описанието (Р227). Отделно от галерията:
+    /// човекът трябва да знае, че тя стои В ТЕКСТА, не в реда със снимките.
+    /// </summary>
+    public static string OpisanieNaProdukt(string ime, bool vKoshcheto) =>
+        $"описанието на продукт „{ime}“" + (vKoshcheto ? " (в кошчето)" : string.Empty);
+
+    /// <summary>
+    /// Кадър от 360° галерията. Отделно от галерията по същата причина:
+    /// секцията в лентата е друга и човекът трябва да знае коя да отвори.
+    /// </summary>
+    public static string Spin360(string ime, bool vKoshcheto) =>
+        $"360° изглед на продукт „{ime}“" + (vKoshcheto ? " (в кошчето)" : string.Empty);
+
     public static string Kategoriya(string ime) => $"категория „{ime}“";
 
     public static string Marka(string ime) => $"марка „{ime}“";

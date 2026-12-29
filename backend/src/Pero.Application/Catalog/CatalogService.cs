@@ -59,9 +59,14 @@ public class CatalogService : ICatalogService
                 "catalog.category_not_found", "Няма такава категория.");
         }
 
+        // По връзките, не по основната (Р229): продуктът излиза на страниците
+        // на ВСИЧКИТЕ си категории, и в родителските по поддървото. Образецът
+        // е готовият таг филтър: EXISTS през таблицата на връзките.
         var osnova = Publikuvani()
-            .Where(produkt =>
-                produkt.Category != null && produkt.Category.Path.StartsWith(kategoriya.Path));
+            .Where(produkt => _context.ProductCategories.Any(vrazka =>
+                vrazka.ProductId == produkt.Id
+                && vrazka.Category != null
+                && vrazka.Category.Path.StartsWith(kategoriya.Path)));
 
         var glava = new Glava(
             kategoriya.Name,
@@ -139,7 +144,11 @@ public class CatalogService : ICatalogService
 
         return await StranicaAsync(
             glava,
-            Publikuvani().Where(produkt => produkt.BrandId == marka.Id),
+
+            // По връзките (Р229): продуктът излиза на страниците на всичките
+            // си марки, не само на основната.
+            Publikuvani().Where(produkt => _context.ProductBrands.Any(vrazka =>
+                vrazka.ProductId == produkt.Id && vrazka.BrandId == marka.Id)),
             query,
             [new CatalogCrumb(marka.Name, PublicPaths.Brand(marka.Slug))],
             [],
@@ -380,8 +389,12 @@ public class CatalogService : ICatalogService
                 red.Name,
                 red.Slug,
                 red.LogoMediaAssetId,
+
+                // По връзките (Р229), както марковата страница.
                 Broy = _context.Products.Count(produkt =>
-                    produkt.BrandId == red.Id && produkt.Status == ProductStatus.Published),
+                    produkt.Status == ProductStatus.Published
+                    && _context.ProductBrands.Any(vrazka =>
+                        vrazka.ProductId == produkt.Id && vrazka.BrandId == red.Id)),
             })
             .ToListAsync(cancellationToken);
 
@@ -428,9 +441,15 @@ public class CatalogService : ICatalogService
             .Where(produkt => produkt.Status == ProductStatus.Published);
 
     private Task<int> BroyVPoddarvoAsync(string pat, CancellationToken cancellationToken) =>
+        // По връзките (Р229), както страницата: инак плочката брои едни
+        // продукти, а страницата показва други. EXISTS-ът брои всеки продукт
+        // веднъж, колкото и връзки в поддървото да има.
         Publikuvani()
             .CountAsync(
-                produkt => produkt.Category != null && produkt.Category.Path.StartsWith(pat),
+                produkt => _context.ProductCategories.Any(vrazka =>
+                    vrazka.ProductId == produkt.Id
+                    && vrazka.Category != null
+                    && vrazka.Category.Path.StartsWith(pat)),
                 cancellationToken);
 
     /// <summary>

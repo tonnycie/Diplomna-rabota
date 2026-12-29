@@ -909,7 +909,7 @@ public class MediaLibraryTests
 
         Assert.Equal("media.unsupported_type", problem?.Code);
         Assert.Equal(
-            "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC и PDF.",
+            "Файлът не е в приет формат. Приемат се JPEG, PNG, WebP, AVIF, GIF, HEIC, PDF и DOCX.",
             problem?.Title);
     }
 
@@ -931,6 +931,8 @@ public class MediaLibraryTests
                 { "model.glb", "model/gltf-binary", [.. "glTF"u8, 2, 0, 0, 0, 0, 1, 0, 0] },
                 { "snimka.bmp", "image/bmp", snimka.ToByteArray(MagickFormat.Bmp) },
                 { "snimka.tiff", "image/tiff", snimka.ToByteArray(MagickFormat.Tiff) },
+                // Само началото на ZIP, без годен архив: истинският DOCX вече
+                // се приема (Р226), а отрязаният си остава неприет.
                 { "dogovor.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", zip },
                 { "ceni.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", zip },
             };

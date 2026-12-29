@@ -182,6 +182,46 @@
         </section>
     }
 
+    @* Вариациите като ОТДЕЛНИ продукти (Р221): всяка разцветка е своя
+       страница, кръгчето е вътрешна връзка към нея — това е и смисълът за
+       SEO (И9): роботът вижда същите връзки като клиента. Миниатюрата е с
+       празен alt, защото името стои до нея като текст. *@
+    @if (Ima(ProductSection.VariantLinks))
+    {
+        <section aria-label="Вариации">
+            <h2>Вариации</h2>
+            <ul>
+                @foreach (var vrazka in Model.Variations)
+                {
+                    <li>
+                        @if (vrazka.Selected)
+                        {
+                            <span aria-current="page">
+                                @if (vrazka.ThumbMediaAssetId is { } tekushta)
+                                {
+                                    <img src="/media/@tekushta/thumb" alt=""
+                                         loading="lazy" width="48" height="48" />
+                                }
+                                @vrazka.Name
+                            </span>
+                        }
+                        else
+                        {
+                            <a href="@vrazka.Url">
+                                @if (vrazka.ThumbMediaAssetId is { } snimka)
+                                {
+                                    <img src="/media/@snimka/thumb" alt=""
+                                         loading="lazy" width="48" height="48" />
+                                }
+                                @vrazka.Name
+                            </a>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
     @* Секция 5 — гравиране. Показва се ЦЯЛО, макар конфигураторът да чака
        количката (Етап 10): Baymard мери, че 78% от сайтовете не показват
        подаръчни опции, а потребителят не добавя продукта, ако не знае, че

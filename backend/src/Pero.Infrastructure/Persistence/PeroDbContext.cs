@@ -113,6 +113,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
+    public DbSet<ProductSpinImage> ProductSpinImages => Set<ProductSpinImage>();
+
     public DbSet<ProductAttributeValue> ProductAttributeValues =>
         Set<ProductAttributeValue>();
 
@@ -122,7 +124,21 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<ProductLink> ProductLinks => Set<ProductLink>();
 
+    public DbSet<Bundle> Bundles => Set<Bundle>();
+
+    public DbSet<BundleItem> BundleItems => Set<BundleItem>();
+
+    public DbSet<ProductBundle> ProductBundles => Set<ProductBundle>();
+
+    public DbSet<VariantGroup> VariantGroups => Set<VariantGroup>();
+
+    public DbSet<VariantGroupMember> VariantGroupMembers => Set<VariantGroupMember>();
+
     public DbSet<ProductTag> ProductTags => Set<ProductTag>();
+
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+
+    public DbSet<ProductBrand> ProductBrands => Set<ProductBrand>();
 
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
 

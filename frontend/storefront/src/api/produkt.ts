@@ -102,6 +102,19 @@ export interface PravniDanni {
   safetyWarnings: string | null;
 }
 
+/**
+ * Една връзка от редицата „Вариации“ (Р221): член на групата, като ОТДЕЛЕН
+ * продукт със своя страница. Кликът води към `url`, не сменя снимка на
+ * място; миниатюрата е главната снимка на члена.
+ */
+export interface VariaciyaVrazka {
+  productId: string;
+  name: string;
+  url: string;
+  thumbMediaAssetId: string | null;
+  selected: boolean;
+}
+
 export interface ProduktovaStranica {
   id: string;
   name: string;
@@ -157,6 +170,18 @@ export interface ProduktovaStranica {
 
   /** „От по-висок клас“: избраното в панела, само публикуваното (Р212). */
   upsells: Karta[];
+
+  /**
+   * Редицата „Вариации“ (Р221): публикуваните членове на групата, по общия
+   * ред, включително текущият. Показва се при секция `VariantLinks`.
+   */
+  variations: VariaciyaVrazka[];
+
+  /**
+   * Кадрите за 360° изглед: адресите им по реда на въртене. Празен списък
+   * значи „без бутон 360°“ върху главната снимка.
+   */
+  spinImageUrls: string[];
 }
 
 const MINUTA = 60_000;

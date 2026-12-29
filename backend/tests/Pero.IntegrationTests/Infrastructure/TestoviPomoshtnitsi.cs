@@ -431,7 +431,19 @@ public sealed record ProduktDetailTyalo(
 
     // Една за целия продукт (Р204).
     ProduktCenaTyalo? Pricing,
-    DateTimeOffset ServerNow);
+    DateTimeOffset ServerNow,
+
+    // Има ли продуктът група вариации (Р223). Със стойност по подразбиране,
+    // за да не пипа старите тестове: тялото тук е съкратено и полетата
+    // между ServerNow и това не се четат.
+    bool HasVariations = false,
+
+    // Кога е насрочен да излезе (Р225). Пак със стойност по подразбиране.
+    DateTimeOffset? ScheduledFor = null,
+
+    // Наборите категории и марки (Р229). Пак със стойност по подразбиране.
+    Guid[]? CategoryIds = null,
+    Guid[]? BrandIds = null);
 
 /// <summary>Цената на продукта: датите за човека, моментите за броенето.</summary>
 public sealed record ProduktCenaTyalo(
@@ -560,6 +572,9 @@ public sealed record VrazkiTyalo(
     SavmestimTyalo[] Upsells,
     SavmestimTyalo[] Complements);
 
+/// <summary>Членовете на групата вариации, включително самия продукт (Р221).</summary>
+public sealed record VariaciiTyalo(SavmestimTyalo[] Members);
+
 public static class TestoviPomoshtnitsi
 {
     /// <summary>Влиза и връща токена заедно с refresh бисквитката.</summary>
@@ -626,7 +641,9 @@ public static class TestoviPomoshtnitsi
         HttpClient klient,
         string token,
         int shirochina,
-        int visochina)
+        int visochina,
+        bool spin = false,
+        string imeNaFayla = "snimka.jpg")
     {
         var sluchayni = Guid.NewGuid().ToByteArray();
 
@@ -641,9 +658,12 @@ public static class TestoviPomoshtnitsi
         var fayl = new ByteArrayContent(snimka.ToByteArray());
 
         fayl.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        forma.Add(fayl, "file", "snimka.jpg");
+        forma.Add(fayl, "file", imeNaFayla);
 
-        using var zayavka = Zayavka(HttpMethod.Post, "/api/media", accessToken: token);
+        using var zayavka = Zayavka(
+            HttpMethod.Post,
+            spin ? "/api/media?spin=true" : "/api/media",
+            accessToken: token);
 
         zayavka.Content = forma;
 

@@ -23,6 +23,16 @@ public interface IProductContentService
         ProductImagesRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Кадрите за 360° изглед, по реда на въртене.</summary>
+    Task<Result<IReadOnlyList<ProductSpinImageItem>>> SpinImagesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<ProductSpinImageItem>>> SetSpinImagesAsync(
+        Guid productId,
+        ProductSpinImagesRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<Result<ProductSpecsResult>> SpecsAsync(
         Guid productId,
         CancellationToken cancellationToken = default);
@@ -48,5 +58,25 @@ public interface IProductContentService
     Task<Result<ProductLinksResult>> SetLinksAsync(
         Guid productId,
         ProductLinksRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Закачените бъндъли, по реда на закачане (Р218, Р220).</summary>
+    Task<Result<IReadOnlyList<BundleDetail>>> BundlesAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<BundleDetail>>> SetBundlesAsync(
+        Guid productId,
+        ProductBundlesRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Членовете на групата вариации, по общия ред (Р221, Р222).</summary>
+    Task<Result<ProductVariationsResult>> VariationsAsync(
+        Guid productId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ProductVariationsResult>> SetVariationsAsync(
+        Guid productId,
+        ProductVariationsRequest request,
         CancellationToken cancellationToken = default);
 }

@@ -582,7 +582,14 @@ public class ProductTrashTests
     private sealed record RezultatTyalo(int Moved, int Skipped);
 
     private sealed record BroyachiTyalo(
-        int All, int Published, int Drafts, int Hidden, int Discontinued, int Trashed);
+        int All,
+        int Published,
+        int Drafts,
+        int Hidden,
+        int Discontinued,
+        int Trashed,
+        int PendingReview,
+        int Scheduled);
 
     private sealed record KolichkaTyalo(KolichkaRedTyalo[] Items, decimal Subtotal, bool HasUnavailable);
 
@@ -704,9 +711,12 @@ public class ProductTrashTests
     {
         var broyachi = (await klient.GetFromJsonAsync<BroyachiTyalo>("/api/products/counts"))!;
 
+        // „Всички“ е всичко без кошчето — от Р224 и очакващите преглед, и
+        // насрочените влизат в сбора.
         Assert.Equal(
             broyachi.All,
-            broyachi.Published + broyachi.Drafts + broyachi.Hidden + broyachi.Discontinued);
+            broyachi.Published + broyachi.Drafts + broyachi.Hidden + broyachi.Discontinued
+                + broyachi.PendingReview + broyachi.Scheduled);
 
         return broyachi;
     }

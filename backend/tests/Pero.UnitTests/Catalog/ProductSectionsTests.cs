@@ -195,4 +195,50 @@ public class ProductSectionsTests
             Assert.False(ProductSections.Pokazva(sekciya, palnitel));
         }
     }
+
+    // --- Вариациите като отделни продукти (Р221) -----------------------------
+
+    /// <summary>
+    /// Редицата с връзки е за ВСИЧКИ типове: матрицата 11.3 ограничаваше
+    /// вътрешния избор на вариант, не връзките между самостоятелни продукти.
+    /// </summary>
+    [Fact]
+    public void Vrazkite_kam_variaciite_sa_za_vseki_tip()
+    {
+        foreach (var kind in Enum.GetValues<ProductKind>())
+        {
+            Assert.True(ProductSections.TipatDopuska(ProductSection.VariantLinks, kind));
+        }
+    }
+
+    /// <summary>
+    /// Броят включва и самия продукт: 0 и 1 значат „няма братя“ и секцията
+    /// отпада; чак при 2 има към кого да води кръгче.
+    /// </summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void Sekciyata_s_vrazki_iska_pone_dvama_publikuvani(int broy, bool ochakvano)
+    {
+        var fakti = Fakti(ProductKind.Instrument) with { VariationCount = broy };
+
+        Assert.Equal(ochakvano, ProductSections.Pokazva(ProductSection.VariantLinks, fakti));
+    }
+
+    /// <summary>
+    /// Новата секция е ОТДЕЛНА от старата „Вариации“ (Р211): фактът на
+    /// едната не пали другата.
+    /// </summary>
+    [Fact]
+    public void Novata_sekciya_ne_se_barka_sas_stariya_izbor_na_variant()
+    {
+        var samoGrupa = Fakti(ProductKind.Instrument, osi: false) with { VariationCount = 3 };
+        var samoOsi = Fakti(ProductKind.Instrument, osi: true);
+
+        Assert.True(ProductSections.Pokazva(ProductSection.VariantLinks, samoGrupa));
+        Assert.False(ProductSections.Pokazva(ProductSection.Variants, samoGrupa));
+        Assert.True(ProductSections.Pokazva(ProductSection.Variants, samoOsi));
+        Assert.False(ProductSections.Pokazva(ProductSection.VariantLinks, samoOsi));
+    }
 }

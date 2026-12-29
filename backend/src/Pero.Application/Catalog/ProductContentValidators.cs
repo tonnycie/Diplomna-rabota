@@ -43,6 +43,32 @@ public class ProductImagesRequestValidator : AbstractValidator<ProductImagesRequ
     }
 }
 
+/// <summary>
+/// По стила на галерията, без ролята и alt текста: кадърът ги няма. Дали
+/// файлът съществува и е снимка, проверява услугата — валидаторът не пита
+/// базата.
+/// </summary>
+public class ProductSpinImagesRequestValidator : AbstractValidator<ProductSpinImagesRequest>
+{
+    public ProductSpinImagesRequestValidator()
+    {
+        RuleFor(request => request.Images).NotNull();
+
+        RuleForEach(request => request.Images)
+            .Must(red => red.MediaAssetId != Guid.Empty)
+            .WithMessage("Празно ид на кадър.");
+
+        // Един и същ файл два пъти би дал два еднакви кадъра един до друг:
+        // въртенето „засича“ на това място, без някъде да се е оплакало.
+        RuleFor(request => request.Images)
+            .Must(kadri => kadri == null || kadri
+                .Select(red => red.MediaAssetId)
+                .Distinct()
+                .Count() == kadri.Count)
+            .WithMessage("Един и същ кадър е сложен два пъти в 360° галерията.");
+    }
+}
+
 public class ProductSpecsRequestValidator : AbstractValidator<ProductSpecsRequest>
 {
     public ProductSpecsRequestValidator()
@@ -114,4 +140,26 @@ public class ProductLinksRequestValidator : AbstractValidator<ProductLinksReques
             .Must(idta => !idta.Contains(Guid.Empty)).WithMessage("Празно ид в списъка.")
             .Must(idta => idta.Distinct().Count() == idta.Count)
             .WithMessage("Един и същ продукт е посочен два пъти.");
+}
+
+/// <summary>
+/// Границите са в <see cref="VariantGroupRules"/> и услугата пита същите
+/// функции: сбъркани само на едното място, се виждат чак при собственика.
+/// Дали списъкът съдържа самия продукт, проверява услугата — валидаторът не
+/// знае ид-то от адреса.
+/// </summary>
+public class ProductVariationsRequestValidator : AbstractValidator<ProductVariationsRequest>
+{
+    public ProductVariationsRequestValidator()
+    {
+        RuleFor(request => request.MemberIds)
+            .Cascade(CascadeMode.Stop)
+            .NotNull()
+            .Must(idta => idta.Count > 0).WithMessage("Списъкът е празен.")
+            .Must(idta => !idta.Contains(Guid.Empty)).WithMessage("Празно ид в списъка.")
+            .Must(VariantGroupRules.BezDubli)
+            .WithMessage("Един и същ продукт е посочен два пъти.")
+            .Must(idta => VariantGroupRules.VPredelaNaGrupata(idta.Count))
+            .WithMessage("До 20 продукта в група вариации.");
+    }
 }

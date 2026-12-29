@@ -53,6 +53,30 @@ public class MediaPathsTests
         }
     }
 
+    [Fact]
+    public void Kadarat_za_360_e_v_podpapkata_360()
+    {
+        var pat = MediaPaths.ForOriginal(Id, Kogato, ".jpg", spin: true);
+
+        Assert.Equal("360/2026/12/01932f4c12347abc8def0123456789ab.jpg", pat);
+        Assert.StartsWith("360/2026/12/", MediaPaths.ForRendition(
+            Id, Kogato, MediaVariants.Thumb, "webp", spin: true));
+    }
+
+    [Fact]
+    public void Formatat_za_360_minava_proverkata()
+    {
+        // Същото правило като при общата папка: каквото класът строи, същият
+        // клас трябва да приема — иначе кадърът се записва, а не се чете.
+        Assert.True(MediaPaths.IsSafe(MediaPaths.ForOriginal(Id, Kogato, ".jpg", spin: true)));
+
+        foreach (var variant in MediaVariants.All)
+        {
+            Assert.True(MediaPaths.IsSafe(
+                MediaPaths.ForRendition(Id, Kogato, variant, "webp", spin: true)));
+        }
+    }
+
     [Theory]
     // Излизане от папката, в няколкото му обичайни вида.
     [InlineData("../../../etc/passwd")]
@@ -72,6 +96,10 @@ public class MediaPathsTests
     [InlineData("2026/12/NEHEKSADECIMALNO.jpg")]
     [InlineData("2026/12/01932f4c12347abc8def0123456789ab")]
     [InlineData("2026/12/01932f4c12347abc8def0123456789ab.exe.jpg")]
+    // Под-папката за 360 е точно една и точно „360“.
+    [InlineData("360/360/2026/12/01932f4c12347abc8def0123456789ab.jpg")]
+    [InlineData("3600/2026/12/01932f4c12347abc8def0123456789ab.jpg")]
+    [InlineData("360/../2026/12/01932f4c12347abc8def0123456789ab.jpg")]
     [InlineData("")]
     public void Chuzhd_pat_ne_minava(string pat)
     {

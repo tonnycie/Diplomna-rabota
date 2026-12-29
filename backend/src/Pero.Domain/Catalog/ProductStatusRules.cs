@@ -11,18 +11,21 @@ public static class ProductStatusRules
 {
     /// <summary>
     /// Свален ли е от продажба, тоест дава ли адресът 410 вместо 404 (Р41,
-    /// Р79, Р173, Р178).
+    /// Р79, Р173, Р178, Р224).
     ///
-    /// Скритият е свален винаги. Продуктът в кошчето и изчерпаният са свалени
-    /// само ако някога са били публикувани: тогава адресът им е в индекса.
-    /// Чернова, стигнала дотам, никой отвън не е виждал, и „беше тук“ за нея би
-    /// било лъжа.
+    /// Скритият е свален винаги. Продуктът в кошчето, изчерпаният, очакващият
+    /// преглед и насроченият са свалени само ако някога са били публикувани:
+    /// тогава адресът им е в индекса. Чернова, стигнала дотам, никой отвън не
+    /// е виждал, и „беше тук“ за нея би било лъжа.
     /// </summary>
     public static bool IsWithdrawn(ProductStatus status, DateTimeOffset? publishedAt) =>
         status switch
         {
             ProductStatus.Hidden => true,
-            ProductStatus.Trashed or ProductStatus.Discontinued => publishedAt is not null,
+            ProductStatus.Trashed
+                or ProductStatus.Discontinued
+                or ProductStatus.PendingReview
+                or ProductStatus.Scheduled => publishedAt is not null,
             _ => false,
         };
 }

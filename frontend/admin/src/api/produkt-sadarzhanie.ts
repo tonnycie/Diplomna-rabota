@@ -22,6 +22,13 @@ export interface ProductImage {
 
   /** Вариантите, които показват тази снимка. Празно значи обща за продукта. */
   variantIds: string[];
+
+  /**
+   * Името за човек: заглавието, а без него името при качването (Р228).
+   * Сървърът го праща винаги; по избор е само заради местните редове, които
+   * старият таб „Галерия“ сглобява, преди записът да се върне.
+   */
+  fileName?: string;
 }
 
 /** Празно `id` значи нов ред; подадено значи „този ред“, не нов. */
@@ -68,6 +75,44 @@ export function zadaiGaleriyata(
   images: ProductImageInput[],
 ): Promise<ProductImage[]> {
   return api.put<ProductImage[]>(`/api/products/${produkt}/images`, { images });
+}
+
+// --- 360° изглед ------------------------------------------------------------
+
+/**
+ * Един кадър от 360° галерията. По-прост от реда на галерията: без роля, без
+ * alt текст и без варианти — кадърът е стъпка от завъртането, а редът му е
+ * самото завъртане.
+ */
+export interface SpinImage {
+  id: string;
+  mediaAssetId: string;
+  sortOrder: number;
+  url: string;
+  thumbUrl: string | null;
+  width: number;
+  height: number;
+
+  /** Името за човек: заглавието, а без него името при качването. */
+  fileName: string;
+}
+
+/** Празно `id` значи нов кадър; подадено значи „този ред“, не нов. */
+export interface SpinImageInput {
+  id: string | null;
+  mediaAssetId: string;
+}
+
+export function vzemiSpin360(produkt: string): Promise<SpinImage[]> {
+  return api.get<SpinImage[]>(`/api/products/${produkt}/spin-images`);
+}
+
+/** Всички кадри наведнъж: редът в списъка е редът на въртене. */
+export function zadaiSpin360(
+  produkt: string,
+  images: SpinImageInput[],
+): Promise<SpinImage[]> {
+  return api.put<SpinImage[]>(`/api/products/${produkt}/spin-images`, { images });
 }
 
 // --- Спецификации ---------------------------------------------------------
@@ -220,4 +265,29 @@ export function zadaiVrazkite(
   complements: string[],
 ): Promise<ProductLinksResult> {
   return api.put<ProductLinksResult>(`/api/products/${produkt}/links`, { upsells, complements });
+}
+
+// --- Вариации ---------------------------------------------------------------
+
+/**
+ * Членовете на групата вариации (Р221), по общия ред, ВКЛЮЧИТЕЛНО самия
+ * продукт. Продукт без група връща списък само със себе си.
+ */
+export interface ProductVariationsResult {
+  members: CompatibleProduct[];
+}
+
+export function vzemiVariaciite(produkt: string): Promise<ProductVariationsResult> {
+  return api.get<ProductVariationsResult>(`/api/products/${produkt}/variations`);
+}
+
+/**
+ * Целият списък наведнъж, включително самия продукт; редът на ид-тата е
+ * редът на кръгчетата. Списък само от самия продукт значи „напусни групата“.
+ */
+export function zadaiVariaciite(
+  produkt: string,
+  memberIds: string[],
+): Promise<ProductVariationsResult> {
+  return api.put<ProductVariationsResult>(`/api/products/${produkt}/variations`, { memberIds });
 }
