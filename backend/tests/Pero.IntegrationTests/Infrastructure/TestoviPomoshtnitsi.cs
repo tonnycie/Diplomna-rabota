@@ -318,6 +318,9 @@ public sealed record AtributDetailTyalo(
 /// <summary>Ред от UrlRedirects, прочетен направо от базата.</summary>
 public sealed record PrenasochvaneRed(string FromPath, string ToPath, int StatusCode);
 
+/// <summary>Ред „въпрос–отговор“ от ЧЗВ на категория.</summary>
+public sealed record ChzvTyalo(string Question, string Answer);
+
 /// <summary>Отговорът на /api/categories/{id}.</summary>
 public sealed record KategoriyaDetailTyalo(
     Guid Id,
@@ -336,7 +339,38 @@ public sealed record KategoriyaDetailTyalo(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     TrohaTyalo[] Breadcrumbs,
-    KategoriyaVazelTyalo[] Children);
+    KategoriyaVazelTyalo[] Children,
+    string? BottomDescription,
+    string? FaqTitle,
+    Guid? BannerMediaAssetId,
+    string? DefaultSort,
+    ChzvTyalo[] Faqs);
+
+/// <summary>Ред от таблицата на категориите (/api/categories/table).</summary>
+public sealed record KategoriyaRedTyalo(
+    Guid Id,
+    Guid? ParentId,
+    string Name,
+    string Slug,
+    int Depth,
+    string? ShortDescription,
+    Guid? ImageMediaAssetId,
+    bool IsActive,
+    bool ShowInMenu,
+    int ProductCount);
+
+public sealed record KategoriyaStranicaTyalo(
+    KategoriyaRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Пропуснат ред от масово действие върху категории.</summary>
+public sealed record PropusnataKategoriyaTyalo(Guid Id, string Name, string Reason);
+
+/// <summary>Отговорът на /api/categories/bulk.</summary>
+public sealed record KategoriiMasovoTyalo(int Succeeded, PropusnataKategoriyaTyalo[] Skipped);
 
 /// <summary>Един филтър в категория.</summary>
 public sealed record KategoriyaFiltarTyalo(

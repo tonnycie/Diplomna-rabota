@@ -34,6 +34,17 @@ public class CategoriesController : ApiControllerBase
     public async Task<IActionResult> Tree(CancellationToken cancellationToken) =>
         Ok(await _kategorii.GetTreeAsync(cancellationToken));
 
+    /// <summary>
+    /// Табличният изглед на страница „Категории“. Литерален сегмент преди
+    /// `{id:guid}` — няма как да се сбърка с ид, защото ид-то е с
+    /// ограничение guid.
+    /// </summary>
+    [HttpGet("table")]
+    public async Task<IActionResult> Table(
+        [FromQuery] CategoryTableQuery query,
+        CancellationToken cancellationToken) =>
+        Ok(await _kategorii.GetTableAsync(query, cancellationToken));
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
         Otgovor(await _kategorii.GetAsync(id, cancellationToken));
@@ -91,6 +102,18 @@ public class CategoriesController : ApiControllerBase
     [Authorize(Policy = Policies.Catalog)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         BezSadarzhanie(await _kategorii.DeleteAsync(id, cancellationToken));
+
+    /// <summary>
+    /// Масово действие върху избраните редове. Винаги 200 с отчет: частичният
+    /// успех (някои редове пропуснати, с причина) е очакваният изход, не
+    /// грешка на заявката.
+    /// </summary>
+    [HttpPost("bulk")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> Bulk(
+        CategoryBulkRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _kategorii.BulkAsync(request, cancellationToken));
 
     /// <summary>
     /// Филтрите на категорията, подредени. Отговорът казва и чии са, когато

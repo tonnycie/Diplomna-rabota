@@ -105,6 +105,14 @@ public class CategoryService : ICategoryService
             .ThenBy(red => red.Name)
             .ToListAsync(cancellationToken);
 
+        var chzv = await _context.CategoryFaqs
+            .AsNoTracking()
+            .Where(red => red.CategoryId == id)
+            .OrderBy(red => red.SortOrder)
+            .ThenBy(red => red.Id)
+            .Select(red => new CategoryFaqRow(red.Question, red.Answer))
+            .ToListAsync(cancellationToken);
+
         return Result<CategoryDetail>.Success(new CategoryDetail(
             kategoriya.Id,
             kategoriya.ParentId,
@@ -122,7 +130,12 @@ public class CategoryService : ICategoryService
             kategoriya.CreatedAt,
             kategoriya.UpdatedAt,
             trohi,
-            deca.Select(dete => Vazel(dete, [])).ToList()));
+            deca.Select(dete => Vazel(dete, [])).ToList(),
+            kategoriya.BottomDescription,
+            kategoriya.FaqTitle,
+            kategoriya.BannerMediaAssetId,
+            kategoriya.DefaultSort,
+            chzv));
     }
 
     public async Task<Result<CategoryDetail>> CreateAsync(
@@ -158,6 +171,15 @@ public class CategoryService : ICategoryService
             return Result<CategoryDetail>.Failure(snimka.Value.Kod, snimka.Value.Greshka);
         }
 
+        // Банерът минава същата проверка като плочката: връзка без чужд ключ
+        // иска услугата да пази витрината от висящо ид.
+        var baner = await ProveriSnimkaAsync(request.BannerMediaAssetId, cancellationToken);
+
+        if (baner is not null)
+        {
+            return Result<CategoryDetail>.Failure(baner.Value.Kod, baner.Value.Greshka);
+        }
+
         var slug = Slug.Create(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
 
         if (await SlugEZaetAsync(slug, null, cancellationToken))
@@ -186,9 +208,17 @@ public class CategoryService : ICategoryService
             SortOrder = await SledvashtaPoziciyaAsync(roditel?.Id, cancellationToken),
             IsActive = request.IsActive,
             ShowInMenu = request.ShowInMenu,
+            BottomDescription = Prazno(request.BottomDescription),
+            FaqTitle = Prazno(request.FaqTitle),
+            BannerMediaAssetId = request.BannerMediaAssetId,
+            DefaultSort = PodredbaPoPodrazbirane(request.DefaultSort),
         };
 
         _context.Categories.Add(kategoriya);
+
+        // ЧЗВ влизат в същия запис: EF подрежда вмъкванията по чуждия ключ,
+        // значи категорията ляга преди редовете си.
+        DobaviChzv(id, request.Faqs);
 
         try
         {
@@ -235,6 +265,13 @@ public class CategoryService : ICategoryService
             return Result<CategoryDetail>.Failure(snimka.Value.Kod, snimka.Value.Greshka);
         }
 
+        var baner = await ProveriSnimkaAsync(request.BannerMediaAssetId, cancellationToken);
+
+        if (baner is not null)
+        {
+            return Result<CategoryDetail>.Failure(baner.Value.Kod, baner.Value.Greshka);
+        }
+
         var starSlug = kategoriya.Slug;
 
         var novSlug = string.IsNullOrWhiteSpace(request.Slug)
@@ -264,6 +301,12 @@ public class CategoryService : ICategoryService
         kategoriya.ImageMediaAssetId = request.ImageMediaAssetId;
         kategoriya.IsActive = request.IsActive;
         kategoriya.ShowInMenu = request.ShowInMenu;
+        kategoriya.BottomDescription = Prazno(request.BottomDescription);
+        kategoriya.FaqTitle = Prazno(request.FaqTitle);
+        kategoriya.BannerMediaAssetId = request.BannerMediaAssetId;
+        kategoriya.DefaultSort = PodredbaPoPodrazbirane(request.DefaultSort);
+
+        await ZameniChzvAsync(id, request.Faqs, cancellationToken);
 
         try
         {
@@ -447,6 +490,91 @@ public class CategoryService : ICategoryService
         await _context.SaveChangesAsync(cancellationToken);
 
         return Result<bool>.Success(true);
+    }
+
+    public async Task<PagedResult<CategoryTableRow>> GetTableAsync(
+        CategoryTableQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        // Всички категории наведнъж: и редът на дървото, и броят по поддърво
+        // искат целия списък, а той е десетки редове — колкото едно четене на
+        // дървото, което панелът и без това прави.
+        var redove = await _context.Categories
+            .AsNoTracking()
+            .OrderBy(red => red.Depth)
+            .ThenBy(red => red.SortOrder)
+            .ThenBy(red => red.Name)
+            .ToListAsync(cancellationToken);
+
+        var broyove = await BroyovePoPoddarvoAsync(redove, cancellationToken);
+
+        var podredeni = PoDarvoto(redove);
+
+        var tarsene = query.Search?.Trim();
+
+        if (!string.IsNullOrEmpty(tarsene))
+        {
+            // В паметта, не в SQL: редовете са вече тук. ToLowerInvariant
+            // слага и кирилицата под един регистър; резултатът е плосък —
+            // дете съвпада и без родителя си.
+            var iglichka = tarsene.ToLowerInvariant();
+
+            podredeni = podredeni
+                .Where(red => red.Name.ToLowerInvariant().Contains(iglichka, StringComparison.Ordinal)
+                    || red.Slug.Contains(iglichka, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        podredeni = PodrediTablica(podredeni, broyove, query);
+
+        var stranica = podredeni
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(red => new CategoryTableRow(
+                red.Id,
+                red.ParentId,
+                red.Name,
+                red.Slug,
+                red.Depth,
+                Otkas(red.Description),
+                red.ImageMediaAssetId,
+                red.IsActive,
+                red.ShowInMenu,
+                broyove.GetValueOrDefault(red.Id)))
+            .ToList();
+
+        return new PagedResult<CategoryTableRow>(
+            stranica, query.Page, query.PageSize, podredeni.Count);
+    }
+
+    public async Task<CategoryBulkResult> BulkAsync(
+        CategoryBulkRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var iskani = request.Ids.Distinct().ToList();
+
+        var namereni = await _context.Categories
+            .Where(red => iskani.Contains(red.Id))
+            .ToListAsync(cancellationToken);
+
+        var naRazpolozhenie = namereni.Select(red => red.Id).ToHashSet();
+
+        // Липсващо ид значи „някой я изтри, докато таблицата стоеше отворена“
+        // — ред в отчета, не грешка за целия избор.
+        var propusnati = iskani
+            .Where(id => !naRazpolozhenie.Contains(id))
+            .Select(id => new CategoryBulkSkipped(id, string.Empty, "Няма такава категория."))
+            .ToList();
+
+        var uspeli = request.Action == CategoryBulkActions.Delete
+            ? await IztriyMasovoAsync(namereni, propusnati, cancellationToken)
+            : SlozhiFlagove(namereni, request.Action);
+
+        // Един запис за всичко: следени ентита, значи одитният дневник
+        // получава по ред за всяка засегната категория, както досега.
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new CategoryBulkResult(uspeli, propusnati);
     }
 
     public async Task<Result<CategoryAttributesResult>> GetAttributesAsync(
@@ -747,6 +875,337 @@ public class CategoryService : ICategoryService
 
         return ima ? null : ("media.not_found", "Избраната снимка я няма в библиотеката.");
     }
+
+    /// <summary>
+    /// Броят продукти на всяка категория ВКЛЮЧИТЕЛНО поддървото ѝ: уникални
+    /// продукти, стигнати през която и да е връзка — основната колона
+    /// `Product.CategoryId` И `ProductCategories` — без дублиране. Кошчето не
+    /// се брои (изтритите физически ги няма); чернови и скрити СЕ броят —
+    /// колоната казва какво е закачено, не какво се вижда на витрината.
+    ///
+    /// ЕДНА заявка за всички редове: двойките (категория, продукт). Сборът по
+    /// поддърво е в паметта, защото `COUNT(DISTINCT)` по префикс на пътя не се
+    /// изразява в EF — а редовете са стотици, не милиони.
+    /// </summary>
+    private async Task<Dictionary<Guid, int>> BroyovePoPoddarvoAsync(
+        List<Category> redove,
+        CancellationToken cancellationToken)
+    {
+        var osnovni = _context.Products
+            .AsNoTracking()
+            .Where(produkt => produkt.Status != ProductStatus.Trashed)
+            .Select(produkt => new { produkt.CategoryId, ProductId = produkt.Id });
+
+        var vrazki = _context.ProductCategories
+            .AsNoTracking()
+            .Where(vrazka => vrazka.Product!.Status != ProductStatus.Trashed)
+            .Select(vrazka => new { vrazka.CategoryId, vrazka.ProductId });
+
+        var dvoyki = await osnovni.Concat(vrazki).Distinct().ToListAsync(cancellationToken);
+
+        var poKategoriya = dvoyki
+            .GroupBy(dvoyka => dvoyka.CategoryId)
+            .ToDictionary(
+                grupa => grupa.Key,
+                grupa => grupa.Select(dvoyka => dvoyka.ProductId).ToList());
+
+        var broyove = new Dictionary<Guid, int>(redove.Count);
+
+        foreach (var kategoriya in redove)
+        {
+            var unikalni = new HashSet<Guid>();
+
+            foreach (var vazel in redove)
+            {
+                if (CategoryTree.IsInSubtree(vazel.Path, kategoriya.Path)
+                    && poKategoriya.TryGetValue(vazel.Id, out var produkti))
+                {
+                    unikalni.UnionWith(produkti);
+                }
+            }
+
+            broyove[kategoriya.Id] = unikalni.Count;
+        }
+
+        return broyove;
+    }
+
+    /// <summary>
+    /// Редът на дървото като плосък списък: всяко дете под родителя си.
+    /// Входът е подреден по дълбочина/ред/име, значи списъците деца също.
+    /// Без рекурсия, по същата причина като <see cref="Gora"/>; ред, до който
+    /// дървото не стига (повреден родител), излиза най-отзад, не изчезва.
+    /// </summary>
+    private static List<Category> PoDarvoto(List<Category> redove)
+    {
+        var poRoditel = new Dictionary<Guid, List<Category>>();
+
+        foreach (var red in redove)
+        {
+            var klyuch = red.ParentId ?? Guid.Empty;
+
+            if (!poRoditel.TryGetValue(klyuch, out var spisak))
+            {
+                spisak = [];
+                poRoditel[klyuch] = spisak;
+            }
+
+            spisak.Add(red);
+        }
+
+        var podredeni = new List<Category>(redove.Count);
+        var stek = new Stack<Category>();
+
+        if (poRoditel.TryGetValue(Guid.Empty, out var koreni))
+        {
+            for (var nomer = koreni.Count - 1; nomer >= 0; nomer--)
+            {
+                stek.Push(koreni[nomer]);
+            }
+        }
+
+        while (stek.Count > 0)
+        {
+            var red = stek.Pop();
+
+            podredeni.Add(red);
+
+            if (poRoditel.TryGetValue(red.Id, out var deca))
+            {
+                for (var nomer = deca.Count - 1; nomer >= 0; nomer--)
+                {
+                    stek.Push(deca[nomer]);
+                }
+            }
+        }
+
+        if (podredeni.Count < redove.Count)
+        {
+            var videni = podredeni.Select(red => red.Id).ToHashSet();
+
+            podredeni.AddRange(redove.Where(red => !videni.Contains(red.Id)));
+        }
+
+        return podredeni;
+    }
+
+    /// <summary>
+    /// Подредбата по колона е в паметта (списъкът е вече зареден) и е плоска.
+    /// Ordinal за низовете: малките букви на кирилицата стоят в азбучен ред в
+    /// Unicode, а подредбата не бива да зависи от културата на процеса.
+    /// </summary>
+    private static List<Category> PodrediTablica(
+        List<Category> redove,
+        Dictionary<Guid, int> broyove,
+        CategoryTableQuery query) =>
+        query.Sort switch
+        {
+            CategoryTableSortFields.Name => PoNiz(redove, red => red.Name, query.Desc),
+            CategoryTableSortFields.Slug => PoNiz(redove, red => red.Slug, query.Desc),
+            CategoryTableSortFields.Count => (query.Desc
+                    ? redove.OrderByDescending(red => broyove.GetValueOrDefault(red.Id))
+                    : redove.OrderBy(red => broyove.GetValueOrDefault(red.Id)))
+                .ThenBy(red => red.Id)
+                .ToList(),
+
+            // Празно: редът на дървото, с отстъпите. Непознато поле не стига
+            // дотук — валидаторът го отказва.
+            _ => redove,
+        };
+
+    private static List<Category> PoNiz(
+        List<Category> redove,
+        Func<Category, string> klyuch,
+        bool obratno) =>
+        (obratno
+            ? redove.OrderByDescending(klyuch, StringComparer.OrdinalIgnoreCase)
+            : redove.OrderBy(klyuch, StringComparer.OrdinalIgnoreCase))
+        .ThenBy(red => red.Id)
+        .ToList();
+
+    /// <summary>Краткото описание за реда: до 160 знака, с многоточие.</summary>
+    private static string? Otkas(string? opisanie)
+    {
+        if (string.IsNullOrWhiteSpace(opisanie))
+        {
+            return null;
+        }
+
+        var tekst = opisanie.Trim();
+
+        return tekst.Length <= 160 ? tekst : tekst[..160].TrimEnd() + "…";
+    }
+
+    /// <summary>
+    /// Масовото изтриване, от листата нагоре: „дете и родител в един избор“
+    /// трябва да изтрие и двете, значи родителят се гледа СЛЕД детето си.
+    /// Правилата са тези на единичното изтриване (Р24): категория с
+    /// подкатегории или с продукти — по КОЯТО И ДА Е връзка и с всеки статус,
+    /// и кошчето — се пропуска, с причина в отчета.
+    /// </summary>
+    private async Task<int> IztriyMasovoAsync(
+        List<Category> izbrani,
+        List<CategoryBulkSkipped> propusnati,
+        CancellationToken cancellationToken)
+    {
+        var idta = izbrani.Select(red => red.Id).ToList();
+
+        // Децата на всяка избрана — една заявка, и тези извън избора.
+        var deca = await _context.Categories
+            .AsNoTracking()
+            .Where(red => red.ParentId != null && idta.Contains(red.ParentId.Value))
+            .Select(red => new { red.Id, ParentId = red.ParentId!.Value })
+            .ToListAsync(cancellationToken);
+
+        var decaPoRoditel = deca
+            .GroupBy(red => red.ParentId)
+            .ToDictionary(grupa => grupa.Key, grupa => grupa.Select(red => red.Id).ToList());
+
+        var osnovni = _context.Products
+            .AsNoTracking()
+            .Where(produkt => idta.Contains(produkt.CategoryId))
+            .Select(produkt => new { produkt.CategoryId, ProductId = produkt.Id });
+
+        var vrazki = _context.ProductCategories
+            .AsNoTracking()
+            .Where(vrazka => idta.Contains(vrazka.CategoryId))
+            .Select(vrazka => new { vrazka.CategoryId, vrazka.ProductId });
+
+        var dvoyki = await osnovni.Concat(vrazki).Distinct().ToListAsync(cancellationToken);
+
+        var produktiPoKategoriya = dvoyki
+            .GroupBy(dvoyka => dvoyka.CategoryId)
+            .ToDictionary(grupa => grupa.Key, grupa => grupa.Count());
+
+        var iztriti = new HashSet<Guid>();
+        var uspeli = 0;
+
+        foreach (var kategoriya in izbrani.OrderByDescending(red => red.Depth).ThenBy(red => red.Id))
+        {
+            var ostanaliDeca = decaPoRoditel.TryGetValue(kategoriya.Id, out var moiDeca)
+                ? moiDeca.Count(dete => !iztriti.Contains(dete))
+                : 0;
+
+            if (ostanaliDeca > 0)
+            {
+                propusnati.Add(new CategoryBulkSkipped(
+                    kategoriya.Id,
+                    kategoriya.Name,
+                    "Има подкатегории. Премести ги или изтрий първо тях."));
+
+                continue;
+            }
+
+            if (produktiPoKategoriya.TryGetValue(kategoriya.Id, out var broyProdukti))
+            {
+                propusnati.Add(new CategoryBulkSkipped(
+                    kategoriya.Id,
+                    kategoriya.Name,
+                    (broyProdukti == 1 ? "Съдържа 1 продукт." : $"Съдържа {broyProdukti} продукта.")
+                    + " Премести ги в друга категория или скрий тази."));
+
+                continue;
+            }
+
+            _context.Categories.Remove(kategoriya);
+            iztriti.Add(kategoriya.Id);
+            uspeli++;
+        }
+
+        return uspeli;
+    }
+
+    private static int SlozhiFlagove(List<Category> izbrani, string deystvie)
+    {
+        Action<Category> slozhi = deystvie switch
+        {
+            CategoryBulkActions.Hide => kategoriya => kategoriya.IsActive = false,
+            CategoryBulkActions.Show => kategoriya => kategoriya.IsActive = true,
+            CategoryBulkActions.AddToMenu => kategoriya => kategoriya.ShowInMenu = true,
+            CategoryBulkActions.RemoveFromMenu => kategoriya => kategoriya.ShowInMenu = false,
+
+            // Валидаторът пуска само петте действия; изтриването е другаде.
+            _ => throw new InvalidOperationException($"Непознато масово действие „{deystvie}“."),
+        };
+
+        foreach (var kategoriya in izbrani)
+        {
+            slozhi(kategoriya);
+        }
+
+        return izbrani.Count;
+    }
+
+    /// <summary>Нови ЧЗВ редове при създаване — в същия запис като категорията.</summary>
+    private void DobaviChzv(Guid kategoriyaId, IReadOnlyList<CategoryFaqRow>? redove)
+    {
+        if (redove is null)
+        {
+            return;
+        }
+
+        for (var nomer = 0; nomer < redove.Count; nomer++)
+        {
+            _context.CategoryFaqs.Add(new CategoryFaq
+            {
+                Id = Guid.CreateVersion7(),
+                CategoryId = kategoriyaId,
+                Question = redove[nomer].Question.Trim(),
+                Answer = redove[nomer].Answer.Trim(),
+                SortOrder = nomer,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Целият списък ЧЗВ наведнъж, по образеца на галерията: съществуващите
+    /// редове се променят по позиция, излишните падат, новите се добавят —
+    /// повторният еднакъв PUT не пише нищо. Null и празен списък значат едно:
+    /// „няма ЧЗВ“ (PUT заменя всичко).
+    /// </summary>
+    private async Task ZameniChzvAsync(
+        Guid kategoriyaId,
+        IReadOnlyList<CategoryFaqRow>? redove,
+        CancellationToken cancellationToken)
+    {
+        var iskani = redove ?? [];
+
+        var sega = await _context.CategoryFaqs
+            .Where(red => red.CategoryId == kategoriyaId)
+            .OrderBy(red => red.SortOrder)
+            .ThenBy(red => red.Id)
+            .ToListAsync(cancellationToken);
+
+        for (var nomer = 0; nomer < iskani.Count; nomer++)
+        {
+            if (nomer < sega.Count)
+            {
+                sega[nomer].Question = iskani[nomer].Question.Trim();
+                sega[nomer].Answer = iskani[nomer].Answer.Trim();
+                sega[nomer].SortOrder = nomer;
+
+                continue;
+            }
+
+            _context.CategoryFaqs.Add(new CategoryFaq
+            {
+                Id = Guid.CreateVersion7(),
+                CategoryId = kategoriyaId,
+                Question = iskani[nomer].Question.Trim(),
+                Answer = iskani[nomer].Answer.Trim(),
+                SortOrder = nomer,
+            });
+        }
+
+        if (sega.Count > iskani.Count)
+        {
+            _context.CategoryFaqs.RemoveRange(sega.Skip(iskani.Count));
+        }
+    }
+
+    /// <summary>Празно значи „стандартната на магазина“ и се пази като null.</summary>
+    private static string? PodredbaPoPodrazbirane(string? klyuch) =>
+        string.IsNullOrWhiteSpace(klyuch) ? null : klyuch.Trim().ToLowerInvariant();
 
     private static IReadOnlyList<CategoryNode> Gora(List<Category> redove)
     {

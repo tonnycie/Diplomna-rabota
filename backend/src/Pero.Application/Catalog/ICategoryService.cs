@@ -44,6 +44,23 @@ public interface ICategoryService
     Task<Result<bool>> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Табличният изглед: редове в реда на дървото (с дълбочина за отстъпа),
+    /// с брой продукти включително подкатегориите. Търсенето дава плосък
+    /// резултат; подредбата по колона също.
+    /// </summary>
+    Task<PagedResult<CategoryTableRow>> GetTableAsync(
+        CategoryTableQuery query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Масово действие върху списък ид-та. Частичният успех е очакван изход:
+    /// отчетът казва колко минаха и кой ред защо е пропуснат.
+    /// </summary>
+    Task<CategoryBulkResult> BulkAsync(
+        CategoryBulkRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Филтрите на категорията, подредени. Когато категорията няма свои,
     /// връща тези на най-близкия предшественик, който има — вижте
     /// <see cref="CategoryAttributesResult"/>.

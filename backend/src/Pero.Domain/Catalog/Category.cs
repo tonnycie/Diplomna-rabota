@@ -51,6 +51,36 @@ public class Category : BaseEntity, IAuditable
     /// </summary>
     public string? Description { get; set; }
 
+    /// <summary>
+    /// „Долното описание“ — текст ПОД продуктовия списък. Отделно поле от
+    /// <see cref="Description"/> по решение на собственика: горният текст е
+    /// кратък увод, долният носи дългото SEO съдържание, без да бута
+    /// решетката надолу. Разделянето на <see cref="CategoryIntro"/> върху
+    /// `Description` остава каквото е.
+    /// </summary>
+    public string? BottomDescription { get; set; }
+
+    /// <summary>
+    /// Продължението на заглавието „Често задавани въпроси за …“. Пази се само
+    /// частта, която човекът дописва — витрината сглобява цялото заглавие,
+    /// затова смяна на шаблона не иска преписване на категориите.
+    /// </summary>
+    public string? FaqTitle { get; set; }
+
+    /// <summary>
+    /// Широкият банер в горния край на категорийната страница. Отделен от
+    /// плочката <see cref="ImageMediaAssetId"/>: двете снимки са с различни
+    /// пропорции и роли. Същата връзка към медийната библиотека, без чужд ключ.
+    /// </summary>
+    public Guid? BannerMediaAssetId { get; set; }
+
+    /// <summary>
+    /// Подредбата на продуктите, когато човек отвори категорията — един от
+    /// ключовете на <see cref="CatalogSort"/> (те са низове, не enum, защото
+    /// живеят и в адреса `?sort=`). Null значи стандартната на магазина.
+    /// </summary>
+    public string? DefaultSort { get; set; }
+
     public string? MetaTitle { get; set; }
 
     public string? MetaDescription { get; set; }

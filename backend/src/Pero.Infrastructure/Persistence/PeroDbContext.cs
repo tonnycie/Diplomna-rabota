@@ -106,6 +106,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<CategoryAttribute> CategoryAttributes => Set<CategoryAttribute>();
 
+    public DbSet<CategoryFaq> CategoryFaqs => Set<CategoryFaq>();
+
     public DbSet<UrlRedirect> UrlRedirects => Set<UrlRedirect>();
 
     public DbSet<Product> Products => Set<Product>();

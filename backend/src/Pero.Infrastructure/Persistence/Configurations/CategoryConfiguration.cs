@@ -23,6 +23,12 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
         builder.Property(kategoriya => kategoriya.MetaTitle).HasMaxLength(200);
         builder.Property(kategoriya => kategoriya.MetaDescription).HasMaxLength(400);
         builder.Property(kategoriya => kategoriya.Description);
+        builder.Property(kategoriya => kategoriya.BottomDescription);
+        builder.Property(kategoriya => kategoriya.FaqTitle).HasMaxLength(200);
+
+        // Ключовете на CatalogSort са до 15 знака; 32 оставя въздух, без да
+        // пуска свободен текст в колоната.
+        builder.Property(kategoriya => kategoriya.DefaultSort).HasMaxLength(32);
 
         // Решение Р26: уникалността е в базата, не само в услугата. Две
         // едновременни заявки с един slug минават проверката и двете —
@@ -50,5 +56,8 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
         // снимката си, но не носи самия запис. Иначе всяко четене на дървото
         // би могло да повлече и медията.
         builder.HasIndex(kategoriya => kategoriya.ImageMediaAssetId);
+
+        // Банерът — по същата причина и по същия начин като плочката.
+        builder.HasIndex(kategoriya => kategoriya.BannerMediaAssetId);
     }
 }

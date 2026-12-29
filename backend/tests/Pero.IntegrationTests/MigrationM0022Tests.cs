@@ -22,7 +22,8 @@ public class MigrationM0022Tests
     /// </summary>
     private const string KoloniteSled =
         "ALTER TABLE ProductVariants ADD WeightGrams int NULL, LengthCm decimal(6,1) NULL, WidthCm decimal(6,1) NULL, HeightCm decimal(6,1) NULL;"
-        + "ALTER TABLE Products ADD ScheduledFor datetimeoffset NULL;";
+        + "ALTER TABLE Products ADD ScheduledFor datetimeoffset NULL;"
+        + "ALTER TABLE Categories ADD BottomDescription nvarchar(max) NULL, FaqTitle nvarchar(200) NULL, BannerMediaAssetId uniqueidentifier NULL, DefaultSort nvarchar(32) NULL;";
 
     [Fact]
     public async Task Ostava_tochno_tozi_koyto_magazinat_pokazva()
