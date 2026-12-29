@@ -23,6 +23,8 @@ import {
 } from '../api/produkti';
 import type { ProductCounts, ProductListItem } from '../api/produkti';
 import { ROLES, useAuth } from '../auth/AuthProvider';
+import { EksportImportProzorec } from '../components/eksport-import/EksportImportProzorec';
+import type { EksportImportTab } from '../components/eksport-import/EksportImportProzorec';
 import { NastroykiNaIzgleda } from '../components/NastroykiNaIzgleda';
 import { TarsachkaNaProdukti } from '../components/TarsachkaNaProdukti';
 import { DataTablePage } from '../components/templates/DataTablePage';
@@ -290,6 +292,10 @@ export function ProduktiPage() {
   const { hasRole, user } = useAuth();
   const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
 
+  // Прозорецът „Експорт / Импорт“: null значи затворен, инак табът, с който
+  // се отваря — „Експортиране“ и „Импортиране“ са два входа към едно място.
+  const [eksportImport, setEksportImport] = useState<EksportImportTab | null>(null);
+
   const navigirai = useNavigate();
   const adres = useLocation();
   const vidNaNavigaciyata = useNavigationType();
@@ -543,6 +549,7 @@ export function ProduktiPage() {
   }
 
   return (
+    <>
     <DataTablePage
       settings={
         <NastroykiNaIzgleda
@@ -561,13 +568,20 @@ export function ProduktiPage() {
               Добавяне на нов продукт
             </Link>
 
-            {/* Двата още не работят. `aria-disabled`, не `disabled`: такъв
-                бутон не получава фокус и подсказката не стига до човек с
-                клавиатура. */}
-            <button type="button" className="tabl__butone" aria-disabled="true" title="Предстои">
+            {/* Двата входа към прозореца „Експорт / Импорт“ (задача
+                „Експорт/импорт“) — както при WooCommerce, до „Добави продукт“. */}
+            <button
+              type="button"
+              className="tabl__butone"
+              onClick={() => setEksportImport('import')}
+            >
               Импортиране
             </button>
-            <button type="button" className="tabl__butone" aria-disabled="true" title="Предстои">
+            <button
+              type="button"
+              className="tabl__butone"
+              onClick={() => setEksportImport('eksport')}
+            >
               Експортиране
             </button>
           </>
@@ -698,5 +712,14 @@ export function ProduktiPage() {
       emptyTitle={prazno.title}
       emptyHint={prazno.hint}
     />
+
+    {mozheDaPishe && (
+      <EksportImportProzorec
+        otvoren={eksportImport !== null}
+        nachalenTab={eksportImport ?? 'eksport'}
+        onZatvori={() => setEksportImport(null)}
+      />
+    )}
+    </>
   );
 }

@@ -24,6 +24,7 @@ interface Chernova {
   bankaIban: string;
   bankaBic: string;
   bankaPoluchatel: string;
+  googleKategoriya: string;
 }
 
 function otNastroyki(nastroyki: ShopSettings): Chernova {
@@ -35,6 +36,7 @@ function otNastroyki(nastroyki: ShopSettings): Chernova {
     bankaIban: nastroyki.bankIban,
     bankaBic: nastroyki.bankBic,
     bankaPoluchatel: nastroyki.bankHolder,
+    googleKategoriya: nastroyki.googleProductCategory,
   };
 }
 
@@ -260,6 +262,33 @@ export function MagazinNastroykiPage() {
               </>
             ),
           },
+          {
+            id: 'fidove',
+            label: 'Фидове',
+            content: (
+              <>
+                <p className="forma__podskazka" style={{ marginTop: 0 }}>
+                  Настройките на самите фидове са в „Продукти“ → „Експортиране“ →
+                  „Динамични фидове“.
+                </p>
+
+                <Pole
+                  id="f-google-kategoriya"
+                  label="Google категория на магазина"
+                  hint="Една обща стойност за google_product_category — ид или път от таксономията на Google, напр. „Office Supplies > Writing & Drawing Instruments“. Празно значи, че атрибутът не се праща."
+                >
+                  {(pole) => (
+                    <input
+                      {...pole}
+                      className="forma__vhod"
+                      value={chernova.googleKategoriya}
+                      onChange={(sabitie) => postavi({ googleKategoriya: sabitie.target.value })}
+                    />
+                  )}
+                </Pole>
+              </>
+            ),
+          },
         ]}
         activeTab={tab}
         onTabChange={setTab}
@@ -278,6 +307,7 @@ export function MagazinNastroykiPage() {
             bankIban: chernova.bankaIban,
             bankBic: chernova.bankaBic,
             bankHolder: chernova.bankaPoluchatel,
+            googleProductCategory: chernova.googleKategoriya,
           });
         }}
         onCancel={() => {

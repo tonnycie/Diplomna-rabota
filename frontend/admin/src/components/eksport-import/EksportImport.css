@@ -1,0 +1,295 @@
+/* Прозорецът „Експорт / Импорт“ (задача „Експорт/импорт“, Етап 4).
+   Рамката е .pz-faylove от прозореца за файлове; тук са само вътрешностите. */
+
+.ei-prozorec {
+  width: min(1100px, 94vw);
+  height: min(780px, 92vh);
+}
+
+.ei-tyalo {
+  flex: 1;
+  padding: 16px 20px 20px;
+  overflow: auto;
+}
+
+/* --- Експортните табове --- */
+
+.ei-eksport {
+  display: grid;
+  grid-template-columns: 290px 1fr;
+  grid-template-areas:
+    'nastroyki koloni'
+    'dolen dolen';
+  gap: 20px;
+}
+
+.ei-eksport__nastroyki {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  grid-area: nastroyki;
+}
+
+.ei-eksport__koloni {
+  grid-area: koloni;
+  min-width: 0;
+}
+
+.ei-koloni__glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.ei-koloni__glava h3,
+.ei-fidove h3,
+.ei-import h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.ei-koloni__vsichki {
+  display: flex;
+  gap: 8px;
+}
+
+/* --- Общи дребни части --- */
+
+.ei-tablica {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.ei-tablica th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink2);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.ei-tablica td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line2);
+  vertical-align: middle;
+}
+
+.ei-otmetka {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.ei-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+}
+
+.ei-fieldset legend {
+  padding: 0 4px;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+
+.ei-preimenuvane {
+  width: 100%;
+}
+
+.ei-belezhka {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+.ei-profili {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+}
+
+.ei-profili__butoni {
+  display: flex;
+  gap: 8px;
+}
+
+.ei-dolen-red {
+  display: flex;
+  grid-area: dolen;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+}
+
+.ei-uspeh {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.ei-preduprezhdenie {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper, #faf8f5);
+  font-size: 13px;
+}
+
+/* --- Фидовете --- */
+
+.ei-fidove {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ei-fidove__glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ei-fid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+}
+
+.ei-fid__red {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+
+.ei-fid__aktiven {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ei-fid__spryan {
+  color: var(--ink2);
+}
+
+.ei-fid__adres {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.ei-fid__url {
+  overflow: hidden;
+  flex: 1;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ei-fid__statistika {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+
+.ei-fid__deystviya {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ei-fid-forma {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 460px;
+}
+
+/* --- Импортът --- */
+
+.ei-import {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ei-import__nastroyki {
+  display: flex;
+  gap: 20px;
+  max-width: 640px;
+}
+
+.ei-import__nastroyki .forma__pole {
+  flex: 1;
+}
+
+.ei-primeri {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ei-progres {
+  width: 100%;
+  height: 10px;
+}
+
+.ei-otchet {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
+.ei-otchet div {
+  display: flex;
+  flex-direction: column;
+}
+
+.ei-otchet dt {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+.ei-otchet dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ei-greshki {
+  margin: 4px 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+/* На тесен екран настройките застават над колоните. */
+@media (width <= 900px) {
+  .ei-eksport {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'nastroyki'
+      'koloni'
+      'dolen';
+  }
+}

@@ -45,6 +45,9 @@ export const NAVIGATION: NavItem[] = [
       // „Добави нов продукт“: връзка към екран, който винаги отказва писане,
       // е по-лоша от липсваща.
       { path: '/chesto-kupuvani', label: 'Често купувани заедно', roles: [ROLES.administrator, ROLES.manager] },
+      // Общият изглед на фидовете и импортите (задача „Експорт/импорт“,
+      // решение 14). Без редактора: всичко по експорта е под „каталог“.
+      { path: '/eksporti', label: 'Експорти', roles: [ROLES.administrator, ROLES.manager] },
       // Заглушка до Етап 16 (виж App.tsx).
       { path: '/otzivi', label: 'Отзиви', roles: [ROLES.administrator, ROLES.manager] },
     ],

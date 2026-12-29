@@ -167,6 +167,115 @@ export const api = {
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
 
+/** Свален файл: съдържанието, името от сървъра и броячите от заглавките. */
+export interface SvalenFayl {
+  blob: Blob;
+  imeNaFayla: string;
+  redove: number | null;
+  produkti: number | null;
+}
+
+/**
+ * Заявка, чийто отговор е ФАЙЛ, не JSON — експортът (задача „Експорт/импорт“).
+ * Не минава през `request`, защото там отговорът се чете като JSON; токенът и
+ * подновяването му обаче са същите.
+ */
+export async function svaliFayl(
+  path: string,
+  body?: unknown,
+  allowRetry = true,
+): Promise<SvalenFayl> {
+  const headers: Record<string, string> = {};
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+
+  const response = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers,
+    credentials: 'include',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  if (response.status === 401 && allowRetry) {
+    const renewed = await refreshAccessToken();
+
+    if (renewed) {
+      return svaliFayl(path, body, false);
+    }
+  }
+
+  if (!response.ok) {
+    let title = `Грешка ${response.status}`;
+    let code: string | undefined;
+    let errors: Record<string, string[]> | undefined;
+
+    try {
+      const problem = (await response.json()) as ProblemDetails;
+      title = problem.title ?? title;
+      code = problem.code;
+      errors = problem.errors;
+    } catch {
+      // тялото не е ProblemDetails
+    }
+
+    throw new ApiError(title, response.status, code, errors);
+  }
+
+  return {
+    blob: await response.blob(),
+    imeNaFayla: imeOtZaglavkite(response.headers.get('Content-Disposition')),
+    redove: chisloOtZaglavka(response.headers.get('X-Export-Rows')),
+    produkti: chisloOtZaglavka(response.headers.get('X-Export-Products')),
+  };
+}
+
+/** Пуска сваленото към браузъра — както би го направила обикновена връзка. */
+export function predayNaBrauzara(fayl: SvalenFayl) {
+  const adres = URL.createObjectURL(fayl.blob);
+  const vrazka = document.createElement('a');
+
+  vrazka.href = adres;
+  vrazka.download = fayl.imeNaFayla;
+  document.body.append(vrazka);
+  vrazka.click();
+  vrazka.remove();
+
+  URL.revokeObjectURL(adres);
+}
+
+function imeOtZaglavkite(contentDisposition: string | null): string {
+  if (!contentDisposition) {
+    return 'fayl';
+  }
+
+  // Първо filename*= (UTF-8), после простото filename=.
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(contentDisposition);
+
+  if (utf8?.[1]) {
+    return decodeURIComponent(utf8[1]);
+  }
+
+  const prosto = /filename="?([^";]+)"?/i.exec(contentDisposition);
+
+  return prosto?.[1] ?? 'fayl';
+}
+
+function chisloOtZaglavka(stoynost: string | null): number | null {
+  if (!stoynost) {
+    return null;
+  }
+
+  const chislo = Number(stoynost);
+
+  return Number.isFinite(chislo) ? chislo : null;
+}
+
 export interface ProblemSFayl {
   /** Файла го няма. При паднала връзка това не се знае. */
   lipsva: boolean;

@@ -40,6 +40,17 @@ const DEYSTVIYA: Record<string, string> = {
   'user.invited': 'Изпратена покана',
   'user.invite_accepted': 'Приета покана',
   'user.invite_failed': 'Неуспешна покана',
+
+  // Задача „Експорт/импорт“.
+  'product.exported': 'Експорт на продукти',
+  'product.imported': 'Импорт на продукти',
+  'feed.generated': 'Генериран фид (ръчно)',
+  'feed.created': 'Създаден фид',
+  'feed.updated': 'Променен фид',
+  'feed.deleted': 'Изтрит фид',
+  'export_profile.created': 'Създаден експортен профил',
+  'export_profile.updated': 'Променен експортен профил',
+  'export_profile.deleted': 'Изтрит експортен профил',
 };
 
 export function opishiDeystvie(action: string): string {
