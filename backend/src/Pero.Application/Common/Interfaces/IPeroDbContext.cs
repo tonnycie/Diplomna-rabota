@@ -57,6 +57,9 @@ public interface IPeroDbContext
 
     DbSet<Brand> Brands { get; }
 
+    /// <summary>ЧЗВ редовете на марките, в реда на показване.</summary>
+    DbSet<BrandFaq> BrandFaqs { get; }
+
     DbSet<ProductSeries> ProductSeries { get; }
 
     DbSet<Tag> Tags { get; }

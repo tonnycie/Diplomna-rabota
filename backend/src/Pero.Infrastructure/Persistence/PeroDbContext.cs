@@ -94,6 +94,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<Brand> Brands => Set<Brand>();
 
+    public DbSet<BrandFaq> BrandFaqs => Set<BrandFaq>();
+
     public DbSet<ProductSeries> ProductSeries => Set<ProductSeries>();
 
     public DbSet<Tag> Tags => Set<Tag>();

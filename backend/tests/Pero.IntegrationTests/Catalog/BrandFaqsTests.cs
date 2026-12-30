@@ -1,0 +1,327 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pero.Domain.Media;
+using Pero.Infrastructure.Persistence;
+using Pero.IntegrationTests.Infrastructure;
+
+namespace Pero.IntegrationTests.Catalog;
+
+/// <summary>
+/// Новите полета на марката (долно описание, ЧЗВ заглавие, банер) и списъкът
+/// ЧЗВ — огледало на категорийните тестове. Тестовете делят една база с
+/// цялата колекция, затова всички имена носят представката „МЧЗВ9“.
+/// </summary>
+[Collection(ApiCollection.Ime)]
+public class BrandFaqsTests
+{
+    private readonly PeroApiFactory _fabrika;
+
+    public BrandFaqsTests(PeroApiFactory fabrika) => _fabrika = fabrika;
+
+    [Fact]
+    public async Task Novite_poleta_i_chzv_se_zapisvat_i_se_vrashtat()
+    {
+        var (klient, token) = await AdminAsync();
+        var baner = await SnimkaVBibliotekataAsync();
+
+        var sazdadena = await SazdayAsync(klient, token, new
+        {
+            name = "МЧЗВ9 пълна",
+            description = "Горно описание.",
+            bottomDescription = "Долно описание под списъка.",
+            faqTitle = "писалките Перо",
+            bannerMediaAssetId = baner,
+            faqs = new[]
+            {
+                new { question = "Къде се произвеждат?", answer = "В Хайделберг." },
+                new { question = "Коя серия е за начинаещи?", answer = "Класик." },
+                new { question = "Има ли гаранция?", answer = "Две години." },
+            },
+        });
+
+        // Отговорът на създаването носи всичко — но се чете и наново, за да
+        // е сигурно, че е записано, а не само върнато като ехо.
+        var podrobno = await DetailAsync(klient, token, sazdadena.Id);
+
+        Assert.Equal("Долно описание под списъка.", podrobno.BottomDescription);
+        Assert.Equal("писалките Перо", podrobno.FaqTitle);
+        Assert.Equal(baner, podrobno.BannerMediaAssetId);
+
+        // Редът на списъка е редът на записа.
+        Assert.Equal(
+            ["Къде се произвеждат?", "Коя серия е за начинаещи?", "Има ли гаранция?"],
+            podrobno.Faqs.Select(red => red.Question).ToArray());
+        Assert.Equal("В Хайделберг.", podrobno.Faqs[0].Answer);
+    }
+
+    [Fact]
+    public async Task Put_zamenya_chzv_izcyalo_a_prazen_spisak_gi_trie()
+    {
+        var (klient, token) = await AdminAsync();
+
+        var sazdadena = await SazdayAsync(klient, token, new
+        {
+            name = "МЧЗВ9 замяна",
+            faqs = new[]
+            {
+                new { question = "Старият първи?", answer = "Да." },
+                new { question = "Старият втори?", answer = "Да." },
+            },
+        });
+
+        // Нов списък от три реда, с разменен ред: записът е „целият списък
+        // наведнъж“, не кръпка по редове.
+        await PutAsync(klient, token, sazdadena.Id, new
+        {
+            name = "МЧЗВ9 замяна",
+            isActive = true,
+            faqs = new[]
+            {
+                new { question = "Новият първи?", answer = "Да." },
+                new { question = "Старият първи?", answer = "Вече втори." },
+                new { question = "Новият трети?", answer = "Да." },
+            },
+        });
+
+        var sledZamyana = await DetailAsync(klient, token, sazdadena.Id);
+
+        Assert.Equal(
+            ["Новият първи?", "Старият първи?", "Новият трети?"],
+            sledZamyana.Faqs.Select(red => red.Question).ToArray());
+        Assert.Equal("Вече втори.", sledZamyana.Faqs[1].Answer);
+        Assert.Equal(3, await BroyVBazataAsync(sazdadena.Id));
+
+        // Празният списък значи „няма ЧЗВ“ — трие всички.
+        await PutAsync(klient, token, sazdadena.Id, new
+        {
+            name = "МЧЗВ9 замяна",
+            isActive = true,
+            faqs = Array.Empty<object>(),
+        });
+
+        var sledTriene = await DetailAsync(klient, token, sazdadena.Id);
+
+        Assert.Empty(sledTriene.Faqs);
+        Assert.Equal(0, await BroyVBazataAsync(sazdadena.Id));
+    }
+
+    [Fact]
+    public async Task Povtoren_put_sas_sashtoto_tyalo_e_idempotenten()
+    {
+        var (klient, token) = await AdminAsync();
+
+        var sazdadena = await SazdayAsync(klient, token, new
+        {
+            name = "МЧЗВ9 повторение",
+            faqs = new[] { new { question = "Въпрос?", answer = "Отговор." } },
+        });
+
+        var tyalo = new
+        {
+            name = "МЧЗВ9 повторение",
+            description = "Описание.",
+            bottomDescription = "Долно.",
+            faqTitle = "повторението",
+            isActive = true,
+            faqs = new[]
+            {
+                new { question = "Въпрос?", answer = "Отговор." },
+                new { question = "Втори?", answer = "Втори отговор." },
+            },
+        };
+
+        await PutAsync(klient, token, sazdadena.Id, tyalo);
+        await PutAsync(klient, token, sazdadena.Id, tyalo);
+
+        // Два еднакви PUT-а оставят същото: нито дублирани редове, нито
+        // разместен ред.
+        var podrobno = await DetailAsync(klient, token, sazdadena.Id);
+
+        Assert.Equal(
+            ["Въпрос?", "Втори?"],
+            podrobno.Faqs.Select(red => red.Question).ToArray());
+        Assert.Equal(2, await BroyVBazataAsync(sazdadena.Id));
+        Assert.Equal("Долно.", podrobno.BottomDescription);
+    }
+
+    [Fact]
+    public async Task Iztrivaneto_na_marka_trie_i_chzv_kaskadno()
+    {
+        var (klient, token) = await AdminAsync();
+
+        var sazdadena = await SazdayAsync(klient, token, new
+        {
+            name = "МЧЗВ9 каскада",
+            faqs = new[]
+            {
+                new { question = "Ще оцелея ли?", answer = "Не." },
+                new { question = "А аз?", answer = "Също не." },
+            },
+        });
+
+        Assert.Equal(2, await BroyVBazataAsync(sazdadena.Id));
+
+        using var zayavka = TestoviPomoshtnitsi.Zayavka(
+            HttpMethod.Delete, "/api/brands/" + sazdadena.Id, accessToken: token);
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        Assert.Equal(HttpStatusCode.NoContent, otgovor.StatusCode);
+
+        // Каскадата е в базата (FK с cascade delete), не в услугата.
+        Assert.Equal(0, await BroyVBazataAsync(sazdadena.Id));
+    }
+
+    [Fact]
+    public async Task Stara_marka_bez_novite_poleta_raboti_bez_promyana()
+    {
+        var (klient, token) = await AdminAsync();
+
+        // Тяло като отпреди тази задача: само име. Новите полета са nullable
+        // и не бива да личат.
+        var sazdadena = await SazdayAsync(klient, token, new { name = "МЧЗВ9 стара" });
+
+        Assert.Null(sazdadena.ParentId);
+        Assert.Null(sazdadena.BottomDescription);
+        Assert.Null(sazdadena.FaqTitle);
+        Assert.Null(sazdadena.BannerMediaAssetId);
+        Assert.Empty(sazdadena.Faqs);
+
+        // И стар PUT без новите полета минава. Внимание: PUT заменя всичко,
+        // значи пропуснатите нови полета стават null, а ЧЗВ се трият — тук
+        // не личи, защото тази марка никога не ги е имала.
+        await PutAsync(klient, token, sazdadena.Id, new
+        {
+            name = "МЧЗВ9 стара преименувана",
+            isActive = true,
+        });
+
+        var podrobno = await DetailAsync(klient, token, sazdadena.Id);
+
+        Assert.Equal("МЧЗВ9 стара преименувана", podrobno.Name);
+        Assert.Empty(podrobno.Faqs);
+    }
+
+    [Fact]
+    public async Task Chzv_red_bez_otgovor_se_otkazva()
+    {
+        var (klient, token) = await AdminAsync();
+
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
+            HttpMethod.Post,
+            "/api/brands",
+            new
+            {
+                name = "МЧЗВ9 без отговор",
+                faqs = new[] { new { question = "Въпрос без отговор?", answer = "" } },
+            },
+            token);
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+    }
+
+    [Fact]
+    public async Task Baner_koyto_go_nyama_v_bibliotekata_se_otkazva()
+    {
+        var (klient, token) = await AdminAsync();
+
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
+            HttpMethod.Post,
+            "/api/brands",
+            new { name = "МЧЗВ9 без банер", bannerMediaAssetId = Guid.CreateVersion7() },
+            token);
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+        Assert.Equal("media.not_found", (await otgovor.ProblemAsync())?.Code);
+    }
+
+    private async Task<(HttpClient Klient, string Token)> AdminAsync()
+    {
+        var klient = await _fabrika.KlientAsync();
+        var sesiya = await klient.VlezAsync(PeroApiFactory.AdminImeyl);
+
+        return (klient, sesiya.AccessToken);
+    }
+
+    private static async Task<MarkaDetailTyalo> SazdayAsync(
+        HttpClient klient,
+        string token,
+        object tyalo)
+    {
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
+            HttpMethod.Post, "/api/brands", tyalo, token);
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        Assert.Equal(HttpStatusCode.Created, otgovor.StatusCode);
+
+        return await otgovor.Content.ReadFromJsonAsync<MarkaDetailTyalo>()
+            ?? throw new InvalidOperationException("Създаването не върна тяло.");
+    }
+
+    private static async Task PutAsync(HttpClient klient, string token, Guid id, object tyalo)
+    {
+        using var zayavka = TestoviPomoshtnitsi.ZayavkaSTyalo(
+            HttpMethod.Put, "/api/brands/" + id, tyalo, token);
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        otgovor.EnsureSuccessStatusCode();
+    }
+
+    private static async Task<MarkaDetailTyalo> DetailAsync(
+        HttpClient klient,
+        string token,
+        Guid id)
+    {
+        using var zayavka = TestoviPomoshtnitsi.Zayavka(
+            HttpMethod.Get, "/api/brands/" + id, accessToken: token);
+
+        using var otgovor = await klient.SendAsync(zayavka);
+
+        otgovor.EnsureSuccessStatusCode();
+
+        return await otgovor.Content.ReadFromJsonAsync<MarkaDetailTyalo>()
+            ?? throw new InvalidOperationException("Детайлът не върна тяло.");
+    }
+
+    /// <summary>Колко ЧЗВ реда има марката — направо от базата.</summary>
+    private Task<int> BroyVBazataAsync(Guid markaId) =>
+        _fabrika.SObhvatAsync(dostavchik => dostavchik
+            .GetRequiredService<PeroDbContext>()
+            .BrandFaqs
+            .CountAsync(red => red.BrandId == markaId));
+
+    /// <summary>
+    /// Запис в медийната библиотека, направо в базата: качването по HTTP има
+    /// свои тестове, а тук снимката е само предпоставка.
+    /// </summary>
+    private Task<Guid> SnimkaVBibliotekataAsync() =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+            var id = Guid.CreateVersion7();
+
+            baza.MediaAssets.Add(new MediaAsset
+            {
+                Id = id,
+                Kind = MediaKind.Image,
+                OriginalFileName = "mchzv9-baner.webp",
+                StoredPath = $"testove/{id:N}.webp",
+                ContentType = "image/webp",
+                SizeBytes = 123,
+                Width = 1200,
+                Height = 300,
+                Sha256 = $"mchzv9-{id:N}",
+            });
+
+            await baza.SaveChangesAsync();
+
+            return id;
+        });
+}

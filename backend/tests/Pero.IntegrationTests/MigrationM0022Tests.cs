@@ -23,7 +23,8 @@ public class MigrationM0022Tests
     private const string KoloniteSled =
         "ALTER TABLE ProductVariants ADD WeightGrams int NULL, LengthCm decimal(6,1) NULL, WidthCm decimal(6,1) NULL, HeightCm decimal(6,1) NULL;"
         + "ALTER TABLE Products ADD ScheduledFor datetimeoffset NULL;"
-        + "ALTER TABLE Categories ADD BottomDescription nvarchar(max) NULL, FaqTitle nvarchar(200) NULL, BannerMediaAssetId uniqueidentifier NULL, DefaultSort nvarchar(32) NULL;";
+        + "ALTER TABLE Categories ADD BottomDescription nvarchar(max) NULL, FaqTitle nvarchar(200) NULL, BannerMediaAssetId uniqueidentifier NULL, DefaultSort nvarchar(32) NULL;"
+        + "ALTER TABLE Brands ADD ParentId uniqueidentifier NULL, BottomDescription nvarchar(max) NULL, FaqTitle nvarchar(200) NULL, BannerMediaAssetId uniqueidentifier NULL;";
 
     [Fact]
     public async Task Ostava_tochno_tozi_koyto_magazinat_pokazva()

@@ -20,4 +20,8 @@ public interface IBrandService
         CancellationToken cancellationToken = default);
 
     Task<Result<bool>> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<BrandBulkResult> BulkAsync(
+        BrandBulkRequest request,
+        CancellationToken cancellationToken = default);
 }

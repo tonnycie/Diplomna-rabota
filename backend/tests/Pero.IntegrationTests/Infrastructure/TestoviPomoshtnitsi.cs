@@ -164,12 +164,16 @@ public sealed record TrohaTyalo(Guid Id, string Name, string Slug);
 /// <summary>Ред от таблицата с марки.</summary>
 public sealed record MarkaRedTyalo(
     Guid Id,
+    Guid? ParentId,
     string Name,
     string Slug,
+    int Depth,
+    string? ShortDescription,
     Guid? LogoMediaAssetId,
     int SortOrder,
     bool IsActive,
     int SeriesCount,
+    int ProductCount,
     DateTimeOffset CreatedAt);
 
 public sealed record MarkaStranicaTyalo(
@@ -178,6 +182,12 @@ public sealed record MarkaStranicaTyalo(
     int PageSize,
     int Total,
     int Pages);
+
+/// <summary>Пропуснат ред от масово действие върху марки.</summary>
+public sealed record PropusnataMarkaTyalo(Guid Id, string Name, string Reason);
+
+/// <summary>Отговорът на /api/brands/bulk.</summary>
+public sealed record MarkiMasovoTyalo(int Succeeded, PropusnataMarkaTyalo[] Skipped);
 
 /// <summary>Ред от списъка със серии.</summary>
 public sealed record SeriyaRedTyalo(
@@ -193,6 +203,7 @@ public sealed record SeriyaRedTyalo(
 /// <summary>Отговорът на /api/brands/{id}.</summary>
 public sealed record MarkaDetailTyalo(
     Guid Id,
+    Guid? ParentId,
     string Name,
     string Slug,
     string? Description,
@@ -203,7 +214,11 @@ public sealed record MarkaDetailTyalo(
     bool IsActive,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    SeriyaRedTyalo[] Series);
+    SeriyaRedTyalo[] Series,
+    string? BottomDescription,
+    string? FaqTitle,
+    Guid? BannerMediaAssetId,
+    ChzvTyalo[] Faqs);
 
 /// <summary>Отговорът на /api/series/{id}.</summary>
 public sealed record SeriyaDetailTyalo(
