@@ -114,6 +114,15 @@ public static class AuditActions
     public const string OrderNoteAdded = "order.note_added";
 
     /// <summary>
+    /// Преместване в кошчето (Р232). В одитния дневник, не в историята на
+    /// поръчката: тя пази само статусни преходи, а кошчето не е статус.
+    /// </summary>
+    public const string OrderTrashed = "order.trashed";
+
+    /// <summary>Връщане от кошчето — поръчката се появява в статуса си.</summary>
+    public const string OrderRestored = "order.restored";
+
+    /// <summary>
     /// Поръчки на гост, вързани за профил при потвърждаване на имейла
     /// (Р127, Р155). Записва се, за да може да се обясни как поръчки, които
     /// клиентът не помни да е правил с профил, се появяват в „Моите поръчки“.
@@ -179,6 +188,8 @@ public static class AuditActions
         OrderPaymentChanged,
         OrderTracking,
         OrderNoteAdded,
+        OrderTrashed,
+        OrderRestored,
         OrdersLinked,
         ProductsExported,
         ProductsImported,

@@ -1,0 +1,57 @@
+/*
+  „Маркетинг → Имейли“ (решение 11): таблицата на системните писма и
+  прегледът с примерни данни. Рамката идва от общите `tabl__*`; тук са само
+  ключът, катинарчето и прозорецът с iframe.
+
+  Класовете на прозореца за глава/затваряне са от `Porachki.css` — същият
+  образец като прегледа на поръчка; екранът внася и двата листа.
+*/
+
+.mark-drebno {
+  margin: 2px 0 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+  max-width: 420px;
+}
+
+.mark-klyuch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mark-katinar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* --- Прегледът ------------------------------------------------------------- */
+
+.mark-pregled {
+  width: min(680px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.mark-pregled::backdrop {
+  background: rgb(20 20 19 / 35%);
+}
+
+.mark-pregled__ramka {
+  width: 100%;
+  height: min(70vh, 640px);
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+}

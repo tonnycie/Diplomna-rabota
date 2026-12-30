@@ -40,6 +40,12 @@ public interface IPeroDbContext
 
     DbSet<OutboxEmail> EmailOutbox { get; }
 
+    /// <summary>
+    /// Включено ли е писмо от даден вид (Етап „Поръчки“). Липсващ ред значи
+    /// „включено“; видовете `user.*` не минават оттук.
+    /// </summary>
+    DbSet<EmailSetting> EmailSettings { get; }
+
     DbSet<MediaAsset> MediaAssets { get; }
 
     /// <summary>

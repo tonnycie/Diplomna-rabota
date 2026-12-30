@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Carts;
 using Pero.Application.Checkout;
@@ -392,7 +392,7 @@ public class OrderService : IOrderService
             _urls.Order(porachka.Number, porachka.AccessToken),
             await BankoviDanniAsync(plashtane.Code, cancellationToken));
 
-        _pisma.Enqueue(porachka.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _pisma.EnqueueAsync(porachka.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         // Дневникът пише в СЪЩИЯ `ChangeTracker` и се записва заедно с всичко
         // останало: ред в дневника за поръчка, която не е станала, е по-лош от

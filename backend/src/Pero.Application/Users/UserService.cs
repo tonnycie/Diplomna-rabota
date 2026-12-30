@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Audit;
 using Pero.Application.Common.Interfaces;
@@ -250,7 +250,7 @@ public class UserService : IUserService
             return Result<UserDetailDto>.Failure("users.role_failed", Opisaniya(prisvoena));
         }
 
-        await IzpratiPokanaAsync(user);
+        await IzpratiPokanaAsync(user, cancellationToken);
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -275,7 +275,7 @@ public class UserService : IUserService
                 "Потребителят вече е задал парола. Ако я е забравил, нека ползва „Забравена парола“.");
         }
 
-        await IzpratiPokanaAsync(user);
+        await IzpratiPokanaAsync(user, cancellationToken);
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -449,7 +449,7 @@ public class UserService : IUserService
     /// влизат в ChangeTracker-а — изпращат се при SaveChangesAsync на
     /// извикващия, значи в същата транзакция като създаването.
     /// </summary>
-    private async Task IzpratiPokanaAsync(AppUser user)
+    private async Task IzpratiPokanaAsync(AppUser user, CancellationToken cancellationToken)
     {
         // GenerateUserTokenAsync не приема CancellationToken — токенът се
         // подписва в паметта, без обръщане към базата.
@@ -463,7 +463,7 @@ public class UserService : IUserService
             _currentUser.Email ?? "Администратор",
             SecurityDefaults.InviteTokenLifespan);
 
-        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         _audit.Add(
             AuditActions.UserInvited,

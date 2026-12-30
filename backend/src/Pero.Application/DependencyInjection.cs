@@ -8,6 +8,7 @@ using Pero.Application.Seo;
 using Pero.Application.Account;
 using Pero.Application.Carts;
 using Pero.Application.Checkout;
+using Pero.Application.Email;
 using Pero.Application.Exports;
 using Pero.Application.Feeds;
 using Pero.Application.Imports;
@@ -90,6 +91,10 @@ public static class DependencyInjection
         services.AddScoped<StockLedger>();
         services.AddScoped<IOrderAdminService, OrderAdminService>();
         services.AddScoped<IStockService, StockService>();
+
+        // Писмата от екрана „Маркетинг“ и PDF товарителницата (задача „Поръчки“).
+        services.AddScoped<IMarketingEmailService, MarketingEmailService>();
+        services.AddScoped<IWaybillService, WaybillService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

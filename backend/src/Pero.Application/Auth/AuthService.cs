@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Carts;
@@ -306,7 +306,7 @@ public class AuthService : IAuthService
         await RevokeAllForUserAsync(user.Id, sega, cancellationToken, tekushtHash);
 
         var pismo = EmailTemplates.PasswordChanged(sega, null);
-        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         _audit.Add(
             AuditActions.PasswordChanged,
@@ -352,7 +352,7 @@ public class AuthService : IAuthService
             vrazka,
             SecurityDefaults.PasswordResetTokenLifespan);
 
-        _emails.Enqueue(user.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         _audit.Add(
             AuditActions.PasswordResetRequested,
@@ -483,7 +483,7 @@ public class AuthService : IAuthService
         await RevokeAllForUserAsync(user.Id, sega, cancellationToken);
 
         var pismo = EmailTemplates.PasswordChanged(sega, null);
-        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         _audit.Add(
             AuditActions.PasswordReset,
@@ -785,7 +785,7 @@ public class AuthService : IAuthService
             vrazka,
             SecurityDefaults.EmailConfirmationTokenLifespan);
 
-        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         user.EmailConfirmationSentAt = sega;
 

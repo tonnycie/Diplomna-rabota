@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -85,6 +85,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public DbSet<OutboxEmail> EmailOutbox => Set<OutboxEmail>();
+
+    public DbSet<EmailSetting> EmailSettings => Set<EmailSetting>();
 
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
 

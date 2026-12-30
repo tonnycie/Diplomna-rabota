@@ -1,0 +1,173 @@
+/*
+  Календарчето „от–до“ (Етап 6) и чипчетата на филтрите с ✕.
+
+  Диалогът е по модела на търсачката (`TarsachkaNaProdukti.css`): модален,
+  центриран, със затъмнен фон. Тук са само решетката и дните.
+*/
+
+/* --- Чипчето на избран филтър: бутончето + ✕ до него --------------------- */
+
+.kal-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.kal-chip > .por-sp__filtar {
+  padding-right: 30px;
+  cursor: pointer;
+}
+
+.kal-chip__mahni {
+  position: absolute;
+  right: 4px;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kal-chip__mahni:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Бутончетата-филтри са бутони, не полета: курсорът да го казва. Периодът
+   „2.12.2026 – 8.12.2026“ стои на ЕДИН ред — пренесен, чипчето се чупи. */
+button.por-sp__filtar {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* --- Диалогът -------------------------------------------------------------- */
+
+.kal {
+  width: min(340px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.kal::backdrop {
+  background: rgb(20 20 19 / 35%);
+}
+
+.kal__glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.kal__mesec {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.kal__godina {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.kal__strelka {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kal__strelka:hover {
+  background: var(--paper);
+}
+
+/* --- Решетката -------------------------------------------------------------- */
+
+.kal__tablica {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.kal__den-ime {
+  padding: 4px 0;
+  color: var(--ink2);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.kal__kletka {
+  padding: 1px;
+  text-align: center;
+}
+
+.kal__den {
+  width: 38px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.kal__den:hover {
+  background: var(--paper);
+}
+
+.kal__den:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
+/* Дните между двата края — мек фон; самите краища — плътни. */
+.kal__den--vatre {
+  border-radius: 0;
+  background: var(--paper);
+}
+
+.kal__den--kray {
+  background: var(--gold-dark);
+  color: var(--white);
+  font-weight: 600;
+}
+
+.kal__den--kray:hover {
+  background: var(--gold-dark);
+}
+
+/* --- Дъното ------------------------------------------------------------------ */
+
+.kal__sastoyanie {
+  min-height: 1.4em;
+  margin: 10px 0;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+
+.kal__dolu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

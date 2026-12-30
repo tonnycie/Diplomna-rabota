@@ -18,16 +18,12 @@ public readonly record struct SastoyanieFakti(
     string? Prichina);
 
 /// <summary>
-/// Писмата при смяна на състоянието (Етап 13, Р152).
+/// Писмата при смяна на състоянието (Етап 13; Р233 отмени Р152).
 ///
-/// Три писма, не едно с променлив текст: „приехме я“, „тръгна“ и „отказахме я“
-/// са различни новини и клиентът ги чете в различно настроение. Едно писмо с
-/// подменено изречение рано или късно казва „Благодарим за поръчката!“ над
-/// съобщение за отказ.
-///
-/// Доставката и връщането МЪЛЧАТ. Писмо „получихте пратката си“ е шум —
-/// клиентът го знае по-добре от магазина; връщането пък се случва, след като
-/// той сам се е обадил или е върнал пратката.
+/// Пет писма, не едно с променлив текст: „приехме я“, „тръгна“, „доставена
+/// е“, „отказахме я“ и „отбелязано е връщане“ са различни новини и клиентът
+/// ги чете в различно настроение. Едно писмо с подменено изречение рано или
+/// късно казва „Благодарим за поръчката!“ над съобщение за отказ.
 ///
 /// Рамката и цветовете идват от `OrderEmail`, за да няма два магазина в една
 /// пощенска кутия.
@@ -38,7 +34,11 @@ public static class OrderStatusEmail
 
     public const string ShippedKind = "order.shipped";
 
+    public const string DeliveredKind = "order.delivered";
+
     public const string CancelledKind = "order.cancelled";
+
+    public const string ReturnedKind = "order.returned";
 
     /// <summary>
     /// Писмото за това състояние, или `null`, когато състоянието мълчи.
@@ -46,13 +46,15 @@ public static class OrderStatusEmail
     /// Решението „праща ли се писмо“ живее в `OrderWorkflow.PrashtaLiPismo`;
     /// тук е само съдържанието. Но проверката се повтаря и тук нарочно: услуга,
     /// която извика този метод без да пита правилото, трябва да получи `null`,
-    /// а не писмо „поръчката е доставена“.
+    /// а не измислено писмо.
     /// </summary>
     public static EmailContent? Za(string sastoyanie, SastoyanieFakti fakti) => sastoyanie switch
     {
         OrderStatus.Prieta => Prieta(fakti),
         OrderStatus.Izpratena => Izpratena(fakti),
+        OrderStatus.Dostavena => Dostavena(fakti),
         OrderStatus.Otkazana => Otkazana(fakti),
+        OrderStatus.Vrasteno => Vrasteno(fakti),
         _ => null,
     };
 
@@ -187,6 +189,47 @@ public static class OrderStatusEmail
             """;
     }
 
+    // --- Доставена (Р233) -------------------------------------------------------
+
+    /// <summary>
+    /// Кратко е нарочно: новината клиентът я знае — държи кутията в ръце.
+    /// Писмото е закачалката за 14-те дни право на връщане.
+    /// </summary>
+    private static EmailContent Dostavena(SastoyanieFakti fakti)
+    {
+        var zaglavie = $"Поръчка {fakti.Nomer} е доставена";
+
+        var html = OrderEmail.Stranica(zaglavie, $"""
+            <p style="{OrderEmail.Paragraf()}">
+              Здравей, {OrderEmail.Escape(fakti.Ime)}!
+            </p>
+
+            <p style="{OrderEmail.Paragraf()}">
+              Поръчка {OrderEmail.Escape(fakti.Nomer)} е отбелязана като
+              доставена. Благодарим, че избра „Перо“!
+            </p>
+
+            {Butonat(fakti.Vrazka, "Виж поръчката")}
+
+            <p style="{OrderEmail.Dreben()}">
+              Имаш 14 дни право на връщане от деня на получаването. Ако нещо не
+              е наред, отговори на това писмо или се обади на 02 123 4567.
+            </p>
+            """);
+
+        var tekst = new StringBuilder()
+            .AppendLine($"Здравей, {fakti.Ime}!")
+            .AppendLine()
+            .AppendLine($"Поръчка {fakti.Nomer} е отбелязана като доставена.")
+            .AppendLine()
+            .AppendLine(fakti.Vrazka)
+            .AppendLine()
+            .AppendLine("Имаш 14 дни право на връщане от деня на получаването.")
+            .ToString();
+
+        return new EmailContent(DeliveredKind, zaglavie, html, tekst);
+    }
+
     // --- Отказана -------------------------------------------------------------
 
     private static EmailContent Otkazana(SastoyanieFakti fakti)
@@ -240,6 +283,63 @@ public static class OrderStatusEmail
             .AppendLine(fakti.Vrazka);
 
         return new EmailContent(CancelledKind, zaglavie, html, tekst.ToString());
+    }
+
+    // --- Върната (Р233) -----------------------------------------------------------
+
+    /// <summary>
+    /// Потвърждение, не новина: клиентът сам е върнал пратката. Писмото е
+    /// разписката, че магазинът го е отбелязал — и причината, ако я има.
+    /// </summary>
+    private static EmailContent Vrasteno(SastoyanieFakti fakti)
+    {
+        var zaglavie = $"По поръчка {fakti.Nomer} е отбелязано връщане";
+
+        var prichina = string.IsNullOrWhiteSpace(fakti.Prichina)
+            ? string.Empty
+            : $"""
+               <p style="{OrderEmail.Paragraf()}">
+                 Причина: {OrderEmail.Escape(fakti.Prichina)}
+               </p>
+               """;
+
+        var html = OrderEmail.Stranica(zaglavie, $"""
+            <p style="{OrderEmail.Paragraf()}">
+              Здравей, {OrderEmail.Escape(fakti.Ime)}!
+            </p>
+
+            <p style="{OrderEmail.Paragraf()}">
+              По поръчка {OrderEmail.Escape(fakti.Nomer)} е отбелязано връщане.
+            </p>
+
+            {prichina}
+
+            <p style="{OrderEmail.Dreben()}">
+              Ако връщането е с възстановяване на сумата, парите се връщат по
+              същия път, по който са дошли. Обади се на 02 123 4567, ако нещо
+              не е както го очакваш.
+            </p>
+
+            {Butonat(fakti.Vrazka, "Виж поръчката")}
+            """);
+
+        var tekst = new StringBuilder()
+            .AppendLine($"Здравей, {fakti.Ime}!")
+            .AppendLine()
+            .AppendLine($"По поръчка {fakti.Nomer} е отбелязано връщане.")
+            .AppendLine();
+
+        if (!string.IsNullOrWhiteSpace(fakti.Prichina))
+        {
+            tekst.AppendLine($"Причина: {fakti.Prichina}").AppendLine();
+        }
+
+        tekst
+            .AppendLine("Ако връщането е с възстановяване, парите се връщат по същия път.")
+            .AppendLine()
+            .AppendLine(fakti.Vrazka);
+
+        return new EmailContent(ReturnedKind, zaglavie, html, tekst.ToString());
     }
 
     // --- Общо ------------------------------------------------------------------

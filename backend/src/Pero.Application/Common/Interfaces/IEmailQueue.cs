@@ -8,6 +8,18 @@ public interface IEmailQueue
     /// следващия `SaveChangesAsync`, тоест в същата транзакция като
     /// действието, което го е породило: ако поканата не успее да се запише,
     /// имейлът за нея не се праща.
+    ///
+    /// Тук е и проверката „включен ли е видът“ (`EmailSettings`, екранът
+    /// „Маркетинг“) — това е най-тясното място: всичко, което нарежда писмо,
+    /// минава оттук, значи и масовата смяна я получава наготово. Изключен вид
+    /// значи „не нареждай“, тихо. Видовете `user.*` НЕ минават през
+    /// проверката: писмо за парола не бива да може да се изключи.
     /// </summary>
-    void Enqueue(string to, string kind, string subject, string htmlBody, string textBody);
+    Task EnqueueAsync(
+        string to,
+        string kind,
+        string subject,
+        string htmlBody,
+        string textBody,
+        CancellationToken cancellationToken = default);
 }

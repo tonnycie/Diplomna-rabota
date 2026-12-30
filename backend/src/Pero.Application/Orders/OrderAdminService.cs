@@ -61,6 +61,22 @@ public class OrderAdminService : IOrderAdminService
     {
         var zayavka = _context.Orders.AsNoTracking();
 
+        // Кошчето е скриване (Р232): всичко по подразбиране го ИЗКЛЮЧВА, а
+        // табът „Кошче“ показва само него. Трето състояние няма — поръчка или
+        // се вижда навсякъде, или никъде.
+        zayavka = filtri.Trashed
+            ? zayavka.Where(red => red.TrashedAt != null)
+            : zayavka.Where(red => red.TrashedAt == null);
+
+        if (!string.IsNullOrWhiteSpace(filtri.Email))
+        {
+            // ТОЧНО съвпадение, не LIKE: филтърът „Клиент“ вече е избрал
+            // човека и „ivan@” не бива да закачи „ivan@drugade“.
+            var imeyl = filtri.Email.Trim();
+
+            zayavka = zayavka.Where(red => red.Email == imeyl);
+        }
+
         if (!string.IsNullOrWhiteSpace(filtri.Tarsene))
         {
             var tarsene = filtri.Tarsene.Trim();
@@ -114,8 +130,18 @@ public class OrderAdminService : IOrderAdminService
         var stranica = Math.Max(filtri.Page, 1);
         var golemina = Math.Clamp(filtri.PageSize, 1, 200);
 
-        var redove = await zayavka
-            .OrderByDescending(red => red.CreatedAt)
+        // Невалидно поле значи подразбирането, не грешка: подредбата е
+        // удобство на екрана, а екран, който пада заради стар запазен изглед,
+        // е по-лош от екран с подразбиране.
+        var podredena = (filtri.Sort, filtri.Desc) switch
+        {
+            (OrderSortFields.Total, true) => zayavka.OrderByDescending(red => red.Total),
+            (OrderSortFields.Total, false) => zayavka.OrderBy(red => red.Total),
+            (OrderSortFields.CreatedAt, false) => zayavka.OrderBy(red => red.CreatedAt),
+            _ => zayavka.OrderByDescending(red => red.CreatedAt),
+        };
+
+        var redove = await podredena
             .Skip((stranica - 1) * golemina)
             .Take(golemina)
             .Select(red => new OrderAdminRow(
@@ -131,10 +157,119 @@ public class OrderAdminService : IOrderAdminService
                 red.PaymentName,
                 red.Total,
                 red.Items.Count,
-                red.TrackingNumber))
+                red.TrackingNumber,
+                red.City,
+                red.Street,
+                red.PostalCode,
+                red.OfficeLabel,
+                // В СЪЩАТА заявка, не ред по ред (N+1): подзаявката се
+                // превежда в корелиран COUNT и страницата остава една заявка.
+                _context.Orders.Count(druga =>
+                    druga.Email == red.Email
+                    && druga.Status != OrderStatus.Otkazana
+                    && druga.TrashedAt == null),
+                red.TrashedAt != null))
             .ToListAsync(cancellationToken);
 
         return new OrderAdminPage(redove, obshto, stranica, golemina);
+    }
+
+    /// <summary>
+    /// Един GROUP BY за всички числа, не осем заявки: отделните броения
+    /// виждат базата в различни мигове и сборът им може да не излезе.
+    /// </summary>
+    public async Task<OrderAdminCounts> CountsAsync(CancellationToken cancellationToken = default)
+    {
+        var grupi = await _context.Orders
+            .AsNoTracking()
+            .GroupBy(red => new { red.Status, VKoshcheto = red.TrashedAt != null })
+            .Select(grupa => new
+            {
+                grupa.Key.Status,
+                grupa.Key.VKoshcheto,
+                Broy = grupa.Count(),
+            })
+            .ToListAsync(cancellationToken);
+
+        int Broy(string status) => grupi
+            .Where(red => !red.VKoshcheto && red.Status == status)
+            .Sum(red => red.Broy);
+
+        var vKoshcheto = grupi.Where(red => red.VKoshcheto).Sum(red => red.Broy);
+
+        return new OrderAdminCounts(
+            All: grupi.Where(red => !red.VKoshcheto).Sum(red => red.Broy),
+            New: Broy(OrderStatus.Nova),
+            Accepted: Broy(OrderStatus.Prieta),
+            Shipped: Broy(OrderStatus.Izpratena),
+            Delivered: Broy(OrderStatus.Dostavena),
+            Cancelled: Broy(OrderStatus.Otkazana),
+            Returned: Broy(OrderStatus.Vrasteno),
+            Trashed: vKoshcheto);
+    }
+
+    /// <summary>
+    /// DISTINCT по имейл от САМИТЕ поръчки (решение 6): така попъпът хваща и
+    /// гостите, които нямат профил. Името е от най-новата поръчка — човекът
+    /// може да се е преименувал, а старото име само обърква търсещия.
+    /// </summary>
+    public async Task<IReadOnlyList<OrderCustomerRow>> CustomersAsync(
+        string q,
+        CancellationToken cancellationToken = default)
+    {
+        var duma = q.Trim();
+
+        if (duma.Length == 0)
+        {
+            return [];
+        }
+
+        // Групите първо, имената после: „първият ред на групата по дата“ не
+        // се превежда в SQL, а подзаявка на всеки от десетте реда е излишна.
+        var grupi = await _context.Orders
+            .AsNoTracking()
+            .Where(red => red.TrashedAt == null
+                && (EF.Functions.Like(red.CustomerName, $"%{duma}%")
+                    || EF.Functions.Like(red.Email, $"%{duma}%")))
+            .GroupBy(red => red.Email)
+            .Select(grupa => new
+            {
+                Email = grupa.Key,
+
+                // По правилото на „Купувал“ (Р234), за да съвпада с колоната.
+                Orders = grupa.Count(red => red.Status != OrderStatus.Otkazana),
+                Posledna = grupa.Max(red => red.CreatedAt),
+            })
+            .OrderByDescending(red => red.Orders)
+            .ThenBy(red => red.Email)
+            .Take(10)
+            .ToListAsync(cancellationToken);
+
+        if (grupi.Count == 0)
+        {
+            return [];
+        }
+
+        var imeyli = grupi.Select(red => red.Email).ToList();
+
+        var imena = await _context.Orders
+            .AsNoTracking()
+            .Where(red => red.TrashedAt == null && imeyli.Contains(red.Email))
+            .Select(red => new { red.Email, red.CustomerName, red.CreatedAt })
+            .ToListAsync(cancellationToken);
+
+        return grupi
+            .Select(grupa => new OrderCustomerRow(
+                // Името от НАЙ-НОВАТА поръчка: човекът може да се е преименувал,
+                // а старото име само обърква търсещия.
+                imena
+                    .Where(red => red.Email == grupa.Email)
+                    .OrderByDescending(red => red.CreatedAt)
+                    .First()
+                    .CustomerName,
+                grupa.Email,
+                grupa.Orders))
+            .ToList();
     }
 
     // --- Детайл ---------------------------------------------------------------
@@ -337,7 +472,245 @@ public class OrderAdminService : IOrderAdminService
             : Result<bool>.Failure(izhod.Code ?? "order.not_found", izhod.Error ?? string.Empty);
     }
 
+    // --- Масови действия (Етап 2) ---------------------------------------------------
+
+    public async Task<Result<BulkOrderResult>> TrashAsync(
+        BulkOrderIdsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (ProveriIds(request.Ids) is { } greshka)
+        {
+            return Result<BulkOrderResult>.Failure(greshka.Kod, greshka.Tekst);
+        }
+
+        var iskani = request.Ids.Distinct().ToList();
+
+        var porachki = await _context.Orders
+            .Where(red => iskani.Contains(red.Id))
+            .ToListAsync(cancellationToken);
+
+        var uspeli = new List<Guid>();
+        var propusnati = NepoznatiteOt(iskani, porachki);
+
+        foreach (var porachka in porachki)
+        {
+            if (porachka.TrashedAt != null)
+            {
+                propusnati.Add(new BulkOrderSkipped(
+                    porachka.Id,
+                    porachka.Number,
+                    "Вече е в кошчето."));
+
+                continue;
+            }
+
+            // Само скриване (Р232): статусът, складът и писмата не се пипат.
+            porachka.TrashedAt = _clock.Now;
+
+            // Историята на поръчката пази само статусни преходи (from → to),
+            // а тук статус не се сменя — затова следата е в одитния дневник.
+            _dnevnik.Add(
+                AuditActions.OrderTrashed,
+                Order.AuditType,
+                porachka.Id.ToString(),
+                new { porachka.Number },
+                _tekusht.UserId,
+                _tekusht.Email);
+
+            uspeli.Add(porachka.Id);
+        }
+
+        // Един запис за всички: преместването не може да падне наполовина.
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<BulkOrderResult>.Success(new BulkOrderResult(uspeli, propusnati));
+    }
+
+    public async Task<Result<BulkOrderResult>> RestoreAsync(
+        BulkOrderIdsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (ProveriIds(request.Ids) is { } greshka)
+        {
+            return Result<BulkOrderResult>.Failure(greshka.Kod, greshka.Tekst);
+        }
+
+        var iskani = request.Ids.Distinct().ToList();
+
+        var porachki = await _context.Orders
+            .Where(red => iskani.Contains(red.Id))
+            .ToListAsync(cancellationToken);
+
+        var uspeli = new List<Guid>();
+        var propusnati = NepoznatiteOt(iskani, porachki);
+
+        foreach (var porachka in porachki)
+        {
+            if (porachka.TrashedAt is null)
+            {
+                propusnati.Add(new BulkOrderSkipped(
+                    porachka.Id,
+                    porachka.Number,
+                    "Не е в кошчето."));
+
+                continue;
+            }
+
+            // Връща се В СТАТУСА си: кошчето не го е пипало, значи няма какво
+            // да се възстановява освен видимостта.
+            porachka.TrashedAt = null;
+
+            _dnevnik.Add(
+                AuditActions.OrderRestored,
+                Order.AuditType,
+                porachka.Id.ToString(),
+                new { porachka.Number },
+                _tekusht.UserId,
+                _tekusht.Email);
+
+            uspeli.Add(porachka.Id);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<BulkOrderResult>.Success(new BulkOrderResult(uspeli, propusnati));
+    }
+
+    public async Task<Result<BulkOrderResult>> BulkStatusAsync(
+        BulkOrderStatusRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (ProveriIds(request.Ids) is { } greshka)
+        {
+            return Result<BulkOrderResult>.Failure(greshka.Kod, greshka.Tekst);
+        }
+
+        if (!OrderStatus.Vsichki.Contains(request.Status, StringComparer.Ordinal))
+        {
+            return Result<BulkOrderResult>.Failure(
+                "order.invalid_transition",
+                "Непознато състояние.");
+        }
+
+        // Двете не са масови НАРОЧНО (решение 3): „Изпратена“ иска
+        // товарителница на всяка поръчка (Р128), „Върната“ — причина към
+        // конкретната. Отказът е на цялата заявка, не per-order: менюто не
+        // бива изобщо да ги предлага, значи такава заявка е грешка на клиента.
+        if (request.Status is OrderStatus.Izpratena or OrderStatus.Vrasteno)
+        {
+            return Result<BulkOrderResult>.Failure(
+                "order.bulk_status_not_allowed",
+                request.Status == OrderStatus.Izpratena
+                    ? "„Изпратена“ се отбелязва поръчка по поръчка — всяка иска своя товарителница."
+                    : "„Върната“ се отбелязва поръчка по поръчка — връщането иска причина към конкретната.");
+        }
+
+        var iskani = request.Ids.Distinct().ToList();
+
+        // Номерата се вземат отпред наведнъж: причината за пропуснат ред
+        // трябва да изписва „№…“, а ядрото на прехода не ги връща.
+        var pozanti = await _context.Orders
+            .AsNoTracking()
+            .Where(red => iskani.Contains(red.Id))
+            .Select(red => new { red.Id, red.Number })
+            .ToDictionaryAsync(red => red.Id, red => red.Number, cancellationToken);
+
+        var uspeli = new List<Guid>();
+        var propusnati = new List<BulkOrderSkipped>();
+
+        foreach (var id in iskani)
+        {
+            if (!pozanti.TryGetValue(id, out var nomer))
+            {
+                propusnati.Add(new BulkOrderSkipped(id, "—", "Няма такава поръчка."));
+
+                continue;
+            }
+
+            // Per-order през СЪЩОТО ядро като единичната смяна: складът,
+            // историята, писмата и одитът се случват както при нея. Никакво
+            // заобикаляне на Р128 — затова и отказите са със същите причини.
+            var izhod = await PrehodAsync(
+                id,
+                request.Status,
+                request.Note,
+                poIskaneNaKlienta: false,
+                cancellationToken);
+
+            if (izhod.Succeeded)
+            {
+                uspeli.Add(id);
+            }
+            else
+            {
+                propusnati.Add(new BulkOrderSkipped(
+                    id,
+                    nomer,
+                    izhod.Error ?? "Преходът не е разрешен."));
+            }
+        }
+
+        return Result<BulkOrderResult>.Success(new BulkOrderResult(uspeli, propusnati));
+    }
+
+    private readonly record struct IdGreshka(string Kod, string Tekst);
+
+    /// <summary>Празен списък е 400: заявка „за нищо“ е грешка на екрана.</summary>
+    private static IdGreshka? ProveriIds(IReadOnlyList<Guid>? ids)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return new IdGreshka("order.bulk_empty", "Избери поне една поръчка.");
+        }
+
+        if (ids.Count > 200)
+        {
+            return new IdGreshka(
+                "order.bulk_too_many",
+                "Най-много 200 поръчки наведнъж — колкото е и най-дългата страница.");
+        }
+
+        return null;
+    }
+
+    /// <summary>Непознатите ид-та — пропуснати, не грешка: колега може да е изтрил.</summary>
+    private static List<BulkOrderSkipped> NepoznatiteOt(
+        IReadOnlyList<Guid> iskani,
+        IReadOnlyList<Order> namereni)
+    {
+        var ima = namereni.Select(red => red.Id).ToHashSet();
+
+        return iskani
+            .Where(id => !ima.Contains(id))
+            .Select(id => new BulkOrderSkipped(id, "—", "Няма такава поръчка."))
+            .ToList();
+    }
+
     // --- Общият път на прехода -----------------------------------------------------
+
+    /// <summary>
+    /// Единичната смяна: ядрото плюс целия детайл за екрана. Масовата вика
+    /// само ядрото — тя показва списък, не детайл.
+    /// </summary>
+    private async Task<Result<OrderAdminDetail>> SmeniSastoyanieAsync(
+        Guid id,
+        string kam,
+        string? belezhka,
+        bool poIskaneNaKlienta,
+        CancellationToken cancellationToken)
+    {
+        var izhod = await PrehodAsync(id, kam, belezhka, poIskaneNaKlienta, cancellationToken);
+
+        if (!izhod.Succeeded)
+        {
+            return Result<OrderAdminDetail>.Failure(
+                izhod.Code ?? "order.invalid_transition",
+                izhod.Error ?? string.Empty);
+        }
+
+        return Result<OrderAdminDetail>.Success(
+            await IzgledAsync(izhod.Value!, cancellationToken));
+    }
 
     /// <summary>
     /// Проверява правилото, записва реда в дневника, връща наличността — в
@@ -346,7 +719,7 @@ public class OrderAdminService : IOrderAdminService
     /// Редът е нарочен: проверката е първа и е пълна, защото половин преход
     /// (сменено състояние без върната наличност) е по-лош от никакъв.
     /// </summary>
-    private async Task<Result<OrderAdminDetail>> SmeniSastoyanieAsync(
+    private async Task<Result<Order>> PrehodAsync(
         Guid id,
         string kam,
         string? belezhka,
@@ -359,12 +732,21 @@ public class OrderAdminService : IOrderAdminService
 
         if (porachka is null)
         {
-            return Result<OrderAdminDetail>.Failure("order.not_found", "Няма такава поръчка.");
+            return Result<Order>.Failure("order.not_found", "Няма такава поръчка.");
+        }
+
+        // Поръчка в кошчето не се обработва: тя не се вижда никъде и смяна
+        // „на сляпо“ би пратила писмо за документ, който никой не гледа.
+        if (porachka.TrashedAt != null)
+        {
+            return Result<Order>.Failure(
+                "order.trashed",
+                "Поръчката е в кошчето. Първо я върни оттам.");
         }
 
         if (!OrderStatus.Vsichki.Contains(kam, StringComparer.Ordinal))
         {
-            return Result<OrderAdminDetail>.Failure(
+            return Result<Order>.Failure(
                 "order.invalid_transition",
                 "Непознато състояние.");
         }
@@ -377,7 +759,7 @@ public class OrderAdminService : IOrderAdminService
 
         if (!izhod.Mozhe)
         {
-            return Result<OrderAdminDetail>.Failure(izhod.Kod, izhod.Saobshtenie);
+            return Result<Order>.Failure(izhod.Kod, izhod.Saobshtenie);
         }
 
         var ot = porachka.Status;
@@ -404,7 +786,7 @@ public class OrderAdminService : IOrderAdminService
 
         if (smeneni == 0)
         {
-            return Result<OrderAdminDetail>.Failure(
+            return Result<Order>.Failure(
                 "order.invalid_transition",
                 "Състоянието на поръчката вече е сменено. Презареди страницата.");
         }
@@ -446,7 +828,7 @@ public class OrderAdminService : IOrderAdminService
 
         if (izhod.PrashtaPismo)
         {
-            await PuskaPismoAsync(porachka, kam, cancellationToken);
+            await PuskaPismoAsync(porachka, kam, belezhka, cancellationToken);
         }
 
         _dnevnik.Add(
@@ -460,7 +842,7 @@ public class OrderAdminService : IOrderAdminService
         await _context.SaveChangesAsync(cancellationToken);
         await tranzakciya.CommitAsync(cancellationToken);
 
-        return Result<OrderAdminDetail>.Success(await IzgledAsync(porachka, cancellationToken));
+        return Result<Order>.Success(porachka);
     }
 
     /// <summary>
@@ -474,6 +856,7 @@ public class OrderAdminService : IOrderAdminService
     private async Task PuskaPismoAsync(
         Order porachka,
         string kam,
+        string? belezhka,
         CancellationToken cancellationToken)
     {
         var shablon = await _context.SiteSettings
@@ -482,20 +865,30 @@ public class OrderAdminService : IOrderAdminService
             .Select(red => red.Value)
             .FirstOrDefaultAsync(cancellationToken);
 
+        // Бележката на САМИЯ преход, не `CancelReason` от поръчката: при
+        // връщане причината е в бележката, а полето пази само отказа.
+        var prichina = string.IsNullOrWhiteSpace(belezhka) ? null : belezhka.Trim();
+
         var pismo = OrderStatusEmail.Za(kam, new SastoyanieFakti(
             porachka.Number,
             porachka.CustomerName,
             _urls.Order(porachka.Number, porachka.AccessToken),
             porachka.TrackingNumber,
             ShopSettingKeys.Prosledyavane(shablon, porachka.TrackingNumber),
-            porachka.CancelReason));
+            prichina));
 
         if (pismo is null)
         {
             return;
         }
 
-        _pisma.Enqueue(porachka.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _pisma.EnqueueAsync(
+            porachka.Email,
+            pismo.Kind,
+            pismo.Subject,
+            pismo.HtmlBody,
+            pismo.TextBody,
+            cancellationToken);
     }
 
     /// <summary>
@@ -583,6 +976,15 @@ public class OrderAdminService : IOrderAdminService
                 red.EngravingPrice))
             .ToList();
 
+        // Броят за „Купувал“ — по правилото Р234, както в списъка.
+        var broyNaKlienta = await _context.Orders
+            .AsNoTracking()
+            .CountAsync(
+                red => red.Email == porachka.Email
+                    && red.Status != OrderStatus.Otkazana
+                    && red.TrashedAt == null,
+                cancellationToken);
+
         return new OrderAdminDetail(
             new OrderAdminRow(
                 porachka.Id,
@@ -597,7 +999,13 @@ public class OrderAdminService : IOrderAdminService
                 porachka.PaymentName,
                 porachka.Total,
                 redove.Count,
-                porachka.TrackingNumber),
+                porachka.TrackingNumber,
+                porachka.City,
+                porachka.Street,
+                porachka.PostalCode,
+                porachka.OfficeLabel,
+                broyNaKlienta,
+                porachka.TrashedAt != null),
             redove,
             new OrderAdminSumi(
                 porachka.Subtotal,

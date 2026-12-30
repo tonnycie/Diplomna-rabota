@@ -17,7 +17,7 @@ namespace Pero.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1479,6 +1479,20 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.ToTable("CustomerAddresses", (string)null);
                 });
 
+            modelBuilder.Entity("Pero.Domain.Email.EmailSetting", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Kind");
+
+                    b.ToTable("EmailSettings", (string)null);
+                });
+
             modelBuilder.Entity("Pero.Domain.Email.OutboxEmail", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2383,6 +2397,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<DateTimeOffset?>("TrashedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -2417,6 +2434,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.HasIndex("PaymentMethodId");
 
                     b.HasIndex("ShippingMethodId");
+
+                    b.HasIndex("TrashedAt");
 
                     b.HasIndex("UserId");
 

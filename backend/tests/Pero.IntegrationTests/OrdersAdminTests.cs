@@ -453,13 +453,11 @@ public class OrdersAdminTests
     // --- Писмата при смяна на състоянието -------------------------------------------
 
     /// <summary>
-    /// Критерий 12: приемането и изпращането пращат писмо, доставката МЪЛЧИ.
-    ///
-    /// Мълчанието е решението (Р152): писмо „получихте пратката си“ е шум,
-    /// защото клиентът го знае по-добре от магазина.
+    /// Критерий 3 на задачата „Поръчки“ (Р233, отменя Р152): ВСЕКИ преход
+    /// праща писмо — приемане, изпращане, доставка и връщане.
     /// </summary>
     [Fact]
-    public async Task Priemaneto_i_izprashtaneto_prashtat_pismo_dostavkata_malchi()
+    public async Task Vseki_prehod_prashta_pismo()
     {
         var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
         var napravena = await PorachayAsync();
@@ -486,7 +484,14 @@ public class OrdersAdminTests
 
         var sledDostavka = await PismaAsync(napravena.Email);
 
-        Assert.Equal(sledIzprashtane.Count, sledDostavka.Count);
+        Assert.Contains("order.delivered", sledDostavka);
+        Assert.Equal(sledIzprashtane.Count + 1, sledDostavka.Count);
+
+        await PrehodAsync(admin, napravena.Id, OrderStatus.Vrasteno, "Върната от офиса.");
+
+        var sledVrashtane = await PismaAsync(napravena.Email);
+
+        Assert.Contains("order.returned", sledVrashtane);
     }
 
     [Fact]

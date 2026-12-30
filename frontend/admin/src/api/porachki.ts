@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, predayNaBrauzara, svaliFayl } from './client';
 
 /** Състоянието на СТОКАТА — докъде е стигнала поръчката. */
 export const SASTOYANIYA = {
@@ -75,6 +75,35 @@ export interface OrderRow {
   items: number;
 
   trackingNumber: string | null;
+
+  /** Адресът на доставката — за колоните „Фактуриране“ и „Доставка до“. */
+  city: string | null;
+  street: string | null;
+  postalCode: string | null;
+  officeLabel: string | null;
+
+  /** Броят поръчки на същия имейл, без „Отказана“ и без кошчето (Р234). */
+  customerOrdersCount: number;
+
+  /** В кошчето ли е (Р232). */
+  trashed: boolean;
+}
+
+/**
+ * Категорията на купувача (Р234). Английските кодове идват от
+ * `CustomerCategory` в домейна; екранът ги превежда тук.
+ */
+export const KATEGORII_NA_KUPUVACHA: Record<string, string> = {
+  New: 'нов',
+  Returning: 'връщащ се',
+  Regular: 'редовен',
+};
+
+/** „редовен · 7“ — колоната „Купувал“. Праговете са на сървъра: 1 / 2–4 / ≥5. */
+export function kupuval(broy: number): string {
+  const kategoriya = broy <= 1 ? 'New' : broy <= 4 ? 'Returning' : 'Regular';
+
+  return `${KATEGORII_NA_KUPUVACHA[kategoriya]} · ${broy}`;
 }
 
 export interface OrderPage {
@@ -204,8 +233,20 @@ export interface OrderFilters {
   status?: string;
   paymentState?: string;
   shippingCode?: string;
+
+  /** ТОЧЕН имейл — филтърът „Клиент“ (хваща и гости). */
+  email?: string;
+
+  /** Истина показва САМО кошчето (Р232); иначе то е скрито отвсякъде. */
+  trashed?: boolean;
+
   from?: string;
   to?: string;
+
+  /** `createdAt` (подразбиране) или `total` — подредбата е на сървъра. */
+  sort?: string | null;
+  desc?: boolean;
+
   page?: number;
   pageSize?: number;
 }
@@ -217,13 +258,103 @@ export function vzemiPorachki(filtri: OrderFilters): Promise<OrderPage> {
   if (filtri.status) parametri.set('status', filtri.status);
   if (filtri.paymentState) parametri.set('paymentState', filtri.paymentState);
   if (filtri.shippingCode) parametri.set('shippingCode', filtri.shippingCode);
+  if (filtri.email) parametri.set('email', filtri.email);
+  if (filtri.trashed) parametri.set('trashed', 'true');
   if (filtri.from) parametri.set('from', filtri.from);
   if (filtri.to) parametri.set('to', filtri.to);
+
+  if (filtri.sort) {
+    parametri.set('sort', filtri.sort);
+    parametri.set('desc', String(filtri.desc ?? false));
+  }
 
   parametri.set('page', String(filtri.page ?? 1));
   parametri.set('pageSize', String(filtri.pageSize ?? 50));
 
   return api.get<OrderPage>(`/api/orders/admin?${parametri.toString()}`);
+}
+
+/**
+ * Броячите на табовете. `all` е всичко БЕЗ кошчето, както при продуктите:
+ * „Всички (300)“ трябва да отваря точно триста реда.
+ */
+export interface OrderCounts {
+  all: number;
+  new: number;
+  accepted: number;
+  shipped: number;
+  delivered: number;
+  cancelled: number;
+  returned: number;
+  trashed: number;
+}
+
+export function vzemiBroyachiPorachki(): Promise<OrderCounts> {
+  return api.get<OrderCounts>('/api/orders/admin/counts');
+}
+
+/** Ред от попъпа „Клиент“: DISTINCT по имейл от самите поръчки (хваща гости). */
+export interface OrderCustomerRow {
+  name: string;
+  email: string;
+
+  /** По правилото на „Купувал“: без „Отказана“, без кошчето. */
+  orders: number;
+}
+
+export function tarsiKlienti(q: string): Promise<OrderCustomerRow[]> {
+  return api.get<OrderCustomerRow[]>(
+    `/api/orders/admin/customers?q=${encodeURIComponent(q)}`,
+  );
+}
+
+// --- Масовите действия (Етап 2) ------------------------------------------------
+
+export interface BulkOrderSkipped {
+  id: string;
+  number: string;
+
+  /** Човешката причина — изписва се в отчета „Пропуснати: …“. */
+  reason: string;
+}
+
+/** Частичният успех е очакван изход, не грешка. */
+export interface BulkOrderResult {
+  succeeded: string[];
+  skipped: BulkOrderSkipped[];
+}
+
+export function masovoVKoshcheto(ids: string[]): Promise<BulkOrderResult> {
+  return api.post<BulkOrderResult>('/api/orders/admin/bulk/trash', { ids });
+}
+
+export function masovoOtKoshcheto(ids: string[]): Promise<BulkOrderResult> {
+  return api.post<BulkOrderResult>('/api/orders/admin/bulk/restore', { ids });
+}
+
+export function masovoSastoyanie(
+  ids: string[],
+  status: string,
+  note?: string | null,
+): Promise<BulkOrderResult> {
+  return api.post<BulkOrderResult>('/api/orders/admin/bulk/status', {
+    ids,
+    status,
+    note: note ?? null,
+  });
+}
+
+/**
+ * Товарителницата (Р235): тегли се С АВТОРИЗАЦИЯ като blob и се предава на
+ * браузъра — гол `<a href>` към API-то няма как да носи токена.
+ */
+export async function svaliTovaritelnica(id: string): Promise<void> {
+  predayNaBrauzara(await svaliFayl(`/api/orders/admin/${id}/waybill`));
+}
+
+/** „1 поръчка“, иначе „N поръчки“ — броячът над таблицата. */
+export function broyPorachki(broy: number): string {
+  return broy === 1 ? '1 поръчка' : `${broy} поръчки`;
 }
 
 export function vzemiPorachka(id: string): Promise<OrderDetail> {

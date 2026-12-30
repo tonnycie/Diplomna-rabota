@@ -120,6 +120,9 @@ const SeoNastroykiPage = lazy(() =>
 const PrenasochvaniyaPage = lazy(() =>
   import('./pages/PrenasochvaniyaPage').then((modul) => ({ default: modul.PrenasochvaniyaPage })),
 );
+const MarketingImeyliPage = lazy(() =>
+  import('./pages/MarketingImeyliPage').then((modul) => ({ default: modul.MarketingImeyliPage })),
+);
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -456,6 +459,17 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
             <KuponiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Писмата на магазина (решение 11). Ролите са като на съседите:
+        // администратор + управител — редакторът не вижда поръчките, значи и
+        // писмата им.
+        path: 'marketing/imeyli',
+        element: (
+          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+            <MarketingImeyliPage />
           </ProtectedRoute>
         ),
       },

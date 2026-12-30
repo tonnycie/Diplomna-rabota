@@ -4,11 +4,10 @@ using Pero.Domain.Orders;
 namespace Pero.UnitTests.Email;
 
 /// <summary>
-/// Писмата при смяна на състоянието (Р152).
-///
-/// Най-важното, което тези тестове пазят, е МЪЛЧАНИЕТО: доставката и
-/// връщането не пращат писмо. Писмо „получихте пратката си“ е шум, защото
-/// клиентът го знае по-добре от магазина.
+/// Писмата при смяна на състоянието (Р233, отмени Р152): клиентът узнава за
+/// ВСЯКА смяна, затова всяко от петте състояния след „Нова“ има писмо — а
+/// тестовете пазят двете места (правилото и съдържанието) да казват едно и
+/// също.
 /// </summary>
 public class OrderStatusEmailTests
 {
@@ -29,8 +28,10 @@ public class OrderStatusEmailTests
     [Theory]
     [InlineData(OrderStatus.Prieta, OrderStatusEmail.AcceptedKind)]
     [InlineData(OrderStatus.Izpratena, OrderStatusEmail.ShippedKind)]
+    [InlineData(OrderStatus.Dostavena, OrderStatusEmail.DeliveredKind)]
     [InlineData(OrderStatus.Otkazana, OrderStatusEmail.CancelledKind)]
-    public void Trite_novini_imat_pismo(string sastoyanie, string vid)
+    [InlineData(OrderStatus.Vrasteno, OrderStatusEmail.ReturnedKind)]
+    public void Pette_novini_imat_pismo(string sastoyanie, string vid)
     {
         var pismo = OrderStatusEmail.Za(sastoyanie, Fakti());
 
@@ -38,13 +39,11 @@ public class OrderStatusEmailTests
         Assert.Equal(vid, pismo.Kind);
     }
 
-    [Theory]
-    [InlineData(OrderStatus.Dostavena)]
-    [InlineData(OrderStatus.Vrasteno)]
-    [InlineData(OrderStatus.Nova)]
-    public void Ostanalite_sastoyaniya_malchat(string sastoyanie)
+    /// <summary>Към „Нова“ преход няма — раждането си има `order.placed`.</summary>
+    [Fact]
+    public void Novata_malchi()
     {
-        Assert.Null(OrderStatusEmail.Za(sastoyanie, Fakti()));
+        Assert.Null(OrderStatusEmail.Za(OrderStatus.Nova, Fakti()));
     }
 
     /// <summary>
@@ -151,12 +150,50 @@ public class OrderStatusEmailTests
         Assert.DoesNotContain("Благодарим", pismo.HtmlBody, StringComparison.Ordinal);
     }
 
+    // --- Доставена (Р233) --------------------------------------------------------
+
+    [Fact]
+    public void Dostavenata_napomnya_za_14_te_dni()
+    {
+        var pismo = OrderStatusEmail.Za(OrderStatus.Dostavena, Fakti())!;
+
+        Assert.Contains("PERO-2026-000123", pismo.Subject, StringComparison.Ordinal);
+        Assert.Contains("доставена", pismo.Subject, StringComparison.Ordinal);
+        Assert.Contains("14 дни", pismo.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("14 дни", pismo.TextBody, StringComparison.Ordinal);
+    }
+
+    // --- Върната (Р233) ----------------------------------------------------------
+
+    [Fact]
+    public void Varnatata_kazva_prichinata_kogato_ya_ima()
+    {
+        var pismo = OrderStatusEmail.Za(
+            OrderStatus.Vrasteno,
+            Fakti(prichina: "Клиентът върна пратката от офиса."))!;
+
+        Assert.Contains("връщане", pismo.Subject, StringComparison.Ordinal);
+        Assert.Contains("Клиентът върна пратката от офиса.", pismo.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("Клиентът върна пратката от офиса.", pismo.TextBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Varnatata_bez_prichina_pak_e_palna()
+    {
+        var pismo = OrderStatusEmail.Za(OrderStatus.Vrasteno, Fakti())!;
+
+        Assert.DoesNotContain("Причина:", pismo.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("връщане", pismo.HtmlBody, StringComparison.Ordinal);
+    }
+
     // --- Общи -------------------------------------------------------------------
 
     [Theory]
     [InlineData(OrderStatus.Prieta)]
     [InlineData(OrderStatus.Izpratena)]
+    [InlineData(OrderStatus.Dostavena)]
     [InlineData(OrderStatus.Otkazana)]
+    [InlineData(OrderStatus.Vrasteno)]
     public void Vsyako_pismo_vodi_kam_porachkata(string sastoyanie)
     {
         var pismo = OrderStatusEmail.Za(sastoyanie, Fakti())!;
@@ -187,7 +224,9 @@ public class OrderStatusEmailTests
     [Theory]
     [InlineData(OrderStatus.Prieta)]
     [InlineData(OrderStatus.Izpratena)]
+    [InlineData(OrderStatus.Dostavena)]
     [InlineData(OrderStatus.Otkazana)]
+    [InlineData(OrderStatus.Vrasteno)]
     public void Vsyako_pismo_ima_i_tekstova_versiya(string sastoyanie)
     {
         var pismo = OrderStatusEmail.Za(sastoyanie, Fakti())!;

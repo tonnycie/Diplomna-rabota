@@ -89,6 +89,18 @@ export const NAVIGATION: NavItem[] = [
   // администратора, защото те важат за всяка поръчка.
   { path: '/kuponi', label: 'Купони', roles: [ROLES.administrator, ROLES.manager] },
 
+  // Писмата на магазина (решение 11). Администратор + управител, както
+  // купоните: кое писмо тръгва е търговско решение. Самият запис води към
+  // „Имейли“ — друго дете групата още няма.
+  {
+    path: '/marketing/imeyli',
+    label: 'Маркетинг',
+    roles: [ROLES.administrator, ROLES.manager],
+    children: [
+      { path: '/marketing/imeyli', label: 'Имейли', roles: [ROLES.administrator, ROLES.manager] },
+    ],
+  },
+
   { path: '/klienti', label: 'Клиенти', roles: [ROLES.administrator, ROLES.manager] },
   { path: '/sadarzhanie', label: 'Съдържание', roles: [ROLES.administrator, ROLES.editor] },
   { path: '/potrebiteli', label: 'Потребители', roles: [ROLES.administrator] },

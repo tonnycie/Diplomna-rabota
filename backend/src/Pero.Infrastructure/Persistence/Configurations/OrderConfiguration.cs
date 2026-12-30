@@ -67,6 +67,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(porachka => new { porachka.Status, porachka.CreatedAt });
         builder.HasIndex(porachka => porachka.CreatedAt);
 
+        // Кошчето (Р232): всяка заявка на списъка пита „в кошчето ли е“, а
+        // табът „Кошче“ пита обратното — индексът обслужва и двете.
+        builder.HasIndex(porachka => porachka.TrashedAt);
+
         // Редовете падат с поръчката: ред без поръчка няма смисъл.
         builder.HasMany(porachka => porachka.Items)
             .WithOne(red => red.Order!)
