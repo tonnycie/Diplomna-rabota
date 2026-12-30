@@ -34,6 +34,13 @@ public interface IPeroDbContext
 
     DbSet<RefreshToken> RefreshTokens { get; }
 
+    /// <summary>
+    /// Правата на ролите (задача „Потребители“, решение 8): кой ред роля коя
+    /// политика удовлетворява. Чете се от проверката на политиките (с кеш) и
+    /// от екрана „Роли“.
+    /// </summary>
+    DbSet<RolePolicy> RolePolicies { get; }
+
     DbSet<SiteSetting> SiteSettings { get; }
 
     DbSet<AuditLog> AuditLogs { get; }

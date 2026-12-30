@@ -10,13 +10,14 @@ using Pero.IntegrationTests.Infrastructure;
 namespace Pero.IntegrationTests;
 
 /// <summary>
-/// Границата между служител и клиент (Етап 9.4).
+/// Служителят и клиентът в ЕДИН списък (Р236, задача „Потребители“ — отменя
+/// границата от Етап 9.4).
 ///
-/// Клиентите живеят в същата таблица като служителите — един вход, една
-/// ротация на токена (Р88) — но нямат работа в екрана, от който
-/// администраторът кани хора и сменя роли. Тези тестове пазят границата от
-/// двете страни: че клиентът не се появява там и че не може да бъде пипнат
-/// оттам.
+/// „Всички“ в панела показва всеки профил, като WordPress: администраторът
+/// чете, изключва и сменя ролята и на клиент. Старите тестове пазеха
+/// обратното; сега пазят новото — че клиентът СЕ вижда и СЕ управлява, а
+/// безсмислените действия (покана до профил с парола) отказват по същността
+/// си, не с „няма такъв“.
 /// </summary>
 [Collection(ApiCollection.Ime)]
 public class SluzhitelIKlientTests
@@ -27,12 +28,9 @@ public class SluzhitelIKlientTests
 
     public SluzhitelIKlientTests(PeroApiFactory fabrika) => _fabrika = fabrika;
 
-    /// <summary>
-    /// Критерий 7: клиентите не са в служебния списък. Филтърът по роля не
-    /// помага — подразбирането му е „всички“, и точно то би заляло екрана.
-    /// </summary>
+    /// <summary>Критерий 2: „Всички“ показва и клиентите, с ролята им.</summary>
     [Fact]
-    public async Task Spisakat_s_potrebiteli_ne_pokazva_klienti()
+    public async Task Spisakat_s_potrebiteli_pokazva_i_klientite()
     {
         var imeyl = await RegistriraySeAsync();
         var admin = await AdminAsync();
@@ -44,8 +42,9 @@ public class SluzhitelIKlientTests
         var stranica = await otgovor.Content.ReadFromJsonAsync<StranicaTyalo>();
 
         Assert.NotNull(stranica);
-        Assert.Empty(stranica!.Items);
-        Assert.Equal(0, stranica.Total);
+        var red = Assert.Single(stranica!.Items);
+        Assert.Equal(imeyl, red.Email);
+        Assert.Equal(Roles.Customer, red.Role);
     }
 
     [Fact]
@@ -53,22 +52,21 @@ public class SluzhitelIKlientTests
     {
         var admin = await AdminAsync();
 
-        using var otgovor = await admin.GetAsync("/api/users?pageSize=50");
+        using var otgovor = await admin.GetAsync(
+            $"/api/users?search={PeroApiFactory.AdminImeyl}&pageSize=50");
 
         var stranica = await otgovor.Content.ReadFromJsonAsync<StranicaTyalo>();
 
         Assert.NotNull(stranica);
         Assert.Contains(stranica!.Items, red => red.Email == PeroApiFactory.AdminImeyl);
-        Assert.All(stranica.Items, red => Assert.Contains(red.Role, Roles.All));
     }
 
     /// <summary>
-    /// Най-важната проверка на подстъпката: администратор, който знае ид на
-    /// клиент, НЕ може да го направи управител. Отказът е същият като за
-    /// несъществуващ профил.
+    /// Ролята може да е всяка от базата (решение 2): клиент става управител
+    /// от същия екран, а смяната сваля сесиите — както при служител.
     /// </summary>
     [Fact]
-    public async Task Administratorat_ne_moje_da_napravi_klienta_upravitel()
+    public async Task Administratorat_moje_da_napravi_klienta_upravitel()
     {
         var imeyl = await RegistriraySeAsync();
         var id = await IdAsync(imeyl);
@@ -76,16 +74,14 @@ public class SluzhitelIKlientTests
 
         using var otgovor = await admin.PutAsJsonAsync(
             $"/api/users/{id}",
-            new { firstName = "Превзет", lastName = "Профил", role = Roles.Manager });
+            new { firstName = "Иван", lastName = "Иванов", role = Roles.Manager });
 
-        Assert.Equal(HttpStatusCode.NotFound, otgovor.StatusCode);
-
-        // И ролята е непокътната.
-        Assert.Equal([Roles.Customer], await RoliAsync(imeyl));
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+        Assert.Equal([Roles.Manager], await RoliAsync(imeyl));
     }
 
     [Fact]
-    public async Task Klientskiyat_profil_ne_se_chete_ot_admin_ekrana()
+    public async Task Klientskiyat_profil_se_chete_ot_admin_ekrana()
     {
         var imeyl = await RegistriraySeAsync();
         var id = await IdAsync(imeyl);
@@ -93,11 +89,17 @@ public class SluzhitelIKlientTests
 
         using var otgovor = await admin.GetAsync($"/api/users/{id}");
 
-        Assert.Equal(HttpStatusCode.NotFound, otgovor.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+
+        var detayl = await otgovor.Content.ReadFromJsonAsync<DetaylTyalo>();
+
+        Assert.NotNull(detayl);
+        Assert.Equal(Roles.Customer, detayl!.Role);
+        Assert.NotNull(detayl.TermsAcceptedAt);
     }
 
     [Fact]
-    public async Task Klientat_ne_se_izklyuchva_ot_admin_ekrana()
+    public async Task Klientat_se_izklyuchva_ot_admin_ekrana()
     {
         var imeyl = await RegistriraySeAsync();
         var id = await IdAsync(imeyl);
@@ -105,12 +107,12 @@ public class SluzhitelIKlientTests
 
         using var otgovor = await admin.PostAsync($"/api/users/{id}/deactivate", null);
 
-        Assert.Equal(HttpStatusCode.NotFound, otgovor.StatusCode);
-        Assert.True(await AktivenAsync(imeyl));
+        Assert.Equal(HttpStatusCode.NoContent, otgovor.StatusCode);
+        Assert.False(await AktivenAsync(imeyl));
     }
 
     [Fact]
-    public async Task Sesiite_na_klienta_ne_se_otmenyat_ot_admin_ekrana()
+    public async Task Sesiite_na_klienta_se_otmenyat_ot_admin_ekrana()
     {
         var imeyl = await RegistriraySeAsync();
         var id = await IdAsync(imeyl);
@@ -118,16 +120,16 @@ public class SluzhitelIKlientTests
 
         using var otgovor = await admin.PostAsync($"/api/users/{id}/revoke-sessions", null);
 
-        Assert.Equal(HttpStatusCode.NotFound, otgovor.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, otgovor.StatusCode);
     }
 
     /// <summary>
-    /// Покана до клиент няма смисъл: той вече си има парола. Отказът обаче е
-    /// „няма такъв“, не „вече има парола“ — вторият би потвърдил, че профилът
-    /// съществува.
+    /// Покана до клиент пак няма смисъл — той си има парола. Отказът вече е
+    /// по същността (409): екранът показва всички профили и „няма такъв“ би
+    /// бил лъжа, която не пази нищо.
     /// </summary>
     [Fact]
-    public async Task Pokana_do_klient_ne_se_prashta()
+    public async Task Pokana_do_klient_dava_409()
     {
         var imeyl = await RegistriraySeAsync();
         var id = await IdAsync(imeyl);
@@ -135,7 +137,7 @@ public class SluzhitelIKlientTests
 
         using var otgovor = await admin.PostAsync($"/api/users/{id}/resend-invite", null);
 
-        Assert.Equal(HttpStatusCode.NotFound, otgovor.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, otgovor.StatusCode);
     }
 
     // --- Помощници ---------------------------------------------------------
@@ -147,7 +149,16 @@ public class SluzhitelIKlientTests
 
         using var otgovor = await klient.PostAsJsonAsync(
             "/api/auth/register",
-            new { email = imeyl, password = KlientskaParola, firstName = "Иван" });
+            new
+            {
+                email = imeyl,
+                password = KlientskaParola,
+                firstName = "Иван",
+                lastName = "Иванов",
+                username = $"granica-{Guid.CreateVersion7():N}"[..30],
+                acceptTerms = true,
+                acceptPrivacy = true,
+            });
 
         otgovor.EnsureSuccessStatusCode();
 
@@ -211,4 +222,6 @@ public class SluzhitelIKlientTests
     private sealed record StranicaTyalo(RedTyalo[] Items, int Total);
 
     private sealed record RedTyalo(Guid Id, string Email, string Role);
+
+    private sealed record DetaylTyalo(Guid Id, string? Role, DateTimeOffset? TermsAcceptedAt);
 }

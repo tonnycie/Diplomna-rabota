@@ -546,6 +546,9 @@ public class CartTests
                 password = KlientskaParola,
                 firstName = "Иван",
                 lastName = "Иванов",
+                username = $"cart-{Guid.CreateVersion7():N}"[..30],
+                acceptTerms = true,
+                acceptPrivacy = true,
             });
 
         registraciya.EnsureSuccessStatusCode();
@@ -641,6 +644,9 @@ public class CartTests
                 password = KlientskaParola,
                 firstName = "Иван",
                 lastName = "Иванов",
+                username = $"cart-{Guid.CreateVersion7():N}"[..30],
+                acceptTerms = true,
+                acceptPrivacy = true,
             });
 
         registraciya.EnsureSuccessStatusCode();

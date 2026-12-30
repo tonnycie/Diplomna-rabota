@@ -7,6 +7,7 @@ namespace Pero.Application.Account;
 /// </summary>
 public record AccountProfile(
     string Email,
+    string Username,
     string? FirstName,
     string? LastName,
     string? Phone,
@@ -18,12 +19,23 @@ public record AccountProfile(
     // Може ли да се поиска ново писмо сега, или прагът още не е минал.
     bool CanResendConfirmation,
 
+    // Съгласията и бюлетинът (решение 10). Null значи „няма запис“ — профил
+    // отпреди промяната или създаден с покана.
+    DateTimeOffset? TermsAcceptedAt,
+    DateTimeOffset? PrivacyAcceptedAt,
+    bool NewsletterSubscribed,
+
+    // Снимката на профила (решение 15) — „Моят профил“ в панела я показва
+    // и сменя. Null значи вграденото SVG.
+    Guid? AvatarMediaFileId,
+
     DateTimeOffset CreatedAt);
 
 /// <summary>
 /// Редакция на профила. Имейлът НЕ е тук: смяната му иска потвърждение на
 /// новия адрес и отмяна на сесиите, тоест е отделно действие с друга тежест —
-/// и влиза в Етап 24 заедно с останалите права по GDPR.
+/// и влиза в Етап 24 заедно с останалите права по GDPR. Потребителското име
+/// също е отделно действие (`PUT /api/account/username`) — то е вход.
 /// </summary>
 public class UpdateProfileRequest
 {
@@ -32,6 +44,28 @@ public class UpdateProfileRequest
     public string? LastName { get; set; }
 
     public string? Phone { get; set; }
+
+    /// <summary>
+    /// Null значи „без промяна“: стар клиент, който не праща полето, не бива
+    /// мълчаливо да отпише човека от бюлетина.
+    /// </summary>
+    public bool? NewsletterSubscribed { get; set; }
+}
+
+/// <summary>
+/// Смяна на потребителското име — САМО от самия човек (решение 5): пътят
+/// работи върху ид-то от токена и друг профил няма как да бъде посочен.
+/// </summary>
+public class ChangeUsernameRequest
+{
+    public string Username { get; set; } = string.Empty;
+}
+
+/// <summary>Смяна на снимката от „Моят профил“ в панела (решение 15).</summary>
+public class ChangeAvatarRequest
+{
+    /// <summary>Null маха снимката — връща вграденото SVG.</summary>
+    public Guid? AvatarMediaFileId { get; set; }
 }
 
 /// <summary>

@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Localization;
@@ -181,17 +182,22 @@ builder.Services
         };
     });
 
-// Политиките се регистрират от същата таблица, която казва кои роли ги
-// удовлетворяват (Policies.RolesByPolicy). Така регистрацията и проверката
-// в /api/auth/permissions не могат да се разминат.
+// Политиките се оценяват срещу картата роля→политики ОТ БАЗАТА, с кеш
+// (решение 8): така нова роля от екрана „Роли“ получава права без промяна по
+// кода. Статичната Policies.RolesByPolicy остана само като източник за
+// сееда. /api/auth/permissions минава през същия handler и не може да се
+// размине с [Authorize].
 var authorization = builder.Services.AddAuthorizationBuilder();
 
-foreach (var (politika, roli) in Policies.RolesByPolicy)
+foreach (var politika in Policies.All)
 {
     authorization.AddPolicy(politika, nastroyka => nastroyka
         .RequireAuthenticatedUser()
-        .RequireRole(roli));
+        .AddRequirements(new RolePolicyRequirement(politika)));
 }
+
+// Scoped, защото чете базата през DbContext-а на заявката.
+builder.Services.AddScoped<IAuthorizationHandler, RolePolicyHandler>();
 
 // Kartata na sayta se pazi v pametta za chas (SitemapOptions.CacheMinutes).
 // Nastroykata e nula v testovete: test, koyto sazdade produkt i vednaga

@@ -46,6 +46,30 @@ public static class AuditActions
     public const string InviteAccepted = "user.invite_accepted";
     public const string InviteFailed = "user.invite_failed";
 
+    /// <summary>
+    /// Администратор изпрати връзка за смяна на паролата (задача
+    /// „Потребители“, решение 7). Изрично, защото писмото не променя запис —
+    /// автоматичният дневник няма какво да види.
+    /// </summary>
+    public const string UserPasswordResetSent = "user.password_reset_sent";
+
+    /// <summary>
+    /// Смяна на потребителското име от самия собственик (решение 5).
+    /// Изричен, защото казва и защо: автоматичният `user.updated` вече е
+    /// записан от SaveChanges на Identity.
+    /// </summary>
+    public const string UserUsernameChanged = "user.username_changed";
+
+    // --- Роли с права (задача „Потребители“, решение 8) --------------------
+
+    /// <summary>
+    /// Изрични, защото правата живеят в `RolePolicies` — таблица без
+    /// `IAuditable`; записът носи преди/след на правата.
+    /// </summary>
+    public const string RoleCreated = "role.created";
+    public const string RoleUpdated = "role.updated";
+    public const string RoleDeleted = "role.deleted";
+
     // --- Клиентският профил (Етап 9) --------------------------------------
 
     /// <summary>

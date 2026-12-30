@@ -963,6 +963,9 @@ public class OrdersAdminTests
                 password = "Mastilo7-Pero!",
                 firstName = "Иван",
                 lastName = "Иванов",
+                username = $"otmyana-{Guid.CreateVersion7():N}"[..30],
+                acceptTerms = true,
+                acceptPrivacy = true,
             });
 
         registraciya.EnsureSuccessStatusCode();

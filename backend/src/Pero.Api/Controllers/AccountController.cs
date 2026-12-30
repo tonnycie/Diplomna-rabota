@@ -43,6 +43,30 @@ public class AccountController : ApiControllerBase
         await SKlientAsync(userId =>
             _profil.UpdateProfileAsync(userId, request, cancellationToken));
 
+    /// <summary>
+    /// Смяна на потребителското име (решение 5). За всеки влязъл и само
+    /// върху себе си — ид-то идва от токена, чужд профил няма как да се
+    /// посочи. Името не пътува в claims, затова сесиите остават.
+    /// </summary>
+    [HttpPut("username")]
+    public async Task<IActionResult> ChangeUsername(
+        ChangeUsernameRequest request,
+        CancellationToken cancellationToken) =>
+        await SKlientAsync(userId =>
+            _profil.ChangeUsernameAsync(userId, request, cancellationToken));
+
+    /// <summary>
+    /// Снимката на профила (решение 15). Политика „служител“: витрината още
+    /// няма качване и клиентът няма достъп до медийната библиотека.
+    /// </summary>
+    [HttpPut("avatar")]
+    [Authorize(Policy = Pero.Domain.Common.Policies.Staff)]
+    public async Task<IActionResult> SetAvatar(
+        ChangeAvatarRequest request,
+        CancellationToken cancellationToken) =>
+        await SKlientAsync(userId =>
+            _profil.SetAvatarAsync(userId, request, cancellationToken));
+
     [HttpGet("addresses")]
     public async Task<IActionResult> Addresses(CancellationToken cancellationToken) =>
         await SKlientAsync(userId => _profil.AddressesAsync(userId, cancellationToken));

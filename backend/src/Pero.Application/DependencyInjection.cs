@@ -13,6 +13,7 @@ using Pero.Application.Exports;
 using Pero.Application.Feeds;
 using Pero.Application.Imports;
 using Pero.Application.Orders;
+
 using Pero.Application.Stock;
 using Pero.Application.Users;
 
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IMediaService, MediaService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IBrandService, BrandService>();

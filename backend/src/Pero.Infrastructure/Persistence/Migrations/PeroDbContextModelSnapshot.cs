@@ -1711,6 +1711,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Name")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -1737,6 +1740,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("AvatarMediaFileId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
@@ -1775,6 +1781,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("NewsletterSubscribed")
+                        .HasColumnType("bit");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -1792,8 +1801,14 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("bit");
 
+                    b.Property<DateTimeOffset?>("PrivacyAcceptedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("TermsAcceptedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("bit");
@@ -1803,6 +1818,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AvatarMediaFileId");
 
                     b.HasIndex("IsActive");
 
@@ -1833,6 +1850,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("Persistent")
+                        .HasColumnType("bit");
+
                     b.Property<string>("ReplacedByTokenHash")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
@@ -1856,6 +1876,20 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("RefreshTokens", (string)null);
+                });
+
+            modelBuilder.Entity("Pero.Domain.Identity.RolePolicy", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Policy")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("RoleId", "Policy");
+
+                    b.ToTable("RolePolicies", (string)null);
                 });
 
             modelBuilder.Entity("Pero.Domain.Imports.ImportRun", b =>
@@ -3496,6 +3530,14 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Navigation("Feed");
                 });
 
+            modelBuilder.Entity("Pero.Domain.Identity.AppUser", b =>
+                {
+                    b.HasOne("Pero.Domain.Media.MediaAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AvatarMediaFileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("Pero.Domain.Identity.RefreshToken", b =>
                 {
                     b.HasOne("Pero.Domain.Identity.AppUser", "User")
@@ -3505,6 +3547,17 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Pero.Domain.Identity.RolePolicy", b =>
+                {
+                    b.HasOne("Pero.Domain.Identity.AppRole", "Role")
+                        .WithMany("Policies")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Role");
                 });
 
             modelBuilder.Entity("Pero.Domain.Imports.ImportRunError", b =>
@@ -3704,6 +3757,11 @@ namespace Pero.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Pero.Domain.Feeds.Feed", b =>
                 {
                     b.Navigation("FetchLogs");
+                });
+
+            modelBuilder.Entity("Pero.Domain.Identity.AppRole", b =>
+                {
+                    b.Navigation("Policies");
                 });
 
             modelBuilder.Entity("Pero.Domain.Identity.AppUser", b =>

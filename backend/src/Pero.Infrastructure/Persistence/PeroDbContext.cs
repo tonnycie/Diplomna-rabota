@@ -80,6 +80,9 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    /// <summary>Правата на ролите (задача „Потребители“, решение 8).</summary>
+    public DbSet<RolePolicy> RolePolicies => Set<RolePolicy>();
+
     public DbSet<SiteSetting> SiteSettings => Set<SiteSetting>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();

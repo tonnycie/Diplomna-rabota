@@ -24,6 +24,15 @@ public class RefreshToken
 
     public string? ReplacedByTokenHash { get; set; }
 
+    /// <summary>
+    /// Изборът „Запомни ме“ (решение 13). Пази се върху самия токен, защото
+    /// `/api/auth/refresh` го ротира и издава бисквитката наново — без
+    /// запазен избор първото подновяване би направило сесийната бисквитка
+    /// постоянна. True по подразбиране: панелът не праща полето и поведението
+    /// му не се променя.
+    /// </summary>
+    public bool Persistent { get; set; } = true;
+
     public bool IsRevoked => RevokedAt is not null;
 
     /// <summary>

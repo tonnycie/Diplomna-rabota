@@ -1,8 +1,11 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Domain.Audit;
 using Pero.Domain.Common;
 using Pero.Domain.Customers;
+using Pero.Domain.Identity;
 
 namespace Pero.Application.Account;
 
@@ -13,11 +16,19 @@ public class AccountService : IAccountService
 
     private readonly IPeroDbContext _context;
     private readonly IDateTime _clock;
+    private readonly UserManager<AppUser> _userManager;
+    private readonly IAuditLog _audit;
 
-    public AccountService(IPeroDbContext context, IDateTime clock)
+    public AccountService(
+        IPeroDbContext context,
+        IDateTime clock,
+        UserManager<AppUser> userManager,
+        IAuditLog audit)
     {
         _context = context;
         _clock = clock;
+        _userManager = userManager;
+        _audit = audit;
     }
 
     public async Task<Result<AccountProfile>> ProfileAsync(
@@ -50,6 +61,92 @@ public class AccountService : IAccountService
         user.LastName = Podrjazan(request.LastName);
         user.PhoneNumber = Podrjazan(request.Phone);
 
+        // Null значи „без промяна“ — клиент пуска и спира бюлетина си сам
+        // (решение 10), но стара форма без полето не бива да го отписва.
+        if (request.NewsletterSubscribed is { } byuletin)
+        {
+            user.NewsletterSubscribed = byuletin;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<AccountProfile>.Success(Kakto(user));
+    }
+
+    public async Task<Result<AccountProfile>> ChangeUsernameAsync(
+        Guid userId,
+        ChangeUsernameRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+
+        if (user is null)
+        {
+            return Result<AccountProfile>.Failure(NyamaProfil, "Няма такъв профил.");
+        }
+
+        var staroto = user.UserName;
+        var novoto = request.Username.Trim();
+
+        if (string.Equals(staroto, novoto, StringComparison.Ordinal))
+        {
+            // Идемпотентно: същото име не е грешка и не пълни дневника.
+            return Result<AccountProfile>.Success(Kakto(user));
+        }
+
+        // SetUserNameAsync минава през валидатора на Identity: знаците
+        // (AllowedUserNameCharacters) и уникалността се проверяват там и
+        // отказът идва с българско съобщение от PeroIdentityErrorDescriber.
+        var smyana = await _userManager.SetUserNameAsync(user, novoto);
+
+        if (!smyana.Succeeded)
+        {
+            var zaeto = smyana.Errors.Any(greshka =>
+                greshka.Code == nameof(IdentityErrorDescriber.DuplicateUserName));
+
+            return Result<AccountProfile>.Failure(
+                zaeto ? "account.username_taken" : "account.username_invalid",
+                Opisaniya(smyana));
+        }
+
+        // Изричен ред: автоматичният `user.updated` на SetUserNameAsync е от
+        // SaveChanges на Identity, преди нашият контекст да знае за какво е.
+        // Този тук казва и ЗАЩО — смяна от самия собственик.
+        _audit.Add(
+            AuditActions.UserUsernameChanged,
+            entityType: AppUser.AuditType,
+            entityId: userId.ToString(),
+            changes: new { predi = staroto, sled = novoto });
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<AccountProfile>.Success(Kakto(user));
+    }
+
+    public async Task<Result<AccountProfile>> SetAvatarAsync(
+        Guid userId,
+        ChangeAvatarRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(red => red.Id == userId, cancellationToken);
+
+        if (user is null)
+        {
+            return Result<AccountProfile>.Failure(NyamaProfil, "Няма такъв профил.");
+        }
+
+        if (request.AvatarMediaFileId is { } snimka
+            && !await _context.MediaAssets.AnyAsync(fayl => fayl.Id == snimka, cancellationToken))
+        {
+            return Result<AccountProfile>.Failure(
+                "account.avatar_not_found",
+                "Избраният файл не съществува в библиотеката.");
+        }
+
+        user.AvatarMediaFileId = request.AvatarMediaFileId;
+
+        // Записът в дневника идва сам — `AvatarMediaFileId` не е скрита колона.
         await _context.SaveChangesAsync(cancellationToken);
 
         return Result<AccountProfile>.Success(Kakto(user));
@@ -322,11 +419,16 @@ public class AccountService : IAccountService
     private AccountProfile Kakto(Domain.Identity.AppUser user) =>
         new(
             user.Email ?? string.Empty,
+            user.UserName ?? string.Empty,
             user.FirstName,
             user.LastName,
             user.PhoneNumber,
             user.EmailConfirmed,
             MozheDaIskaPismo(user),
+            user.TermsAcceptedAt,
+            user.PrivacyAcceptedAt,
+            user.NewsletterSubscribed,
+            user.AvatarMediaFileId,
             user.CreatedAt);
 
     private bool MozheDaIskaPismo(Domain.Identity.AppUser user) =>
@@ -336,4 +438,7 @@ public class AccountService : IAccountService
 
     private static string? Podrjazan(string? stoynost) =>
         string.IsNullOrWhiteSpace(stoynost) ? null : stoynost.Trim();
+
+    private static string Opisaniya(IdentityResult rezultat) =>
+        string.Join(" ", rezultat.Errors.Select(greshka => greshka.Description));
 }

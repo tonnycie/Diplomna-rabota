@@ -1,6 +1,15 @@
 using FluentValidation;
+using Pero.Application.Auth;
 
 namespace Pero.Application.Account;
+
+public class ChangeUsernameRequestValidator : AbstractValidator<ChangeUsernameRequest>
+{
+    public ChangeUsernameRequestValidator()
+    {
+        RuleFor(request => request.Username).PotrebitelskoIme();
+    }
+}
 
 public class UpdateProfileRequestValidator : AbstractValidator<UpdateProfileRequest>
 {

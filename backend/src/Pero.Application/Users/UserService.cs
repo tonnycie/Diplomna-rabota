@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Pero.Application.Account;
 using Pero.Application.Audit;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
@@ -7,6 +8,8 @@ using Pero.Application.Email;
 using Pero.Domain.Audit;
 using Pero.Domain.Common;
 using Pero.Domain.Identity;
+using Pero.Domain.Media;
+using Pero.Domain.Orders;
 
 namespace Pero.Application.Users;
 
@@ -24,6 +27,7 @@ public class UserService : IUserService
     private readonly IAuditLog _audit;
     private readonly IEmailQueue _emails;
     private readonly IAppUrls _urls;
+    private readonly IAccountService _accounts;
 
     public UserService(
         IPeroDbContext context,
@@ -32,7 +36,8 @@ public class UserService : IUserService
         IDateTime clock,
         IAuditLog audit,
         IEmailQueue emails,
-        IAppUrls urls)
+        IAppUrls urls,
+        IAccountService accounts)
     {
         _context = context;
         _userManager = userManager;
@@ -41,27 +46,17 @@ public class UserService : IUserService
         _audit = audit;
         _emails = emails;
         _urls = urls;
+        _accounts = accounts;
     }
 
     public async Task<PagedResult<UserListItemDto>> SearchAsync(
         UserQuery query,
         CancellationToken cancellationToken = default)
     {
-        // САМО служителите (Етап 9). Клиентите са в същата таблица — един вход,
-        // една ротация на токена (Р88) — но нямат работа в екрана, от който
-        // администраторът кани хора и сменя роли: първите сто регистрации го
-        // заливат, а филтърът по роля не помага, защото подразбирането му е
-        // „всички“.
-        //
-        // Проверката е „има служебна роля“, НЕ „няма клиентска“: второто
-        // пропуска всеки бъдещ профил без роля, а първото го изключва по
-        // подразбиране. Клиентите получават свой екран в Етап 14 (Ф2.4).
-        var potrebiteli = _context.Users
-            .AsNoTracking()
-            .Where(user => _context.UserRoles.Any(vrazka =>
-                vrazka.UserId == user.Id
-                && _context.Roles.Any(red =>
-                    red.Id == vrazka.RoleId && Roles.All.Contains(red.Name!))));
+        // ВСИЧКИ профили — служители, клиенти и всяка нова роля (Р236, отменя
+        // „само служители“ от Етап 9): една таблица като WordPress, с броячи
+        // по роля. Търговският изглед на клиентите остава в „Клиенти“ (14.2).
+        var potrebiteli = _context.Users.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -72,6 +67,7 @@ public class UserService : IUserService
             // превежда в CHARINDEX и се държи различно.
             potrebiteli = potrebiteli.Where(user =>
                 EF.Functions.Like(user.Email!, tarsene)
+                || EF.Functions.Like(user.UserName!, tarsene)
                 || EF.Functions.Like(user.FirstName!, tarsene)
                 || EF.Functions.Like(user.LastName!, tarsene));
         }
@@ -92,23 +88,36 @@ public class UserService : IUserService
 
         var obshto = await potrebiteli.CountAsync(cancellationToken);
 
-        // Ролята се чете с подзаявка в същия SQL. Алтернативата —
-        // UserManager.GetRolesAsync за всеки ред — е двайсет и пет заявки на
-        // страница.
+        // Ролята, броят поръчки и миниатюрата се четат с подзаявки в СЪЩИЯ
+        // SQL — списъкът прави постоянен брой заявки, не по една на ред.
         var redove = await potrebiteli
-            .OrderBy(user => user.Email)
+            .OrderBy(user => user.UserName)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .Select(user => new
             {
                 user.Id,
                 user.Email,
+                user.UserName,
                 user.FirstName,
                 user.LastName,
                 user.IsActive,
                 user.CreatedAt,
                 user.LastLoginAt,
                 HasPassword = user.PasswordHash != null,
+                user.AvatarMediaFileId,
+                ImaMiniatyura = user.AvatarMediaFileId != null
+                    && _context.MediaRenditions.Any(versiya =>
+                        versiya.MediaAssetId == user.AvatarMediaFileId
+                        && versiya.Variant == MediaVariants.Thumb),
+                // Правилото на Р160 (като бъдещото „Клиенти“): без „Отказана“
+                // и „Върната“ и без кошчето (Р232). Изписано на място, защото
+                // извикване на метод не се превежда в SQL.
+                Orders = _context.Orders.Count(porachka =>
+                    porachka.Email == user.Email
+                    && porachka.TrashedAt == null
+                    && porachka.Status != OrderStatus.Otkazana
+                    && porachka.Status != OrderStatus.Vrasteno),
                 Role = _context.UserRoles
                     .Where(vrazka => vrazka.UserId == user.Id)
                     .Join(
@@ -124,17 +133,60 @@ public class UserService : IUserService
             .Select(user => new UserListItemDto(
                 user.Id,
                 user.Email ?? string.Empty,
+                user.UserName ?? string.Empty,
                 user.FirstName,
                 user.LastName,
                 AppUser.BuildFullName(user.FirstName, user.LastName),
                 user.Role,
                 user.IsActive,
                 user.HasPassword,
+                AdresNaSnimkata(user.AvatarMediaFileId, user.ImaMiniatyura),
+                user.Orders,
                 user.CreatedAt,
                 user.LastLoginAt))
             .ToList();
 
         return new PagedResult<UserListItemDto>(stranica, query.Page, query.PageSize, obshto);
+    }
+
+    public async Task<UserCountsDto> CountsAsync(CancellationToken cancellationToken = default)
+    {
+        var obshto = await _context.Users.CountAsync(cancellationToken);
+
+        // Един GROUP BY по името на ролята — не по заявка на роля.
+        var broyove = await _context.UserRoles
+            .Join(
+                _context.Roles,
+                vrazka => vrazka.RoleId,
+                red => red.Id,
+                (vrazka, red) => red.Name!)
+            .GroupBy(ime => ime)
+            .Select(grupa => new UserRoleCountDto(grupa.Key, grupa.Count()))
+            .ToListAsync(cancellationToken);
+
+        // Редът на WordPress лентата: служебните по тежест, после новите по
+        // азбучен ред, „Клиент“ последен — той е най-многобройният и най-малко
+        // интересният за администратора.
+        var podredeni = broyove
+            .OrderBy(red => Tezhest(red.Role))
+            .ThenBy(red => red.Role, StringComparer.Ordinal)
+            .ToList();
+
+        return new UserCountsDto(obshto, podredeni);
+    }
+
+    private static int Tezhest(string rolya)
+    {
+        var myasto = Array.IndexOf(Roles.All, rolya);
+
+        if (myasto >= 0)
+        {
+            return myasto;
+        }
+
+        return string.Equals(rolya, Roles.Customer, StringComparison.Ordinal)
+            ? int.MaxValue
+            : Roles.All.Length;
     }
 
     public async Task<Result<UserDetailDto>> GetAsync(
@@ -145,15 +197,7 @@ public class UserService : IUserService
             .AsNoTracking()
             .FirstOrDefaultAsync(kandidat => kandidat.Id == id, cancellationToken);
 
-        // Клиентът не е „потребител“ за този екран (Етап 9): той няма служебна
-        // роля, а екранът показва роля, кани и отменя сесии. Отговорът е
-        // същият отказ като за несъществуващ профил — администраторът няма
-        // какво да прави тук, а клиентите получават свой екран в Етап 14.
-        //
-        // Проверката е СЛЕД четенето нарочно: тя иска ролите, а те идват от
-        // друга таблица. Един отказ за двата случая значи и че администратор,
-        // който налучква ид-та, не разбира кое съществува.
-        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
+        if (user is null)
         {
             return Result<UserDetailDto>.Failure("users.not_found", NyamaGo);
         }
@@ -185,15 +229,39 @@ public class UserService : IUserService
                 red.Ip))
             .ToListAsync(cancellationToken);
 
+        var imeyl = user.Email ?? string.Empty;
+
+        // Правилото на Р160 — същото като в списъка.
+        var porachki = await _context.Orders
+            .CountAsync(
+                porachka => porachka.Email == imeyl
+                    && porachka.TrashedAt == null
+                    && porachka.Status != OrderStatus.Otkazana
+                    && porachka.Status != OrderStatus.Vrasteno,
+                cancellationToken);
+
+        var imaMiniatyura = user.AvatarMediaFileId is not null
+            && await _context.MediaRenditions.AnyAsync(
+                versiya => versiya.MediaAssetId == user.AvatarMediaFileId
+                    && versiya.Variant == MediaVariants.Thumb,
+                cancellationToken);
+
         return Result<UserDetailDto>.Success(new UserDetailDto(
             user.Id,
-            user.Email ?? string.Empty,
+            imeyl,
+            user.UserName ?? string.Empty,
             user.FirstName,
             user.LastName,
             user.FullName,
             await RolyaAsync(id, cancellationToken),
             user.IsActive,
             user.PasswordHash is not null,
+            user.AvatarMediaFileId,
+            AdresNaSnimkata(user.AvatarMediaFileId, imaMiniatyura),
+            porachki,
+            user.TermsAcceptedAt,
+            user.PrivacyAcceptedAt,
+            user.NewsletterSubscribed,
             user.CreatedAt,
             user.LastLoginAt,
             aktivniSesii,
@@ -204,7 +272,10 @@ public class UserService : IUserService
         CreateUserRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!Roles.All.Contains(request.Role, StringComparer.Ordinal))
+        // Всяка роля от базата (решение 2) — не само трите служебни. Какво
+        // може ролята, решават правата ѝ; поканата сама по себе си не дава
+        // достъп.
+        if (!await ImaRolyaAsync(request.Role, cancellationToken))
         {
             return Result<UserDetailDto>.Failure(
                 "users.unknown_role",
@@ -213,9 +284,22 @@ public class UserService : IUserService
 
         var imeyl = request.Email.Trim();
 
+        var zhelano = Podrezhi(request.Username);
+
+        if (zhelano is not null && await _userManager.FindByNameAsync(zhelano) is not null)
+        {
+            return Result<UserDetailDto>.Failure(
+                "users.username_taken",
+                "Потребителското име е заето. Избери друго.");
+        }
+
+        // Празното поле значи „изведи от имейла“ — същото правило като
+        // миграцията (решение 5), с наставка при сблъсък.
+        var username = zhelano ?? await SvobodnoImeAsync(Usernames.OtImeyl(imeyl));
+
         var user = new AppUser
         {
-            UserName = imeyl,
+            UserName = username,
             Email = imeyl,
             FirstName = Podrezhi(request.FirstName),
             LastName = Podrezhi(request.LastName),
@@ -263,7 +347,7 @@ public class UserService : IUserService
     {
         var user = await _userManager.FindByIdAsync(Kluch(id));
 
-        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
+        if (user is null)
         {
             return Result<bool>.Failure("users.not_found", NyamaGo);
         }
@@ -287,7 +371,7 @@ public class UserService : IUserService
         UpdateUserRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!Roles.All.Contains(request.Role, StringComparer.Ordinal))
+        if (!await ImaRolyaAsync(request.Role, cancellationToken))
         {
             return Result<UserDetailDto>.Failure(
                 "users.unknown_role",
@@ -296,12 +380,17 @@ public class UserService : IUserService
 
         var user = await _userManager.FindByIdAsync(id.ToString());
 
-        // Клиентът не се „редактира“ оттук — иначе администратор, който знае
-        // ид на клиент, го прави управител с една заявка. Отказът е същият
-        // като за несъществуващ профил.
-        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
+        if (user is null)
         {
             return Result<UserDetailDto>.Failure("users.not_found", NyamaGo);
+        }
+
+        if (request.AvatarMediaFileId is { } snimka
+            && !await _context.MediaAssets.AnyAsync(fayl => fayl.Id == snimka, cancellationToken))
+        {
+            return Result<UserDetailDto>.Failure(
+                "users.avatar_not_found",
+                "Избраният файл не съществува в библиотеката.");
         }
 
         var starataRolya = await RolyaAsync(id, cancellationToken);
@@ -319,9 +408,10 @@ public class UserService : IUserService
 
         user.FirstName = Podrezhi(request.FirstName);
         user.LastName = Podrezhi(request.LastName);
+        user.AvatarMediaFileId = request.AvatarMediaFileId;
 
-        // Промяната по имената се записва в дневника сама — `AppUser` е
-        // `IAuditable`. Ролята не: тя живее в друга таблица.
+        // Промяната по имената и снимката се записва в дневника сама —
+        // `AppUser` е `IAuditable`. Ролята не: тя живее в друга таблица.
         var zapazen = await _userManager.UpdateAsync(user);
 
         if (!zapazen.Succeeded)
@@ -363,7 +453,7 @@ public class UserService : IUserService
         var user = await _context.Users
             .FirstOrDefaultAsync(kandidat => kandidat.Id == id, cancellationToken);
 
-        if (user is null || !await EsluzhitelAsync(id, cancellationToken))
+        if (user is null)
         {
             return Result<bool>.Failure("users.not_found", NyamaGo);
         }
@@ -405,7 +495,7 @@ public class UserService : IUserService
         var sashtestvuva = await _context.Users
             .AnyAsync(kandidat => kandidat.Id == id, cancellationToken);
 
-        if (!sashtestvuva || !await EsluzhitelAsync(id, cancellationToken))
+        if (!sashtestvuva)
         {
             return Result<bool>.Failure("users.not_found", NyamaGo);
         }
@@ -423,26 +513,165 @@ public class UserService : IUserService
         return Result<bool>.Success(true);
     }
 
+    public async Task<Result<bool>> DeleteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(kandidat => kandidat.Id == id, cancellationToken);
+
+        if (user is null)
+        {
+            return Result<bool>.Failure("users.not_found", NyamaGo);
+        }
+
+        // Трите забрани на решение 6 — и трите 409.
+        if (_currentUser.UserId == id)
+        {
+            return Result<bool>.Failure(
+                "users.self_delete",
+                "Не можеш да изтриеш собствения си профил. Поискай друг администратор.");
+        }
+
+        var rolya = await RolyaAsync(id, cancellationToken);
+
+        if (string.Equals(rolya, Roles.Administrator, StringComparison.Ordinal)
+            && user.IsActive
+            && !await ImaDrugAktivenAdminAsync(id, cancellationToken))
+        {
+            return Result<bool>.Failure(
+                "users.last_admin",
+                "Това е последният активен администратор. Първо направи друг потребител администратор.");
+        }
+
+        // Същото броене като колоната „Поръчки“ (Р160) — отказ с невидима
+        // причина би изглеждал като каприз.
+        var imeyl = user.Email ?? string.Empty;
+
+        var porachki = await _context.Orders
+            .CountAsync(
+                porachka => porachka.Email == imeyl
+                    && porachka.TrashedAt == null
+                    && porachka.Status != OrderStatus.Otkazana
+                    && porachka.Status != OrderStatus.Vrasteno,
+                cancellationToken);
+
+        if (porachki > 0)
+        {
+            return Result<bool>.Failure(
+                "users.has_orders",
+                "Профилът има поръчки и не може да се изтрие. Изключи профила вместо това.");
+        }
+
+        // Отказани или върнати поръчки може да останат: те са документи и не
+        // спират изтриването, но не бива да сочат към несъществуващ профил.
+        // FK няма (поръчката е снимка) — зануляването е изрично.
+        var ostanali = await _context.Orders
+            .Where(porachka => porachka.UserId == id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var porachka in ostanali)
+        {
+            porachka.UserId = null;
+        }
+
+        // Адресите, количката и сесиите падат по каскадите в базата;
+        // дневникът нарочно няма чужд ключ и остава. Автоматичният запис
+        // добавя реда `user.deleted` в същата транзакция.
+        var iztrit = await _userManager.DeleteAsync(user);
+
+        return iztrit.Succeeded
+            ? Result<bool>.Success(true)
+            : Result<bool>.Failure("users.delete_failed", Opisaniya(iztrit));
+    }
+
+    public async Task<Result<bool>> SendPasswordResetAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByIdAsync(Kluch(id));
+
+        if (user is null || user.Email is null)
+        {
+            return Result<bool>.Failure("users.not_found", NyamaGo);
+        }
+
+        if (!await _userManager.HasPasswordAsync(user))
+        {
+            return Result<bool>.Failure(
+                "users.no_password",
+                "Профилът още няма парола. Изпрати поканата отново — тя задава първата.");
+        }
+
+        // Същият поток като „Забравена парола“: същият доставчик на токени,
+        // същото писмо, същият живот на връзката. Разликата е само кой натиска
+        // бутона — и тя влиза в дневника.
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var vrazka = _urls.ResetPassword(user.Email, token, await ZonataAsync(user));
+
+        var pismo = EmailTemplates.PasswordReset(
+            vrazka,
+            SecurityDefaults.PasswordResetTokenLifespan);
+
+        await _emails.EnqueueAsync(
+            user.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
+
+        _audit.Add(
+            AuditActions.UserPasswordResetSent,
+            entityType: AppUser.AuditType,
+            entityId: Kluch(id),
+            changes: new { imeyl = user.Email });
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<IReadOnlyList<CustomerAddressItem>>> AddressesAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var sashtestvuva = await _context.Users
+            .AnyAsync(kandidat => kandidat.Id == id, cancellationToken);
+
+        if (!sashtestvuva)
+        {
+            return Result<IReadOnlyList<CustomerAddressItem>>.Failure("users.not_found", NyamaGo);
+        }
+
+        // Преизползва четенето на профилната зона: един формат на адреса за
+        // клиента и за панела, с фирмените полета и изчислените готовности.
+        return await _accounts.AddressesAsync(id, cancellationToken);
+    }
+
     private static string Kluch(Guid id) => id.ToString();
 
     /// <summary>
-    /// Има ли профилът СЛУЖЕБНА роля (Етап 9). Пази целия този екран от
-    /// клиентите: списъкът, детайлът, поканата, смяната на роля, включването и
-    /// отмяната на сесии.
-    ///
-    /// Пита за „има служебна роля“, не за „няма клиентска“: второто пропуска
-    /// всеки профил без роля, а първото го изключва по подразбиране. Разликата
-    /// е важна точно защото следващият етап ще добави нещо — профил на гост,
-    /// служебен акаунт за интеграция — и то не бива да стане редактируемо само
-    /// защото никой не се е сетил да го изключи.
+    /// Адресът на снимката за кръгчето в списъка: миниатюрата, щом е родена,
+    /// иначе оригиналът. Null значи вграденото SVG.
     /// </summary>
-    private Task<bool> EsluzhitelAsync(Guid id, CancellationToken cancellationToken) =>
-        _context.UserRoles
-            .AnyAsync(
-                vrazka => vrazka.UserId == id
-                    && _context.Roles.Any(red =>
-                        red.Id == vrazka.RoleId && Roles.All.Contains(red.Name!)),
-                cancellationToken);
+    private static string? AdresNaSnimkata(Guid? mediaFileId, bool imaMiniatyura) =>
+        mediaFileId is { } id
+            ? MediaUrls.Za(id, imaMiniatyura ? MediaVariants.Thumb : null)
+            : null;
+
+    private Task<bool> ImaRolyaAsync(string rolya, CancellationToken cancellationToken) =>
+        _context.Roles.AnyAsync(red => red.Name == rolya, cancellationToken);
+
+    /// <summary>Свободно име от основата, с наставка 2, 3… при сблъсък.</summary>
+    private async Task<string> SvobodnoImeAsync(string osnova)
+    {
+        var kandidat = osnova;
+        var nomer = 2;
+
+        while (await _userManager.FindByNameAsync(kandidat) is not null)
+        {
+            kandidat = Usernames.SNastavka(osnova, nomer);
+            nomer++;
+        }
+
+        return kandidat;
+    }
 
     /// <summary>
     /// Слага поканата в опашката и отбелязва в дневника. Писмото и записът
@@ -470,6 +699,20 @@ public class UserService : IUserService
             entityType: AppUser.AuditType,
             entityId: Kluch(user.Id),
             changes: new { imeyl = user.Email });
+    }
+
+    /// <summary>
+    /// В коя част на магазина води връзката от писмото — както при
+    /// забравената парола: служебните роли в панела, всичко друго във
+    /// витрината.
+    /// </summary>
+    private async Task<AppZone> ZonataAsync(AppUser user)
+    {
+        var roli = await _userManager.GetRolesAsync(user);
+
+        return roli.Any(rolya => Roles.All.Contains(rolya, StringComparer.Ordinal))
+            ? AppZone.Panel
+            : AppZone.Vitrina;
     }
 
     /// <summary>
@@ -516,9 +759,19 @@ public class UserService : IUserService
             return null;
         }
 
+        return await ImaDrugAktivenAdminAsync(cel.Id, cancellationToken)
+            ? null
+            : ("users.last_admin",
+                "Това е последният активен администратор. Първо направи друг потребител администратор.");
+    }
+
+    private async Task<bool> ImaDrugAktivenAdminAsync(
+        Guid osvenKogo,
+        CancellationToken cancellationToken)
+    {
         var drugiAdmini = await _context.Users
             .CountAsync(
-                kandidat => kandidat.Id != cel.Id
+                kandidat => kandidat.Id != osvenKogo
                     && kandidat.IsActive
                     && _context.UserRoles.Any(vrazka =>
                         vrazka.UserId == kandidat.Id
@@ -526,10 +779,7 @@ public class UserService : IUserService
                             red.Id == vrazka.RoleId && red.Name == Roles.Administrator)),
                 cancellationToken);
 
-        return drugiAdmini > 0
-            ? null
-            : ("users.last_admin",
-                "Това е последният активен администратор. Първо направи друг потребител администратор.");
+        return drugiAdmini > 0;
     }
 
     private async Task<IdentityResult> SmeniRolyataAsync(

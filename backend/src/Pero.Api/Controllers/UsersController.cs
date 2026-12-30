@@ -27,6 +27,11 @@ public class UsersController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Ok(await _users.SearchAsync(query, cancellationToken));
 
+    /// <summary>Броячите „Всички (N) | роля (X)…“ над таблицата (решение 2).</summary>
+    [HttpGet("counts")]
+    public async Task<IActionResult> Counts(CancellationToken cancellationToken) =>
+        Ok(await _users.CountsAsync(cancellationToken));
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
         Otgovor(await _users.GetAsync(id, cancellationToken));
@@ -60,6 +65,23 @@ public class UsersController : ApiControllerBase
     public async Task<IActionResult> RevokeSessions(Guid id, CancellationToken cancellationToken) =>
         BezSadarzhanie(await _users.RevokeSessionsAsync(id, cancellationToken));
 
+    /// <summary>Истинско изтриване, само когато е безопасно (решение 6).</summary>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
+        BezSadarzhanie(await _users.DeleteAsync(id, cancellationToken));
+
+    /// <summary>„Парола“ — връзка за смяна по потока на забравената (решение 7).</summary>
+    [HttpPost("{id:guid}/send-password-reset")]
+    public async Task<IActionResult> SendPasswordReset(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        BezSadarzhanie(await _users.SendPasswordResetAsync(id, cancellationToken));
+
+    /// <summary>Адресната книга на профила — само за четене.</summary>
+    [HttpGet("{id:guid}/addresses")]
+    public async Task<IActionResult> Addresses(Guid id, CancellationToken cancellationToken) =>
+        Otgovor(await _users.AddressesAsync(id, cancellationToken));
+
     private IActionResult Otgovor<T>(Result<T> rezultat) => rezultat.Succeeded
         ? Ok(rezultat.Value)
         : Fail(Status(rezultat.Code), rezultat.Code, rezultat.Error);
@@ -77,6 +99,7 @@ public class UsersController : ApiControllerBase
         // подчертае поле, а тук няма грешно поле.
         "users.self_deactivate" or "users.self_role_change" or "users.last_admin"
             or "users.already_active"
+            or "users.self_delete" or "users.has_orders" or "users.no_password"
             => StatusCodes.Status409Conflict,
 
         _ => StatusCodes.Status400BadRequest,

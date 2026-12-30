@@ -18,6 +18,14 @@ public record CustomerFilters(
 /// <param name="Porachki">Броят поръчки, които влизат в оборота (Р160).</param>
 /// <param name="Oborot">Сборът им.</param>
 /// <param name="PoslednaPorachka">Празно значи „няма нито една“.</param>
+/// <param name="NewsletterSubscribed">
+/// Абониран ли е за бюлетина (задача „Потребители“, решение 10). Колоните в
+/// „Клиенти“ идват с Етап 14.2 — тук само договорът се разширява.
+/// </param>
+/// <param name="TermsAcceptedAt">
+/// Кога е приел общите условия; null значи „няма запис“ — профил отпреди
+/// съгласията или създаден с покана.
+/// </param>
 public record CustomerRow(
     Guid Id,
     string FullName,
@@ -29,7 +37,9 @@ public record CustomerRow(
     bool IsActive,
     int Porachki,
     decimal Oborot,
-    DateTimeOffset? PoslednaPorachka);
+    DateTimeOffset? PoslednaPorachka,
+    bool NewsletterSubscribed,
+    DateTimeOffset? TermsAcceptedAt);
 
 public record CustomerDetail(
     CustomerRow Red,
