@@ -138,6 +138,7 @@ export function DostavkaSekciya({
 
       {izbran?.requiresOffice === true ? (
         <IzborNaOfis
+          metod={izbran.code}
           grad={formata.city}
           izbran={formata.courierOfficeId}
           greshka={greshki.courierOfficeId}

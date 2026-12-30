@@ -49,6 +49,14 @@ interface KolichkataStoynost {
   smeni: (id: string, kolichestvo: number) => Promise<void>;
   premahni: (id: string) => Promise<void>;
   izprazni: () => Promise<void>;
+
+  /**
+   * Чете количката наново и вдига `versiya` — за плащането след отказ
+   * „сумата се промени“ (НВ1). Новата версия кара опциите да се прочетат
+   * пак, дори междинната сума да е същата: сменила се е цената на доставката.
+   */
+  opresni: () => Promise<void>;
+  versiya: number;
 }
 
 const Kontekst = createContext<KolichkataStoynost | null>(null);
@@ -158,9 +166,26 @@ export function KolichkataProvider({ children }: { children: ReactNode }) {
     await izpalni(izprazniKolichkata);
   }, [izpalni]);
 
+  const [versiya, setVersiya] = useState(0);
+
+  const opresni = useCallback(async () => {
+    const moe = ++pokolenie.current;
+
+    try {
+      nalozhi(await vzemiKolichkata(), moe);
+    } catch {
+      // Неуспялото опресняване оставя показаната количка: следващото
+      // натискане ще мине през същата проверка на сървъра.
+    } finally {
+      setVersiya((predi) => predi + 1);
+    }
+  }, [nalozhi]);
+
   const stoynost = useMemo<KolichkataStoynost>(
-    () => ({ kolichka, zarezhda, rabota, greshka, dobavi, smeni, premahni, izprazni }),
-    [kolichka, zarezhda, rabota, greshka, dobavi, smeni, premahni, izprazni],
+    () => ({
+      kolichka, zarezhda, rabota, greshka, dobavi, smeni, premahni, izprazni, opresni, versiya,
+    }),
+    [kolichka, zarezhda, rabota, greshka, dobavi, smeni, premahni, izprazni, opresni, versiya],
   );
 
   return <Kontekst.Provider value={stoynost}>{children}</Kontekst.Provider>;

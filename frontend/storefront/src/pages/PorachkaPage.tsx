@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Adres } from '../adres';
 import { ApiError } from '../api/client';
 import type { Office } from '../api/dostavka';
-import { useOpciiZaPorachka } from '../api/dostavka';
+import { useOpciiIOtkaz } from '../api/dostavka';
 import type { CouponPreview, CreateOrderRequest } from '../api/porachka';
 import { kazhiGreshka, novKlyuch, proveriKupon, sazdayPorachka } from '../api/porachka';
 import type { Adres as ZapazenAdres } from '../api/profil';
@@ -31,14 +31,28 @@ import './Porachka.css';
  * водещата причина за изоставяне (около 40%) — затова сметки тук НЕ се правят:
  * екранът показва числата от `/api/checkout/options` и нищо свое.
  */
+/**
+ * Отказите, след които числата на екрана вече не са верни (НВ1): количката,
+ * опциите и купонът се четат наново, а второто натискане минава с новите.
+ */
+const OPRESNYAVAT = new Set([
+  'order.price_changed',
+  'checkout.shipping_not_found',
+  'checkout.payment_not_found',
+]);
+
+/** Изчистен избор на офис — при смяна на метода и при запазен адрес. */
+const BEZ_OFIS = { courierOfficeId: null, officeLabel: '', officeIsAutomat: false } as const;
+
 export function PorachkaPage({ adres }: { adres: Adres }) {
-  const { kolichka, zarezhda } = useKolichkata();
+  const { kolichka, zarezhda, opresni, versiya } = useKolichkata();
   const { potrebitel } = useVhodat();
 
   // Опциите се опресняват при всяка промяна на количката: цената на доставката
   // зависи от сумата (прагът), а сумата се мени, докато човекът е на екрана —
-  // в друг таб или при изчерпана наличност.
-  const opcii = useOpciiZaPorachka(kolichka.subtotal);
+  // в друг таб или при изчерпана наличност. `versiya` ги чете наново и след
+  // отказ: сменена цена на доставката не сменя междинната сума.
+  const { opcii, otkaz: otkazNaOpciite } = useOpciiIOtkaz(`${kolichka.subtotal}|${versiya}`);
 
   const [formata, setFormata] = useState<Formata>(PRAZNA);
   const [greshki, setGreshki] = useState<Greshki>({});
@@ -61,25 +75,59 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
   const metod = opcii?.shipping.find((red) => red.code === formata.shippingCode) ?? null;
 
   // Подразбиращите се избори идват от сървъра, не от кода: първият метод в
-  // подредбата на търговеца и първият съвместим начин на плащане.
+  // подредбата на търговеца и първият съвместим начин на плащане. Същото при
+  // ново четене: изчезнал метод или начин се заменя с първия възможен, а
+  // попълненото от клиента остава. Новият метод чисти офиса — той е на стария.
   useEffect(() => {
     if (opcii === null) {
       return;
     }
 
     setFormata((predishna) => {
-      const dostavka = predishna.shippingCode === ''
-        ? opcii.shipping[0]?.code ?? ''
-        : predishna.shippingCode;
+      const dostavka = opcii.shipping.some((red) => red.code === predishna.shippingCode)
+        ? predishna.shippingCode
+        : opcii.shipping[0]?.code ?? '';
 
-      const plashtane = predishna.paymentCode === ''
-        ? opcii.payment.find((red) => vazmozhnoLiE(red.incompatibleWith, dostavka))?.code ?? ''
-        : predishna.paymentCode;
+      const smenen = dostavka !== predishna.shippingCode;
+      const kamAvtomat = smenen ? false : predishna.officeIsAutomat;
 
-      return dostavka === predishna.shippingCode && plashtane === predishna.paymentCode
-        ? predishna
-        : { ...predishna, shippingCode: dostavka, paymentCode: plashtane };
+      const sega = opcii.payment.find((red) => red.code === predishna.paymentCode);
+
+      const plashtane = sega !== undefined
+        && vazmozhnoLiE(sega.incompatibleWith, dostavka, sega.code, kamAvtomat)
+        ? sega.code
+        : opcii.payment.find((red) =>
+          vazmozhnoLiE(red.incompatibleWith, dostavka, red.code, kamAvtomat))?.code ?? '';
+
+      if (!smenen && plashtane === predishna.paymentCode) {
+        return predishna;
+      }
+
+      return {
+        ...predishna,
+        shippingCode: dostavka,
+        paymentCode: plashtane,
+        ...(smenen ? BEZ_OFIS : {}),
+      };
     });
+
+    // Купонът се проверява наново с новите числа: отстъпката и прагът зависят
+    // от междинната сума и от цената на доставката (Р132).
+    if (kupon?.applies === true) {
+      const kod = kupon.code;
+      const dostavka = opcii.shipping.some((red) => red.code === formata.shippingCode)
+        ? formata.shippingCode
+        : opcii.shipping[0]?.code ?? '';
+
+      void (async () => {
+        try {
+          setKupon(await proveriKupon(kod, dostavka));
+        } catch {
+          setKupon(null);
+        }
+      })();
+    }
+    // Само при нови опции: купонът и формата са от същото рендиране.
   }, [opcii]);
 
   // Влезлият клиент не въвежда наново онова, което профилът му вече знае.
@@ -124,14 +172,12 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
     );
   }
 
-  // Сумата, която влиза в заявката, е същата, която стои в бутона. Р96: ако
-  // сървърът смята друго, поръчката се отказва — а не минава тихо по стара
-  // цена.
+  // Сумата, която влиза в заявката, е същата, която стои в бутона, и е от
+  // сървъра (Р246). Р96: ако сървърът смята друго, поръчката се отказва — а не
+  // минава тихо по стара цена.
   const suma = kupon?.applies === true
     ? kupon.total
-    : opcii === null || metod === null
-      ? kolichka.subtotal
-      : opcii.subtotal + metod.price;
+    : metod?.total ?? kolichka.subtotal;
 
   return (
     <main className="wrap por" id="sadarzhanie">
@@ -186,7 +232,13 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
           />
 
           {opcii === null ? (
-            <p className="por__sastoyanie">Опциите за доставка се зареждат.</p>
+            otkazNaOpciite !== null ? (
+              // Отказът на сървъра, не „зареждат се“ завинаги (НВ2): без нито
+              // един включен метод клиентът трябва да научи, че не може да поръча.
+              <p className="por__obshta" role="alert">{otkazNaOpciite}</p>
+            ) : (
+              <p className="por__sastoyanie">Опциите за доставка се зареждат.</p>
+            )
           ) : (
             <>
               <DostavkaSekciya
@@ -293,7 +345,9 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
 
   function smeniMetod(kodNaMetoda: string) {
     setFormata((predishna) => {
-      const nov: Formata = { ...predishna, shippingCode: kodNaMetoda };
+      // Смяната на метода ВИНАГИ чисти избрания офис (Н1): офисът е на
+      // стария метод, а оставен, той тръгваше и с поръчка до адрес.
+      const nov: Formata = { ...predishna, shippingCode: kodNaMetoda, ...BEZ_OFIS };
 
       // Смяната на доставката може да направи избраното плащане невъзможно
       // (Р117). Тогава се премества на първото възможно — мълчаливо
@@ -346,6 +400,8 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
   function izberiAdres(zapazen: ZapazenAdres) {
     setIzbranAdres(zapazen.id);
 
+    // Изборът на адрес чисти и офиса (НВ4): градът става друг, а офисът в
+    // стария град оставаше избран невидимо и поръчката тръгваше натам.
     setFormata((predishna) => ({
       ...predishna,
       customerName: zapazen.recipientName,
@@ -353,6 +409,7 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
       city: zapazen.city,
       street: [zapazen.line1, zapazen.line2].filter(Boolean).join(', '),
       postalCode: zapazen.postalCode,
+      ...BEZ_OFIS,
     }));
 
     setGreshki((predishni) => {
@@ -368,11 +425,25 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
   }
 
   function izberiOfis(ofis: Office | null) {
-    setFormata((predishna) => ({
-      ...predishna,
-      courierOfficeId: ofis?.id ?? null,
-      officeLabel: ofis === null ? '' : `${ofis.name} — ${ofis.address}`,
-    }));
+    setFormata((predishna) => {
+      const kamAvtomat = ofis?.isAutomat === true;
+      const nov: Formata = {
+        ...predishna,
+        courierOfficeId: ofis?.id ?? null,
+        officeLabel: ofis === null ? '' : `${ofis.name} — ${ofis.address}`,
+        officeIsAutomat: kamAvtomat,
+      };
+
+      // Автомат при наложен платеж: плащането се мести на първото възможно,
+      // както при смяна на метода (Р241) — автоматът не приема пари.
+      if (!vazmozhnoLiE([], predishna.shippingCode, predishna.paymentCode, kamAvtomat)) {
+        nov.paymentCode = opcii?.payment.find((red) =>
+          vazmozhnoLiE(red.incompatibleWith, predishna.shippingCode, red.code, kamAvtomat))?.code
+          ?? '';
+      }
+
+      return nov;
+    });
 
     if (ofis !== null) {
       setGreshki((predishni) => {
@@ -454,7 +525,9 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
         phone: formata.phone.trim(),
         customerName: formata.customerName.trim(),
         shippingCode: formata.shippingCode,
-        courierOfficeId: formata.courierOfficeId,
+        // Офисът тръгва само с метод, който го иска (Р247); сървърът пак го
+        // пренебрегва иначе, но заявката казва онова, което клиентът е избрал.
+        courierOfficeId: metod?.requiresOffice === true ? formata.courierOfficeId : null,
         city: prazno(formata.city),
         street: prazno(formata.street),
         postalCode: prazno(formata.postalCode),
@@ -480,6 +553,12 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
       // отгоре и човекът може да избере друг начин на плащане.
       if (greshka instanceof ApiError) {
         setObshtaGreshka(kazhiGreshka(greshka.code, greshka.message));
+
+        // Числата на екрана вече не са верни (НВ1): количката, опциите и
+        // купонът се четат наново, за да мине второто натискане.
+        if (greshka.code !== undefined && OPRESNYAVAT.has(greshka.code)) {
+          await opresni();
+        }
       } else {
         setObshtaGreshka('Нещо се обърка. Опитай пак или ни се обади.');
       }

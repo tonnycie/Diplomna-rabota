@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 
-import { apiGet } from './client';
+import { ApiError, apiGet } from './client';
 
 /**
  * Методите на доставка и плащане за текущата количка (Етап 11).
@@ -32,6 +32,14 @@ export interface ShippingOption {
   deliveryTo: string;
 
   requiresOffice: boolean;
+
+  /**
+   * Междинната сума плюс доставката и левовете на ОБЩОТО — от сървъра (Р246).
+   * Сборът от закръглени левове на двете части се разминава със стотинка с
+   * поръчката (Н11), затова тук не се събира нищо.
+   */
+  total: number;
+  totalLeva: number;
 }
 
 export interface PaymentOption {
@@ -90,12 +98,13 @@ export interface Office {
   isAutomat: boolean;
 }
 
-export function tarsiOfisi(grad: string, prevozvach?: string): Promise<Office[]> {
-  const zapitvane = new URLSearchParams({ city: grad });
-
-  if (prevozvach) {
-    zapitvane.set('carrier', prevozvach);
-  }
+/**
+ * Офисите в града, които избраният метод приема (Р240): `office` — само
+ * гишета, `locker` — само автомати на своя превозвач. Правилото е на
+ * сървъра, тук само се казва кой е методът.
+ */
+export function tarsiOfisi(grad: string, metod: string): Promise<Office[]> {
+  const zapitvane = new URLSearchParams({ city: grad, method: metod });
 
   return apiGet<Office[]>(`/api/checkout/offices?${zapitvane.toString()}`);
 }
@@ -171,7 +180,25 @@ export function nayRannata(opcii: CheckoutOptions): ShippingOption | null {
  * продуктовата страница може да я вика, без да създава количка на гост.
  */
 export function useOpciiZaPorachka(klyuch: string | number): CheckoutOptions | null {
+  // Продуктовата страница и количката мълчат при отказ: методите се искат пак
+  // на плащането, където отказът наистина има значение.
+  return useOpciiIOtkaz(klyuch).opcii;
+}
+
+/**
+ * Същото, но с отказа на сървъра — за плащането (НВ2). Без нито един включен
+ * метод сървърът казва `checkout.no_methods`, а екранът преди пишеше „зареждат
+ * се“ завинаги.
+ *
+ * При ново четене старите опции остават, докато не дойдат новите: изчезнал
+ * за миг списък би изтрил избора на клиента.
+ */
+export function useOpciiIOtkaz(klyuch: string | number): {
+  opcii: CheckoutOptions | null;
+  otkaz: string | null;
+} {
   const [opcii, setOpcii] = useState<CheckoutOptions | null>(null);
+  const [otkaz, setOtkaz] = useState<string | null>(null);
 
   useEffect(() => {
     let otkazano = false;
@@ -182,12 +209,18 @@ export function useOpciiZaPorachka(klyuch: string | number): CheckoutOptions | n
 
         if (!otkazano) {
           setOpcii(novi);
+          setOtkaz(null);
         }
-      } catch {
-        // Методите, които не се четат, не са повод за съобщение: те се искат
-        // пак на следващата стъпка, където отказът наистина има значение.
+      } catch (problem) {
         if (!otkazano) {
           setOpcii(null);
+          // Текстът на сървъра, когато има такъв; паднала мрежа дава
+          // английското съобщение на браузъра, а то не е за клиента.
+          setOtkaz(
+            problem instanceof ApiError && problem.message !== ''
+              ? problem.message
+              : 'Опциите за доставка не се заредиха. Опитай пак след малко.',
+          );
         }
       }
     })();
@@ -197,7 +230,7 @@ export function useOpciiZaPorachka(klyuch: string | number): CheckoutOptions | n
     };
   }, [klyuch]);
 
-  return opcii;
+  return { opcii, otkaz };
 }
 
 /**

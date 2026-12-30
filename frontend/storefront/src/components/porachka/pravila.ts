@@ -16,6 +16,9 @@ export interface Formata {
   courierOfficeId: string | null;
   officeLabel: string;
 
+  /** Избраният обект е автомат — тогава наложеният платеж не върви (Р241). */
+  officeIsAutomat: boolean;
+
   city: string;
   street: string;
   postalCode: string;
@@ -42,6 +45,7 @@ export const PRAZNA: Formata = {
   shippingCode: '',
   courierOfficeId: null,
   officeLabel: '',
+  officeIsAutomat: false,
   city: '',
   street: '',
   postalCode: '',
@@ -80,8 +84,9 @@ export const IMENA: Record<Pole, string> = {
   phone: 'Телефон',
   customerName: 'Име и фамилия',
   shippingCode: 'Начин на доставка',
-  courierOfficeId: 'Офис',
+  courierOfficeId: 'Офис или автомат',
   officeLabel: 'Офис',
+  officeIsAutomat: 'Офис',
   city: 'Град',
   street: 'Улица',
   postalCode: 'Пощенски код',
@@ -159,7 +164,9 @@ export function proveri(formata: Formata, metod: ShippingOption | null): Greshki
   }
 
   if (metod?.requiresOffice === true && formata.courierOfficeId === null) {
-    greshki.courierOfficeId = 'Избери офис за този начин на доставка.';
+    greshki.courierOfficeId = metod.code === 'locker'
+      ? 'Избери автомат за този начин на доставка.'
+      : 'Избери офис за този начин на доставка.';
   }
 
   // Градът се иска и при двата вида: до адрес — за адреса, до офис — защото
@@ -219,6 +226,14 @@ export function proveriPole(
 export function vazmozhnoLiE(
   nesavmestimi: readonly string[],
   shippingCode: string,
+  kodNaPlashtaneto?: string,
+  kamAvtomat = false,
 ): boolean {
+  // Автоматът не приема пари, какъвто и да е кодът на метода (Р241): собствен
+  // метод с офис може да предложи и автомат. Сървърът го проверява пак.
+  if (kamAvtomat && kodNaPlashtaneto === 'cod') {
+    return false;
+  }
+
   return !nesavmestimi.includes(shippingCode);
 }
