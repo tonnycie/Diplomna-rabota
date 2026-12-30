@@ -15,6 +15,7 @@ import {
   registraciya as registraciyaApi,
   vhod as vhodApi,
   type Potrebitel,
+  type RegistraciyaVhod,
 } from '../api/profil';
 
 /**
@@ -30,13 +31,9 @@ interface VhodatStoynost {
   sastoyanie: Sastoyanie;
   potrebitel: Potrebitel | null;
 
-  vlez: (imeyl: string, parola: string) => Promise<void>;
-  registriray: (
-    imeyl: string,
-    parola: string,
-    ime: string | null,
-    familiya: string | null,
-  ) => Promise<void>;
+  /** `zapomni` решава дали бисквитката е постоянна, или сесийна (решение 13). */
+  vlez: (identifikator: string, parola: string, zapomni: boolean) => Promise<void>;
+  registriray: (vhodno: RegistraciyaVhod) => Promise<void>;
   izlez: () => Promise<void>;
 
   /** Презарежда профила — след потвърждение на имейла например. */
@@ -89,17 +86,9 @@ export function VhodatProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const vlez = useCallback(async (imeyl: string, parola: string) => {
-    const otgovor = await vhodApi(imeyl, parola);
-
-    setAccessToken(otgovor.accessToken);
-    setPotrebitel(otgovor.user);
-    setSastoyanie('vlyazal');
-  }, []);
-
-  const registriray = useCallback(
-    async (imeyl: string, parola: string, ime: string | null, familiya: string | null) => {
-      const otgovor = await registraciyaApi(imeyl, parola, ime, familiya);
+  const vlez = useCallback(
+    async (identifikator: string, parola: string, zapomni: boolean) => {
+      const otgovor = await vhodApi(identifikator, parola, zapomni);
 
       setAccessToken(otgovor.accessToken);
       setPotrebitel(otgovor.user);
@@ -107,6 +96,14 @@ export function VhodatProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  const registriray = useCallback(async (vhodno: RegistraciyaVhod) => {
+    const otgovor = await registraciyaApi(vhodno);
+
+    setAccessToken(otgovor.accessToken);
+    setPotrebitel(otgovor.user);
+    setSastoyanie('vlyazal');
+  }, []);
 
   const izlez = useCallback(async () => {
     try {

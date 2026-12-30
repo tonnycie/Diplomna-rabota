@@ -1,6 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { chetiProfil, smeniParola, zapishiProfil, type Profil } from '../../api/profil';
+import {
+  chetiProfil,
+  smeniParola,
+  smeniPotrebitelskoIme,
+  zapishiProfil,
+  type Profil,
+} from '../../api/profil';
 import { Greshka, Pole, PoleParola, Uspeh, tekstNaGreshka } from './Forma';
 
 /**
@@ -56,6 +62,7 @@ export function ProfilNastroyki() {
   return (
     <>
       <DanniForma profil={profil} zapisan={setProfil} />
+      <ImeForma profil={profil} zapisan={setProfil} />
       <ParolaForma />
     </>
   );
@@ -71,6 +78,7 @@ function DanniForma({
   const [ime, setIme] = useState(profil.firstName ?? '');
   const [familiya, setFamiliya] = useState(profil.lastName ?? '');
   const [telefon, setTelefon] = useState(profil.phone ?? '');
+  const [byuletin, setByuletin] = useState(profil.newsletterSubscribed);
   const [greshka, setGreshka] = useState<string | null>(null);
   const [uspeh, setUspeh] = useState<string | null>(null);
   const [prashta, setPrashta] = useState(false);
@@ -87,6 +95,7 @@ function DanniForma({
         prazno(ime),
         prazno(familiya),
         prazno(telefon),
+        byuletin,
       );
 
       zapisan(nov);
@@ -133,8 +142,85 @@ function DanniForma({
           </p>
         </div>
 
+        {/* Бюлетинът се пуска и спира оттук (решение 10): отметката от
+            регистрацията не е окончателна присъда. */}
+        <label className="pf-otmetka">
+          <input
+            type="checkbox"
+            checked={byuletin}
+            onChange={(sabitie) => setByuletin(sabitie.target.checked)}
+          />
+          <span>Абониран съм за бюлетина</span>
+        </label>
+
         <button type="submit" className="pf-glaven" disabled={prashta}>
           {prashta ? 'Запазване…' : 'Запази данните'}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/**
+ * Смяната на потребителското име (решение 5): с него се влиза, а пътят на
+ * сървъра работи само върху себе си — чужд профил няма как да се посочи.
+ * Сесиите остават: името не пътува в токена.
+ */
+function ImeForma({
+  profil,
+  zapisan,
+}: {
+  profil: Profil;
+  zapisan: (nov: Profil) => void;
+}) {
+  const [novo, setNovo] = useState('');
+  const [greshka, setGreshka] = useState<string | null>(null);
+  const [uspeh, setUspeh] = useState<string | null>(null);
+  const [prashta, setPrashta] = useState(false);
+
+  async function izprati(sabitie: FormEvent) {
+    sabitie.preventDefault();
+
+    setGreshka(null);
+    setUspeh(null);
+    setPrashta(true);
+
+    try {
+      const nov = await smeniPotrebitelskoIme(novo.trim());
+
+      zapisan(nov);
+      setNovo('');
+      setUspeh('Потребителското име е сменено.');
+    } catch (problem) {
+      setGreshka(tekstNaGreshka(problem));
+    } finally {
+      setPrashta(false);
+    }
+  }
+
+  return (
+    <section className="pf-blok" aria-labelledby="pf-ime-h">
+      <h2 id="pf-ime-h">Потребителско име</h2>
+
+      <Greshka tekst={greshka} />
+      <Uspeh tekst={uspeh} />
+
+      <form onSubmit={izprati} noValidate>
+        <div className="pf-pole">
+          <label htmlFor="pf-tekushto-ime">Текущо</label>
+          <input id="pf-tekushto-ime" type="text" value={profil.username} readOnly disabled />
+        </div>
+
+        <Pole
+          etiket="Ново потребителско име"
+          stoynost={novo}
+          promeni={setNovo}
+          avtomatichno="username"
+          pomosht="Малки латински букви, цифри и . _ - (3–30 знака). С него можеш да влизаш вместо с имейла."
+        />
+
+        <button type="submit" className="pf-glaven" disabled={prashta || novo.trim() === ''}>
+          {prashta ? 'Сменяне…' : 'Смени името'}
         </button>
       </form>
     </section>

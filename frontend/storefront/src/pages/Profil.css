@@ -503,3 +503,91 @@
     padding: 24px 20px;
   }
 }
+
+/* --- Задача „Потребители“: вход и регистрация на /vhod ----------------- */
+
+/* Страницата с двете карти е по-широка от единичната форма. */
+.pf-wrap--shirok {
+  max-width: 980px;
+}
+
+.pf-dve-karti {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+/* Втората карта носи h2 (една страница — едно h1), но изглежда еднакво. */
+.pf-karta h2 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: normal;
+  line-height: 1.2;
+  margin: 0 0 8px;
+}
+
+/* На тясна ширина двете части са една под друга (решение 11). */
+@media (max-width: 860px) {
+  .pf-dve-karti {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pf-otmetka {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.pf-otmetka input {
+  flex: 0 0 auto;
+  translate: 0 1px;
+}
+
+.pf-otmetka-blok {
+  margin-bottom: 4px;
+}
+
+.pf-otmetka-blok .pf-greshka-pole {
+  margin: -6px 0 10px 23px;
+}
+
+/* Разделителят „или“ пред Google бутона (решение 12). */
+.pf-razdelitel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  color: var(--text2);
+  font-size: 12.5px;
+}
+
+.pf-razdelitel::before,
+.pf-razdelitel::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+/* Нефункционален до истинската OAuth задача — като „Импортиране“ при
+   Продукти: вижда се, казва „Предстои“, не прави нищо. */
+.pf-google {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 11px 16px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--text2);
+  font: inherit;
+  font-size: 14px;
+  cursor: not-allowed;
+}

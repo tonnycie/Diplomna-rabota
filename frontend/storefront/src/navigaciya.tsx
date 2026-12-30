@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 
 import type { Adres } from './adres';
 
@@ -14,20 +14,22 @@ import type { Adres } from './adres';
  * Елементът пак е `<a href>`, не бутон: средният бутон, Ctrl+клик и „отвори в
  * нов таб“ трябва да работят, а те работят само на истинска връзка. Прихваща
  * се само обикновеният ляв клик.
+ *
+ * `ref` и останалите атрибути се предават на самата връзка: попъпът за вход
+ * (задача „Потребители“) връща фокуса на иконката и ѝ слага aria-expanded.
  */
 export function Vrazka({
   adres,
   kam,
-  className,
   children,
-  'aria-current': ariaCurrent,
+  ref,
+  ...atributi
 }: {
   adres: Adres;
   kam: string;
-  className?: string;
   children: ReactNode;
-  'aria-current'?: 'page' | undefined;
-}) {
+  ref?: Ref<HTMLAnchorElement>;
+} & AnchorHTMLAttributes<HTMLAnchorElement>) {
   function natisni(sabitie: MouseEvent<HTMLAnchorElement>) {
     // Клик с модификатор или с друг бутон значи „отвори другаде“ — браузърът
     // знае какво да прави и не бива да му се пречи.
@@ -47,7 +49,7 @@ export function Vrazka({
   }
 
   return (
-    <a href={kam} className={className} aria-current={ariaCurrent} onClick={natisni}>
+    <a href={kam} ref={ref} onClick={natisni} {...atributi}>
       {children}
     </a>
   );

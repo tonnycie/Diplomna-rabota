@@ -3,10 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Adres } from '../../adres';
 import { useMenu } from '../../api/navigation';
 import { useSiteSettings } from '../../api/settings';
-import { useVhodat } from '../../auth/Vhodat';
-import { Vrazka } from '../../navigaciya';
-import { IconBurger, IconHeart, IconProfile, IconSearch } from '../icons';
+import { IconBurger, IconHeart, IconSearch } from '../icons';
 import { KolichkaButon } from './KolichkaButon';
+import { VhodProzorche } from './VhodProzorche';
 import { CategoryNav } from './CategoryNav';
 import { MobileDrawer } from './MobileDrawer';
 import { SearchBox } from './SearchBox';
@@ -16,7 +15,6 @@ import './Header.css';
 export function Header({ adres }: { adres: Adres }) {
   const { data: settings } = useSiteSettings();
   const { data: menu } = useMenu();
-  const { sastoyanie, potrebitel } = useVhodat();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -83,24 +81,9 @@ export function Header({ adres }: { adres: Adres }) {
               <IconSearch size={20} />
             </button>
 
-            {/*
-              Профилната връзка показва името на влезлия, но САМО когато се
-              знае кой е влязъл. Докато състоянието е „зарежда“, надписът
-              остава „Профил“ — иначе хедърът мига при всяко презареждане:
-              „Профил“, после името.
-
-              Връзката води към `/profil` и за излезлия: пазената зона го
-              праща на входа и го връща обратно след него. Отделна връзка
-              „Вход“ би значела две места, които решават едно и също.
-            */}
-            <Vrazka adres={adres} kam="/profil" className="act tap">
-              <IconProfile />
-              <span>
-                {sastoyanie === 'vlyazal'
-                  ? (potrebitel?.firstName ?? 'Профил')
-                  : 'Профил'}
-              </span>
-            </Vrazka>
+            {/* Иконката + попъпът за вход (решение 11) живеят заедно:
+                кой накъде води и кога има попъп, решава компонентът. */}
+            <VhodProzorche adres={adres} />
 
             <a href="/lyubimi" className="act tap" aria-label="Любими, 2 продукта">
               <span className="iconwrap">
