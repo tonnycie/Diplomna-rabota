@@ -17,6 +17,7 @@ public sealed record BandalRedTyalo(
     string Title,
     string Status,
     DateTimeOffset CreatedAt,
+    int PrimaryDiscountPercent,
     BandalProduktTyalo[] Containing,
     BandalProduktTyalo[] Includes);
 
@@ -161,7 +162,7 @@ public class BundlesTests
         var (a, b, c) = await TriProduktaAsync(klient, "bn3");
 
         var chernova = await klient.SazdayBandalAsync(BandalPomoshtnitsi.TyaloNaBandal(
-            "Чернова bn3", sastav: [(b.Id, 0), (a.Id, 10)]));
+            "Чернова bn3", osnovno: 10, sastav: [(b.Id, 0), (a.Id, 10)]));
         var publikuvan = await klient.SazdayBandalAsync(BandalPomoshtnitsi.TyaloNaBandal(
             "Публикуван bn3", sastoyanie: "Published", sastav: [(c.Id, 0)]));
 
@@ -180,6 +181,10 @@ public class BundlesTests
         // „Бъндълът включва“ е съставът, в реда на състава.
         Assert.Equal([b.Name, a.Name], redChernova.Includes.Select(red => red.Name));
         Assert.Empty(redChernova.Containing);
+
+        // Колоната „Намаление“ носи основния процент на бъндъла.
+        Assert.Equal(10, redChernova.PrimaryDiscountPercent);
+        Assert.Equal(0, redPublikuvan.PrimaryDiscountPercent);
 
         // Закачилите го, по име — списък за четене.
         Assert.Equal(

@@ -47,11 +47,15 @@
   color: var(--ink2);
 }
 
-/* Имената в двете списъчни колони, едно под друго. */
-.chk-imena {
-  display: grid;
-  gap: 2px;
+/* Двете списъчни колони: броят отпред, имената на един ред. Дългото се
+   отрязва с многоточие, а пълният списък стои в подсказката (title). */
+.chk-spisak {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* --- Формата: лявата колона и кутията „Публикуване“ отдясно (И3, И5) --- */
@@ -113,10 +117,6 @@
 
 .chk-publikuvane__vrazka:hover {
   color: var(--ink);
-}
-
-.chk-publikuvane__uspeh:empty {
-  display: none;
 }
 
 @media (width <= 900px) {

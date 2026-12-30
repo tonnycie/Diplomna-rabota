@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { BANDAL_SASTOYANIYA, iztriyBandal, vzemiBandali } from '../api/bandali';
-import type { BundleListItem } from '../api/bandali';
+import type { BundleListItem, BundleProductRef } from '../api/bandali';
 import { opishiGreshka } from '../api/greshki';
 import { Vapros } from '../components/Vapros';
 import { DataTablePage } from '../components/templates/DataTablePage';
@@ -11,9 +11,31 @@ import type { TableColumn } from '../components/templates/DataTablePage';
 import { denZaHora } from '../denZaHora';
 import { useOtlozheno } from '../hooks/useOtlozheno';
 
+// Редът с действията при посочване (Р179) е стилът от таблиците на
+// продуктите/категориите/марките — същият лист, без близнак.
+import './Produkti.css';
 import './ChestoKupuvani.css';
 
 const PAGE_SIZE = 25;
+
+/**
+ * Списъчна колона с имена: броят отпред, имената на един ред — „3 — Писалка,
+ * Пълнител, Мастило“. Дългото се отрязва с многоточие от CSS, а пълният
+ * списък стои в подсказката.
+ */
+function BroySImena({ spisak }: { spisak: BundleProductRef[] }) {
+  if (spisak.length === 0) {
+    return <span className="chk-prazno">—</span>;
+  }
+
+  const imena = spisak.map((produkt) => produkt.name).join(', ');
+
+  return (
+    <span className="chk-spisak" title={imena}>
+      {spisak.length} — {imena}
+    </span>
+  );
+}
 
 /**
  * Мениджърът на бъндълите „Често купувани заедно“ (Р218, И1–И2): списъкът с
@@ -95,40 +117,57 @@ export function ChestoKupuvaniPage() {
       header: 'Заглавие',
       sortable: true,
       render: (bandal) => (
-        <Link to={`/chesto-kupuvani/${bandal.id}`} className="tabl__vrazka">
-          <strong>{bandal.title}</strong>
-          {bandal.status === BANDAL_SASTOYANIYA.chernova && (
-            <span className="chk-chernova"> — Чернова</span>
-          )}
-        </Link>
-      ),
-    },
-    {
-      key: 'containing',
-      header: 'Продукти, съдържащи този бъндъл',
-      render: (bandal) =>
-        bandal.containing.length === 0 ? (
-          <span className="chk-prazno">—</span>
-        ) : (
-          <div className="chk-imena">
-            {bandal.containing.map((produkt) => (
-              <div key={produkt.id}>{produkt.name}</div>
-            ))}
+        <div className="prod-ime">
+          <span>
+            <Link to={`/chesto-kupuvani/${bandal.id}`} className="tabl__vrazka">
+              <strong>{bandal.title}</strong>
+            </Link>
+            {bandal.status === BANDAL_SASTOYANIYA.chernova && (
+              <span className="chk-chernova"> — Чернова</span>
+            )}
+          </span>
+
+          {/* Редът с действията, видим при посочване и с Tab (Р179), както
+              при категориите и марките. */}
+          <div className="prod-deystviya">
+            <Link
+              to={`/chesto-kupuvani/${bandal.id}`}
+              aria-label={`Редактиране: ${bandal.title}`}
+            >
+              Редактиране
+            </Link>
+
+            <button
+              type="button"
+              className="prod-deystviya__opasno"
+              aria-label={`Изтриване: ${bandal.title}`}
+              onClick={() => setZaIztrivane(bandal)}
+            >
+              Изтриване
+            </button>
           </div>
-        ),
+        </div>
+      ),
     },
     {
       key: 'includes',
       header: 'Бъндълът включва',
+      render: (bandal) => <BroySImena spisak={bandal.includes} />,
+    },
+    {
+      key: 'containing',
+      header: 'Закачен към',
+      render: (bandal) => <BroySImena spisak={bandal.containing} />,
+    },
+    {
+      key: 'discount',
+      header: 'Намаление',
+      align: 'right',
       render: (bandal) =>
-        bandal.includes.length === 0 ? (
+        bandal.primaryDiscountPercent === 0 ? (
           <span className="chk-prazno">—</span>
         ) : (
-          <div className="chk-imena">
-            {bandal.includes.map((produkt) => (
-              <div key={produkt.id}>{produkt.name}</div>
-            ))}
-          </div>
+          `${bandal.primaryDiscountPercent} %`
         ),
     },
     {
@@ -137,21 +176,6 @@ export function ChestoKupuvaniPage() {
       sortable: true,
       align: 'right',
       render: (bandal) => denZaHora(bandal.createdAt.slice(0, 10)),
-    },
-    {
-      key: 'deystviya',
-      header: '',
-      align: 'right',
-      render: (bandal) => (
-        <button
-          type="button"
-          className="forma__but forma__but--tih"
-          disabled={iztrivane.isPending}
-          onClick={() => setZaIztrivane(bandal)}
-        >
-          Изтрий
-        </button>
-      ),
     },
   ];
 

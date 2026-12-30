@@ -43,8 +43,17 @@ export const NAVIGATION: NavItem[] = [
       { path: '/marki', label: 'Марки', roles: [ROLES.administrator, ROLES.manager, ROLES.editor] },
       // Бъндълите „Често купувани заедно“ (Р218). Без редактора, както при
       // „Добави нов продукт“: връзка към екран, който винаги отказва писане,
-      // е по-лоша от липсваща.
-      { path: '/chesto-kupuvani', label: 'Често купувани заедно', roles: [ROLES.administrator, ROLES.manager] },
+      // е по-лоша от липсваща. Група в групата: „Всички“ дели адреса на
+      // родителя си, както „Всички продукти“ дели „/produkti“.
+      {
+        path: '/chesto-kupuvani',
+        label: 'Често купувани заедно',
+        roles: [ROLES.administrator, ROLES.manager],
+        children: [
+          { path: '/chesto-kupuvani', label: 'Всички', roles: [ROLES.administrator, ROLES.manager] },
+          { path: '/chesto-kupuvani/nov', label: 'Добави нов', roles: [ROLES.administrator, ROLES.manager] },
+        ],
+      },
       // Общият изглед на фидовете и импортите (задача „Експорт/импорт“,
       // решение 14). Без редактора: всичко по експорта е под „каталог“.
       { path: '/eksporti', label: 'Експорти', roles: [ROLES.administrator, ROLES.manager] },

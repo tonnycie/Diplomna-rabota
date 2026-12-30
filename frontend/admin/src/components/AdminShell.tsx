@@ -13,8 +13,12 @@ export function AdminShell() {
   const { user, logout, hasRole } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
 
-  const dostapni = (zapisi: NavItem[]) =>
-    zapisi.filter((item) => item.roles.some((role) => hasRole(role)));
+  // Рекурсивно: `MenyuGrupa` нарочно не знае кой е влязъл, затова дървото се
+  // цеди веднъж тук и групата получава готови деца на всички нива.
+  const dostapni = (zapisi: NavItem[]): NavItem[] =>
+    zapisi
+      .filter((item) => item.roles.some((role) => hasRole(role)))
+      .map((item) => (item.children ? { ...item, children: dostapni(item.children) } : item));
 
   return (
     <div className="shell">
@@ -23,7 +27,7 @@ export function AdminShell() {
 
         <nav aria-label="Основна навигация">
           {dostapni(NAVIGATION).map((item) => {
-            const deca = dostapni(item.children ?? []);
+            const deca = item.children ?? [];
 
             // Чекмеджето се затваря при избор на дете, но не и при клик върху
             // името на групата: иначе подменюто се скрива в мига, в който се
