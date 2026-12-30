@@ -169,13 +169,35 @@ public class OrderService : IOrderService
             return Result<OrderCreated>.Failure(parva.Kod, parva.Prichina);
         }
 
-        var ofis = await OfisAsync(request.CourierOfficeId, cancellationToken);
+        // Адресът и офисът не се смесват (Р247). Метод без офис ПРЕНЕБРЕГВА
+        // офиса от заявката: стар избор, останал след смяна на метода, иначе
+        // слага офис на товарителница до адрес (Н1).
+        var ofis = metod.RequiresOffice
+            ? await OfisAsync(request.CourierOfficeId, cancellationToken)
+            : null;
 
         if (metod.RequiresOffice && ofis is null)
         {
             return Result<OrderCreated>.Failure(
                 "checkout.office_required",
                 "Избраният офис вече не е наличен. Избери друг.");
+        }
+
+        // Същото правило като в търсачката (Р240): `office` не приема автомат,
+        // `locker` — гише, а метод с превозвач — чужд офис.
+        if (ofis is not null
+            && !OfficeRules.Podhozhda(metod.Code, metod.Carrier, ofis.Carrier, ofis.IsAutomat))
+        {
+            return Result<OrderCreated>.Failure(
+                "checkout.office_mismatch",
+                "Избраният офис не върви с този начин на доставка. Избери друг.");
+        }
+
+        // Автоматът не приема пари, какъвто и да е кодът на метода (Р241).
+        if (ofis is not null
+            && PaymentCompatibility.Prichina(plashtane.Code, metod.Code, ofis.IsAutomat) is { } nevarvi)
+        {
+            return Result<OrderCreated>.Failure("checkout.incompatible_payment", nevarvi);
         }
 
         // --- 4. Сметката -------------------------------------------------------
@@ -205,10 +227,11 @@ public class OrderService : IOrderService
             nastroyki.Prag,
             nastroyki.StavkaDDS);
 
-        // Цената се сверява с онова, което клиентът ВИЖДА (Р96 продължава).
-        // Отказът е по-добър от тиха поръчка по стара цена: клиентът вижда
-        // новата сума и решава пак.
-        if (Math.Abs(smetka.Obshto - request.ExpectedTotal) > 0.01m)
+        // Цената се сверява с онова, което клиентът ВИЖДА (Р96 продължава), до
+        // стотинка (Р248): допускът от 0,01 € пускаше 51,99 € при видяни 51,98.
+        // Закръглянето поема само опашката на числата от браузъра
+        // (`51.980000000000004`), не истинска разлика.
+        if (Math.Round(request.ExpectedTotal, 2, MidpointRounding.AwayFromZero) != smetka.Obshto)
         {
             return Result<OrderCreated>.Failure(
                 "order.price_changed",
@@ -274,12 +297,16 @@ public class OrderService : IOrderService
             ShippingMethodId = metod.Id,
             ShippingCode = metod.Code,
             ShippingName = metod.Name,
+            // Превозвачът е на офиса, а без офис — на метода. При офис градът
+            // е НЕГОВИЯТ, не написаното в търсачката („Плов“), а улица и
+            // пощенски код не се пазят: те биха били от запазен адрес, който
+            // пратката не вижда (Р247, Н3).
             Carrier = ofis?.Carrier ?? metod.Carrier,
             CourierOfficeId = ofis?.Id,
             OfficeLabel = ofis is null ? null : $"{ofis.Name} — {ofis.Address}",
-            City = Podryazan(request.City) ?? ofis?.City,
-            Street = Podryazan(request.Street),
-            PostalCode = Podryazan(request.PostalCode),
+            City = ofis is null ? Podryazan(request.City) : ofis.City,
+            Street = ofis is null ? Podryazan(request.Street) : null,
+            PostalCode = ofis is null ? Podryazan(request.PostalCode) : null,
             Note = Podryazan(request.Note),
             DeliveryFrom = prozorec.Ot,
             DeliveryTo = prozorec.Do,

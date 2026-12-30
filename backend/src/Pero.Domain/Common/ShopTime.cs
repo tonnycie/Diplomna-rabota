@@ -14,6 +14,13 @@ public static class ShopTime
     public static DateOnly DateOf(DateTimeOffset moment) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, Zona).DateTime);
 
+    /// <summary>
+    /// Колко е часът в България в този момент — за часа на приключване
+    /// (Р242): „до 16:00“ е обещание по часовника на склада, не по UTC.
+    /// </summary>
+    public static int HourOf(DateTimeOffset moment) =>
+        TimeZoneInfo.ConvertTime(moment, Zona).Hour;
+
     /// <summary>00:00:00 българско време, в UTC.</summary>
     public static DateTimeOffset StartOfDay(DateOnly date) =>
         KamUtc(date, TimeOnly.MinValue);

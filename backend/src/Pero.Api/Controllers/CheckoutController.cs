@@ -38,17 +38,19 @@ public class CheckoutController : ApiControllerBase
 
     /// <summary>
     /// Офисите по град (Р116). Търсене, не падащ списък: падащ списък с 400
-    /// офиса е списък, в който никой не намира своя.
+    /// офиса е списък, в който никой не намира своя. С `method` — само
+    /// офисите, които избраният метод приема (Р240).
     /// </summary>
     [HttpGet("offices")]
     public async Task<IActionResult> Offices(
         [FromQuery] string? city,
         [FromQuery] string? carrier,
         [FromQuery] bool? automats,
+        [FromQuery] string? method,
         CancellationToken cancellationToken)
     {
         var rezultat = await _opcii.OfficesAsync(
-            new OfficeQuery(city ?? string.Empty, carrier, automats),
+            new OfficeQuery(city ?? string.Empty, carrier, automats, method),
             cancellationToken);
 
         return Ok(rezultat.Value);

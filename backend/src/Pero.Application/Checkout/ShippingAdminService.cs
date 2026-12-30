@@ -64,13 +64,18 @@ public class ShippingAdminService : IShippingAdminService
         ShippingMethodInput request,
         CancellationToken cancellationToken = default)
     {
-        var kod = request.Code.Trim().ToLowerInvariant();
+        var kod = ShippingLimits.Kod(request.Code);
 
         if (await _context.ShippingMethods.AnyAsync(metod => metod.Code == kod, cancellationToken))
         {
             return Result<ShippingMethodView>.Failure(
                 "shipping.code_taken",
                 $"Вече има метод с код „{kod}“.");
+        }
+
+        if (PravilotoZaOfisa(kod, request.RequiresOffice) is { } otkaz)
+        {
+            return otkaz;
         }
 
         var metod = new ShippingMethod { Code = kod };
@@ -97,7 +102,12 @@ public class ShippingAdminService : IShippingAdminService
                 "Няма такъв метод на доставка.");
         }
 
-        var kod = request.Code.Trim().ToLowerInvariant();
+        var kod = ShippingLimits.Kod(request.Code);
+
+        if (kod != metod.Code && ZaklyucheniKodove.Dostavka.Contains(metod.Code))
+        {
+            return Result<ShippingMethodView>.Failure("shipping.code_locked", ZaklyucheniKodove.Tekst);
+        }
 
         if (kod != metod.Code
             && await _context.ShippingMethods.AnyAsync(red => red.Code == kod, cancellationToken))
@@ -105,6 +115,11 @@ public class ShippingAdminService : IShippingAdminService
             return Result<ShippingMethodView>.Failure(
                 "shipping.code_taken",
                 $"Вече има метод с код „{kod}“.");
+        }
+
+        if (PravilotoZaOfisa(kod, request.RequiresOffice) is { } otkaz)
+        {
+            return otkaz;
         }
 
         metod.Code = kod;
@@ -164,7 +179,7 @@ public class ShippingAdminService : IShippingAdminService
         PaymentMethodInput request,
         CancellationToken cancellationToken = default)
     {
-        var kod = request.Code.Trim().ToLowerInvariant();
+        var kod = ShippingLimits.Kod(request.Code);
 
         if (await _context.PaymentMethods.AnyAsync(metod => metod.Code == kod, cancellationToken))
         {
@@ -197,7 +212,12 @@ public class ShippingAdminService : IShippingAdminService
                 "Няма такъв начин на плащане.");
         }
 
-        var kod = request.Code.Trim().ToLowerInvariant();
+        var kod = ShippingLimits.Kod(request.Code);
+
+        if (kod != metod.Code && ZaklyucheniKodove.Plashtane.Contains(metod.Code))
+        {
+            return Result<PaymentMethodView>.Failure("payment.code_locked", ZaklyucheniKodove.Tekst);
+        }
 
         if (kod != metod.Code
             && await _context.PaymentMethods.AnyAsync(red => red.Code == kod, cancellationToken))
@@ -244,18 +264,52 @@ public class ShippingAdminService : IShippingAdminService
 
     // --- Помощници ---------------------------------------------------------
 
+    /// <summary>
+    /// Кодовете, по които работят правилата, доставчиците и писмата (Р244).
+    /// Преименуван `locker` би махнал забраната за наложен платеж мълчаливо,
+    /// затова те не се сменят; редакцията на останалото е свободна.
+    /// </summary>
+    private static class ZaklyucheniKodove
+    {
+        public const string Tekst = "Правилата на магазина ползват този код и той не се сменя.";
+
+        public static readonly HashSet<string> Dostavka =
+            [ShippingCodes.DoOfis, ShippingCodes.DoAdres, ShippingCodes.DoAvtomat];
+
+        public static readonly HashSet<string> Plashtane =
+            [PaymentCodes.NalozhenPlatezh, PaymentCodes.BankovPrevod, PaymentCodes.Karta];
+    }
+
+    /// <summary>
+    /// `office` и `locker` винаги искат офис, `address` — никога (Р240). Друг код
+    /// решава сам. Отметката не се „поправя“: заявка, която казва обратното,
+    /// се отказва, както лошото число.
+    /// </summary>
+    private static Result<ShippingMethodView>? PravilotoZaOfisa(string kod, bool iskaOfis) =>
+        OfficeRules.IskaOfis(kod) is { } tryabva && tryabva != iskaOfis
+            ? Result<ShippingMethodView>.Failure(
+                "shipping.office_rule",
+                tryabva ? "Този код винаги иска офис." : "Доставката до адрес не иска офис.")
+            : null;
+
+    /// <summary>
+    /// Числата идват проверени от валидатора (Р239): тук няма `Math.Max`,
+    /// който да превърне лошото число в безплатна доставка.
+    /// </summary>
     private static void Popalni(ShippingMethod metod, ShippingMethodInput request)
     {
         metod.Name = request.Name.Trim();
         metod.Description = Podrjazan(request.Description);
         metod.Carrier = Podrjazan(request.Carrier);
-        metod.Price = Math.Max(0m, request.Price);
-        metod.FreeOver = request.FreeOver is { } prag ? Math.Max(0m, prag) : null;
+        metod.Price = request.Price!.Value;
+        metod.FreeOver = request.FreeOver;
 
-        // Минимумът не може да е над максимума: разменени числа биха дали
-        // прозорец наопаки („получаваш между 5 и 3 ноември“).
-        metod.LeadTimeDaysMin = Math.Max(0, request.LeadTimeDaysMin);
-        metod.LeadTimeDaysMax = Math.Max(metod.LeadTimeDaysMin, request.LeadTimeDaysMax);
+        // Единственото записано изключение от „отказва, не поправя“:
+        // разменени срокове биха дали прозорец наопаки („получаваш между 5 и
+        // 3 ноември“), затова максимумът се вдига до минимума, а екранът го
+        // казва преди записа.
+        metod.LeadTimeDaysMin = request.LeadTimeDaysMin!.Value;
+        metod.LeadTimeDaysMax = Math.Max(metod.LeadTimeDaysMin, request.LeadTimeDaysMax!.Value);
 
         metod.RequiresOffice = request.RequiresOffice;
         metod.IsActive = request.IsActive;
@@ -266,7 +320,7 @@ public class ShippingAdminService : IShippingAdminService
     {
         metod.Name = request.Name.Trim();
         metod.Description = Podrjazan(request.Description);
-        metod.Surcharge = Math.Max(0m, request.Surcharge);
+        metod.Surcharge = request.Surcharge ?? 0m;
         metod.IsActive = request.IsActive;
         metod.SortOrder = request.SortOrder;
     }

@@ -18,6 +18,15 @@ namespace Pero.Application.Checkout;
 /// бавна.
 /// </param>
 /// <param name="RequiresOffice">Иска ли избран офис, за да стане поръчката.</param>
+/// <param name="Total">
+/// Междинната сума плюс доставката — числото от бутона „Завърши поръчката“
+/// (Р246). Сметнато тук, за да не събира браузърът.
+/// </param>
+/// <param name="TotalLeva">
+/// Левовете на ОБЩАТА сума, сметнати от нея. Сборът от закръглените левове на
+/// двете части се разминава със стотинка: 4,00 € + 1,99 € дава 11,71 лв., а
+/// поръчката — 11,72 лв. (Н11).
+/// </param>
 public record ShippingOption(
     Guid Id,
     string Code,
@@ -31,7 +40,9 @@ public record ShippingOption(
     bool FreeBecauseOfThreshold,
     DateOnly DeliveryFrom,
     DateOnly DeliveryTo,
-    bool RequiresOffice);
+    bool RequiresOffice,
+    decimal Total,
+    decimal TotalLeva);
 
 /// <param name="IncompatibleWith">
 /// Кодовете на методите на доставка, с които този начин на плащане НЕ върви
@@ -77,7 +88,12 @@ public record CheckoutOptions(
     VatView Vat);
 
 /// <param name="Carrier">„Еконт“, „Спиди“ или празно за всички.</param>
-public record OfficeQuery(string City, string? Carrier, bool? OnlyAutomats);
+/// <param name="Method">
+/// Кодът на избрания метод (Р240): тогава излизат само офисите, които той
+/// приема — `office` само гишета, `locker` само автомати, и само на
+/// превозвача на метода, ако има такъв. Непознат код не филтрира.
+/// </param>
+public record OfficeQuery(string City, string? Carrier, bool? OnlyAutomats, string? Method = null);
 
 /// <param name="OpeningHours">
 /// Работното време. Най-важното поле на записа: checkout макетът казва, че то

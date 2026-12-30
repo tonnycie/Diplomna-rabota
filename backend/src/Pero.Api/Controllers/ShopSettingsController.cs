@@ -51,6 +51,12 @@ public class ShopSettingsController : ApiControllerBase
             redove.GetValueOrDefault(ShopSettingKeys.GoogleProductCategory) ?? string.Empty));
     }
 
+    /// <summary>
+    /// Запис на подадените полета. **Липсващо поле значи „не го пипай“**
+    /// (Р250, както `null` при доставката на продукта, Р214): запис само с
+    /// прага иначе нулираше ДДС и часа и чистеше банковите данни. Празен низ в
+    /// текстово поле го ИЗЧИСТВА — това е изричното „няма“.
+    /// </summary>
     [HttpPut("settings")]
     public async Task<IActionResult> Set(
         ShopSettingsRequest request,
@@ -66,7 +72,7 @@ public class ShopSettingsController : ApiControllerBase
 
         // Таванът не е каприз: праг от милион прави лентата безсмислена, а
         // празна лента на всяка страница е по-лоша от липсваща.
-        if (request.FreeShippingThreshold > 10_000m)
+        if (request.FreeShippingThreshold > ShippingLimits.PragMaks)
         {
             return Fail(
                 StatusCodes.Status400BadRequest,
@@ -74,10 +80,20 @@ public class ShopSettingsController : ApiControllerBase
                 "Прагът е неправдоподобно висок.");
         }
 
+        // Трети знак е стотинка, която базата на поръчките няма: 50,005 € би
+        // бил праг, който никоя сума в евро не достига точно.
+        if (request.FreeShippingThreshold is { } prag && !ShippingLimits.DoDvaZnaka(prag))
+        {
+            return Fail(
+                StatusCodes.Status400BadRequest,
+                "shop.threshold_precision",
+                "Прагът е с до две цифри след запетаята.");
+        }
+
         // Ставката е ДЕСЕТИЧНА ДРОБ, не проценти (Р110). „20“ вместо „0.20“ е
         // най-вероятната печатна грешка тук и най-скъпата: данък над сто
         // процента прави всяка фактура невярна.
-        if (!VatBreakdown.Validna(request.VatRate))
+        if (request.VatRate is { } stavka && !VatBreakdown.Validna(stavka))
         {
             return Fail(
                 StatusCodes.Status400BadRequest,
@@ -93,19 +109,32 @@ public class ShopSettingsController : ApiControllerBase
                 "Часът на приключване е цяло число от 0 до 23.");
         }
 
-        await ZapishiAsync(
-            cancellationToken,
-            (ShopSettingKeys.PragBezplatnaDostavka, Chislo(request.FreeShippingThreshold)),
-            (ShopSettingKeys.StavkaDDS, Chislo(request.VatRate)),
-            (ShopSettingKeys.ChasNaPriklyuchvane, request.CutOffHour.ToString(CultureInfo.InvariantCulture)),
-            (ShopSettingKeys.BankaIme, Podrjazan(request.BankName)),
-            (ShopSettingKeys.BankaIban, PodrjazanBezIntervali(request.BankIban)),
-            (ShopSettingKeys.BankaBic, PodrjazanBezIntervali(request.BankBic)),
-            (ShopSettingKeys.BankaPoluchatel, Podrjazan(request.BankHolder)),
+        var dvoyki = new List<(string Klyuch, string Stoynost)>();
 
-            // Фидовете (задача „Експорт/импорт“, решение 1): едната обща
-            // стойност за google_product_category. Празно = не се праща.
-            (ShopSettingKeys.GoogleProductCategory, Podrjazan(request.GoogleProductCategory)));
+        void Dobavi(string klyuch, string? stoynost)
+        {
+            if (stoynost is not null)
+            {
+                dvoyki.Add((klyuch, stoynost));
+            }
+        }
+
+        Dobavi(ShopSettingKeys.PragBezplatnaDostavka, Chislo(request.FreeShippingThreshold));
+        Dobavi(ShopSettingKeys.StavkaDDS, Chislo(request.VatRate));
+        Dobavi(ShopSettingKeys.ChasNaPriklyuchvane, request.CutOffHour?.ToString(CultureInfo.InvariantCulture));
+        Dobavi(ShopSettingKeys.BankaIme, Podrjazan(request.BankName));
+        Dobavi(ShopSettingKeys.BankaIban, PodrjazanBezIntervali(request.BankIban));
+        Dobavi(ShopSettingKeys.BankaBic, PodrjazanBezIntervali(request.BankBic));
+        Dobavi(ShopSettingKeys.BankaPoluchatel, Podrjazan(request.BankHolder));
+
+        // Фидовете (задача „Експорт/импорт“, решение 1): едната обща
+        // стойност за google_product_category. Празно = не се праща.
+        Dobavi(ShopSettingKeys.GoogleProductCategory, Podrjazan(request.GoogleProductCategory));
+
+        if (dvoyki.Count > 0)
+        {
+            await ZapishiAsync(cancellationToken, [.. dvoyki]);
+        }
 
         return await Get(cancellationToken);
     }
@@ -156,18 +185,18 @@ public class ShopSettingsController : ApiControllerBase
     /// десетична запетая би станал нечетим в деня, в който сървърът тръгне с
     /// български locale.
     /// </summary>
-    private static string Chislo(decimal stoynost) =>
-        stoynost.ToString(CultureInfo.InvariantCulture);
+    private static string? Chislo(decimal? stoynost) =>
+        stoynost?.ToString(CultureInfo.InvariantCulture);
 
-    private static string Podrjazan(string? stoynost) => stoynost?.Trim() ?? string.Empty;
+    private static string? Podrjazan(string? stoynost) => stoynost?.Trim();
 
     /// <summary>
     /// IBAN и BIC без интервали. Хората ги пишат на групи по четири („BG80
     /// BNBG 9661 …“), а банковият софтуер ги иска слети — и сверяването на
     /// два IBAN-а, единият с интервали, е източник на „не съвпадат“.
     /// </summary>
-    private static string PodrjazanBezIntervali(string? stoynost) =>
-        stoynost is null ? string.Empty : stoynost.Replace(" ", string.Empty).Trim().ToUpperInvariant();
+    private static string? PodrjazanBezIntervali(string? stoynost) =>
+        stoynost?.Replace(" ", string.Empty).Trim().ToUpperInvariant();
 }
 
 public record ShopSettingsView(
@@ -180,12 +209,13 @@ public record ShopSettingsView(
     string BankHolder,
     string GoogleProductCategory);
 
+/// <summary>Всяко поле е по избор: липсващото остава, каквото е записано (Р250).</summary>
 public record ShopSettingsRequest(
-    decimal FreeShippingThreshold,
-    decimal VatRate,
-    int CutOffHour,
-    string? BankName,
-    string? BankIban,
-    string? BankBic,
-    string? BankHolder,
+    decimal? FreeShippingThreshold = null,
+    decimal? VatRate = null,
+    int? CutOffHour = null,
+    string? BankName = null,
+    string? BankIban = null,
+    string? BankBic = null,
+    string? BankHolder = null,
     string? GoogleProductCategory = null);
