@@ -21,7 +21,7 @@ import {
 import type { MediaChange, MediaDetail, MediaListItem, MediaMonth } from '../api/media';
 import type { ProductImage } from '../api/produkt-sadarzhanie';
 import { ROLI_NA_SNIMKA } from '../api/produkt-sadarzhanie';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { kamFayl } from '../vitrina';
 import { useKachvane } from './KachvaneProvider';
 import type { Kachvane } from './KachvaneProvider';
@@ -721,10 +721,10 @@ function kamZayavka(fayl: MediaDetail, stoynosti: PoletaNaFayla): MediaChange {
 
 function Podrobnosti({ red, kontekst, onIztrit, redVGaleriyata, onPromyanaNaReda }: PodrobnostiProps & { red: MediaListItem }) {
   const kesh = useQueryClient();
-  const { hasRole } = useAuth();
+  const { hasPolicy } = useAuth();
   const { mahniFayl } = useKachvane();
 
-  const mozheDaIztriva = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaIztriva = hasPolicy(POLICIES.catalog);
 
   // Същият ключ като страницата „Редактиране на информация за файл“: двете
   // четат един запис и единият кеш служи и на другия.

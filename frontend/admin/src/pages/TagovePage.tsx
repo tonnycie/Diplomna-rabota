@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { kogaPalno } from '../api/audit';
 import { PODREDBA_TAGOVE, tarsiTagove, vidPaleno, VIDOVE_SPISAK, VIDOVE_TAG } from '../api/tagove';
 import type { TagListItem } from '../api/tagove';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
 import { useOtlozheno } from '../hooks/useOtlozheno';
@@ -13,8 +13,8 @@ import { useOtlozheno } from '../hooks/useOtlozheno';
 const PAGE_SIZE = 25;
 
 export function TagovePage() {
-  const { hasRole } = useAuth();
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const { hasPolicy } = useAuth();
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');

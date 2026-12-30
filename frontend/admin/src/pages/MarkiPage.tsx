@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { opishiGreshka } from '../api/greshki';
 import { broyMarki, iztriyMarka, masovoMarki, PODREDBA_MARKI, tarsiMarki } from '../api/marki';
 import type { BrandBulkResult, BrandListItem, MarkiMasovoDeystvie } from '../api/marki';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { NastroykiNaIzgleda } from '../components/NastroykiNaIzgleda';
 import { Vapros } from '../components/Vapros';
 import { DataTablePage } from '../components/templates/DataTablePage';
@@ -225,10 +225,10 @@ function kolonaIme(
  * шаблона на категорийната. Подмарките стоят с отстъп под родителя си.
  */
 export function MarkiPage() {
-  const { hasRole, user } = useAuth();
+  const { hasPolicy, user } = useAuth();
   const kesh = useQueryClient();
 
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   const [tarsene, setTarsene] = useState('');
   const [sort, setSort] = useState<string | null>(null);

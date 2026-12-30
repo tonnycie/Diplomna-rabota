@@ -13,7 +13,7 @@ import {
   vzemiDarvoto,
 } from '../api/kategorii';
 import type { CategoryMove, CategoryNode } from '../api/kategorii';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import './KategoriiPage.css';
 
 /** Къде пада влаченият възел спрямо онзи, върху който е показалецът. */
@@ -32,9 +32,9 @@ interface Cel {
 export function KategoriiPodredba() {
   const kesh = useQueryClient();
   const navigirai = useNavigate();
-  const { hasRole } = useAuth();
+  const { hasPolicy } = useAuth();
 
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   const [otvoreni, setOtvoreni] = useState<Set<string>>(new Set());
   const [izbran, setIzbran] = useState<string | null>(null);

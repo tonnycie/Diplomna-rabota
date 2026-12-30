@@ -18,7 +18,7 @@ import {
   vzemiPorachki,
 } from '../api/porachki';
 import type { OrderCounts, OrderRow } from '../api/porachki';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { Ikona } from '../components/Ikona';
 import { KalendarObhvat } from '../components/KalendarObhvat';
 import { KlientFiltar } from '../components/KlientFiltar';
@@ -114,12 +114,12 @@ function dostavkaDo(red: OrderRow): string {
 }
 
 export function PorachkiPage() {
-  const { hasRole, user } = useAuth();
+  const { hasPolicy, user } = useAuth();
   const kesh = useQueryClient();
 
   // Маршрутът пуска само администратор и управител; проверката тук пази
   // бутоните, ако утре някой отвори страницата за четене на трета роля.
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaPishe = hasPolicy(POLICIES.orders);
 
   const [tab, setTab] = useState('');
   const [tarsene, setTarsene] = useState('');

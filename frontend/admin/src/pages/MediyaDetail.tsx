@@ -16,7 +16,7 @@ import {
   vzemiFayl,
 } from '../api/media';
 import type { MediaChange, MediaDetail } from '../api/media';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { useKachvane } from '../components/KachvaneProvider';
 import { KopiraneNaVrazkata } from '../components/KopiraneNaVrazkata';
 import { PazachNaPromenite } from '../components/PazachNaPromenite';
@@ -98,12 +98,12 @@ interface Saobshtenie {
 function Redaktirane({ id, fayl }: { id: string; fayl: MediaDetail }) {
   const kesh = useQueryClient();
   const navigirai = useNavigate();
-  const { hasRole } = useAuth();
+  const { hasPolicy } = useAuth();
   const { mahniFayl } = useKachvane();
 
   // Изтриването иска политика „каталог“, а библиотеката е за всеки служител.
   // Бутон, който винаги връща 403, е по-лош от липсващ.
-  const mozheDaIztriva = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaIztriva = hasPolicy(POLICIES.catalog);
 
   // Заедно, не в две състояния: сливането чете и двете и трябва да ги види от
   // един и същ миг. `osnova` е последният приет запис.
@@ -434,13 +434,13 @@ function Redaktirane({ id, fayl }: { id: string; fayl: MediaDetail }) {
 
 /** Името води към профила само за администратор: за другите маршрутът е затворен. */
 function KoyEKachil({ fayl }: { fayl: MediaDetail }) {
-  const { hasRole } = useAuth();
+  const { hasPolicy } = useAuth();
 
   if (!fayl.uploadedByName) {
     return <strong>изтрит потребител</strong>;
   }
 
-  if (!hasRole(ROLES.administrator)) {
+  if (!hasPolicy(POLICIES.admin)) {
     return <strong>{fayl.uploadedByName}</strong>;
   }
 

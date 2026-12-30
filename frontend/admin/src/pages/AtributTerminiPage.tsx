@@ -13,7 +13,7 @@ import {
 } from '../api/atributi';
 import type { AttributeValueBulkResult, AttributeValueRow } from '../api/atributi';
 import { opishiGreshka } from '../api/greshki';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { Vapros } from '../components/Vapros';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
@@ -73,11 +73,11 @@ function otkas(opisanie: string | null): string | null {
  */
 export function AtributTerminiPage() {
   const { id } = useParams();
-  const { hasRole } = useAuth();
+  const { hasPolicy } = useAuth();
   const kesh = useQueryClient();
 
   const atributId = id ?? '';
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   const [tarsene, setTarsene] = useState('');
   const [sort, setSort] = useState<string | null>(null);

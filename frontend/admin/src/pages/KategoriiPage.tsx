@@ -15,7 +15,7 @@ import type {
   CategoryTableRow,
   KategoriiMasovoDeystvie,
 } from '../api/kategorii';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { NastroykiNaIzgleda } from '../components/NastroykiNaIzgleda';
 import { Vapros } from '../components/Vapros';
 import { DataTablePage } from '../components/templates/DataTablePage';
@@ -235,10 +235,10 @@ function kolonaIme(
  * Подредбата на дървото (влаченето) е на свой екран — бутонът „Подредба“.
  */
 export function KategoriiPage() {
-  const { hasRole, user } = useAuth();
+  const { hasPolicy, user } = useAuth();
   const kesh = useQueryClient();
 
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   const [tarsene, setTarsene] = useState('');
   const [sort, setSort] = useState<string | null>(null);

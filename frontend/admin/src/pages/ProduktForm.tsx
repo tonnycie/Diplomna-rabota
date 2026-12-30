@@ -25,7 +25,7 @@ import { PODSKAZKA_ZA_HTML, RedaktorNaTekst } from '../components/RedaktorNaTeks
 import { imaStranicaVMagazina, kamProdukt } from '../vitrina';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { obnoviProduktite, useVrashtane } from '../hooks/useVrashtane';
 import { imaPromeni, sley } from '../slivaneNaForma';
 import { ProduktGaleriya } from './ProduktGaleriya';
@@ -295,10 +295,10 @@ function Forma({ id, kopie }: { id: string | undefined; kopie?: Kopie }) {
   const navigirai = useNavigate();
   const adres = useLocation();
   const kesh = useQueryClient();
-  const { hasRole } = useAuth();
+  const { hasPolicy } = useAuth();
 
   const nov = !id;
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   // Заедно, не в две състояния: сливането чете и двете и трябва да ги види от
   // един и същ миг. `osnova` е последният приет запис. При копие тя е празната

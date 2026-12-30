@@ -1,0 +1,59 @@
+/* Таблицата „Потребители“ (задача „Потребители“): кръгчето със снимката,
+   баджът до името и броячите-бутони над филтрите. */
+
+.potr-ime {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.potr-ime__dyasno {
+  min-width: 0;
+}
+
+.potr-ime__red {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+}
+
+/* Баджът на състоянието (решение 3): цветен, до името, не отделна колона. */
+.potr-badzh {
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.potr-badzh--chaka_pokana {
+  background: color-mix(in srgb, var(--gold-dark) 14%, transparent);
+  color: var(--gold-dark);
+}
+
+.potr-badzh--izklyuchen {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+
+/* Броячите са бутони, не връзки: филтърът е състояние на екрана, не адрес.
+   Видът идва от .prod-red__vrazka; тук пада само бутонската опаковка. */
+.potr-broyach {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.potr-sabshtenie {
+  margin: 0 0 8px;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
+.potr-sabshtenie--problem {
+  color: var(--error);
+}

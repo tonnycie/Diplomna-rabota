@@ -8,7 +8,7 @@ import { ApiError } from '../api/client';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { redaktirayProdukt, sazdayProdukt, vzemiProdukt, zadaiStatus } from '../api/produkti';
 import type { ProductDetail, ProductUpdate } from '../api/produkti';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { cenaZaZapis, kamPole, otPole } from '../cenaVPole';
 import type { CeniVPoleta } from '../cenaVPole';
 import { PazachNaPromenite } from '../components/PazachNaPromenite';
@@ -315,8 +315,8 @@ function Stranica({ produkt, clockOffset, kopie = false }: StranicaProps) {
   const kesh = useQueryClient();
   const navigirai = useNavigate();
   const adres = useLocation();
-  const { hasRole } = useAuth();
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const { hasPolicy } = useAuth();
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   // Заедно, не в отделни състояния: сливането чете всичко и трябва да го види от един и
   // същ миг.

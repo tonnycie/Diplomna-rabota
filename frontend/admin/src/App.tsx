@@ -2,7 +2,7 @@ import { lazy } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 
 import { ProtectedRoute } from './auth/ProtectedRoute';
-import { ROLES, useAuth } from './auth/AuthProvider';
+import { POLICIES, useAuth } from './auth/AuthProvider';
 import { AdminShell } from './components/AdminShell';
 import { LoginPage } from './pages/LoginPage';
 import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
@@ -77,6 +77,9 @@ const PotrebitelDetail = lazy(() =>
 const PotrebitelNov = lazy(() =>
   import('./pages/PotrebitelNov').then((modul) => ({ default: modul.PotrebitelNov })),
 );
+const RoliPage = lazy(() =>
+  import('./pages/RoliPage').then((modul) => ({ default: modul.RoliPage })),
+);
 const ProfilPage = lazy(() =>
   import('./pages/ProfilPage').then((modul) => ({ default: modul.ProfilPage })),
 );
@@ -136,8 +139,6 @@ function Placeholder({ title }: { title: string }) {
   );
 }
 
-const REDAKTORI = [ROLES.administrator, ROLES.manager, ROLES.editor];
-
 /* Анонимните също имат маршрути. Връзката от писмо за нова парола или за
    покана носи имейл и токен в адреса и трябва да отвори своя екран. Докато
    App връщаше направо <LoginPage /> за всеки адрес без сесия, човекът от
@@ -163,7 +164,7 @@ const router = createBrowserRouter([
       {
         path: 'produkti',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <ProduktiPage />
           </ProtectedRoute>
         ),
@@ -183,7 +184,7 @@ const router = createBrowserRouter([
         // състоянието му. Различният ключ започва страницата наново.
         path: 'produkti/nov',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <ProduktRedaktirane key="nov" isNew />
           </ProtectedRoute>
         ),
@@ -195,7 +196,7 @@ const router = createBrowserRouter([
         // продукт“ от менюто би изтрило написаното без въпрос.
         path: 'produkti/nov/kopie/:originalId',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <ProduktRedaktirane key="kopie" isNew />
           </ProtectedRoute>
         ),
@@ -205,7 +206,7 @@ const router = createBrowserRouter([
         // продукт. Записът е под „каталог“ и редакторът няма право на него.
         path: 'produkti/:id',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <ProduktRedaktirane />
           </ProtectedRoute>
         ),
@@ -214,7 +215,7 @@ const router = createBrowserRouter([
       {
         path: 'kategorii',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <KategoriiPage />
           </ProtectedRoute>
         ),
@@ -226,7 +227,7 @@ const router = createBrowserRouter([
         // няма за него.
         path: 'kategorii/podredba',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <KategoriiPodredba />
           </ProtectedRoute>
         ),
@@ -240,7 +241,7 @@ const router = createBrowserRouter([
         // 403, е по-лоша от липсваща форма.
         path: 'kategorii/nova',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <KategoriyaForm />
           </ProtectedRoute>
         ),
@@ -248,7 +249,7 @@ const router = createBrowserRouter([
       {
         path: 'kategorii/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <KategoriyaForm />
           </ProtectedRoute>
         ),
@@ -257,7 +258,7 @@ const router = createBrowserRouter([
       {
         path: 'marki',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <MarkiPage />
           </ProtectedRoute>
         ),
@@ -266,7 +267,7 @@ const router = createBrowserRouter([
         // Пред marki/:id, иначе „nova“ се чете като ид.
         path: 'marki/nova',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <MarkaForm />
           </ProtectedRoute>
         ),
@@ -274,7 +275,7 @@ const router = createBrowserRouter([
       {
         path: 'marki/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <MarkaForm />
           </ProtectedRoute>
         ),
@@ -286,7 +287,7 @@ const router = createBrowserRouter([
       {
         path: 'eksporti',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <EksportiPage />
           </ProtectedRoute>
         ),
@@ -298,7 +299,7 @@ const router = createBrowserRouter([
       {
         path: 'chesto-kupuvani',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <ChestoKupuvaniPage />
           </ProtectedRoute>
         ),
@@ -307,7 +308,7 @@ const router = createBrowserRouter([
         // Стои ПРЕД chesto-kupuvani/:id, иначе „nov“ се чете като ид.
         path: 'chesto-kupuvani/nov',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <ChestoKupuvaniForm />
           </ProtectedRoute>
         ),
@@ -315,7 +316,7 @@ const router = createBrowserRouter([
       {
         path: 'chesto-kupuvani/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <ChestoKupuvaniForm />
           </ProtectedRoute>
         ),
@@ -324,7 +325,7 @@ const router = createBrowserRouter([
       {
         path: 'tagove',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <TagovePage />
           </ProtectedRoute>
         ),
@@ -332,7 +333,7 @@ const router = createBrowserRouter([
       {
         path: 'tagove/nov',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <TagForm />
           </ProtectedRoute>
         ),
@@ -340,7 +341,7 @@ const router = createBrowserRouter([
       {
         path: 'tagove/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <TagForm />
           </ProtectedRoute>
         ),
@@ -349,7 +350,7 @@ const router = createBrowserRouter([
       {
         path: 'atributi',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <AtributiPage />
           </ProtectedRoute>
         ),
@@ -358,7 +359,7 @@ const router = createBrowserRouter([
         // Пред atributi/:id, иначе „nov“ се чете като ид.
         path: 'atributi/nov',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <AtributForm />
           </ProtectedRoute>
         ),
@@ -367,7 +368,7 @@ const router = createBrowserRouter([
         // Също пред atributi/:id — „grupi“ не е ид.
         path: 'atributi/grupi',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <AtributniGrupiPage />
           </ProtectedRoute>
         ),
@@ -378,7 +379,7 @@ const router = createBrowserRouter([
         // редакторът гледа термините, бутоните за писане ги няма за него.
         path: 'atributi/:id/termini',
         element: (
-          <ProtectedRoute roles={REDAKTORI}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <AtributTerminiPage />
           </ProtectedRoute>
         ),
@@ -386,7 +387,7 @@ const router = createBrowserRouter([
       {
         path: 'atributi/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <AtributForm />
           </ProtectedRoute>
         ),
@@ -397,7 +398,7 @@ const router = createBrowserRouter([
         // в менюто, а непознат адрес пренасочва към таблото (Р171).
         path: 'otzivi',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.catalog}>
             <Placeholder title="Отзиви" />
           </ProtectedRoute>
         ),
@@ -406,7 +407,7 @@ const router = createBrowserRouter([
       {
         path: 'mediya',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager, ROLES.editor]}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <MediyaPage />
           </ProtectedRoute>
         ),
@@ -416,7 +417,7 @@ const router = createBrowserRouter([
         // Стои ПРЕД mediya/:id, иначе „dobavi“ се чете като ид на файл.
         path: 'mediya/dobavi',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager, ROLES.editor]}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <DobaviSnimkaPage />
           </ProtectedRoute>
         ),
@@ -424,7 +425,7 @@ const router = createBrowserRouter([
       {
         path: 'mediya/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager, ROLES.editor]}>
+          <ProtectedRoute policy={POLICIES.staff}>
             <MediyaDetail />
           </ProtectedRoute>
         ),
@@ -433,7 +434,7 @@ const router = createBrowserRouter([
       {
         path: 'porachki',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.orders}>
             <PorachkiPage />
           </ProtectedRoute>
         ),
@@ -441,7 +442,7 @@ const router = createBrowserRouter([
       {
         path: 'porachki/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.orders}>
             <PorachkaDetail />
           </ProtectedRoute>
         ),
@@ -449,7 +450,7 @@ const router = createBrowserRouter([
       {
         path: 'sklad',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.orders}>
             <SkladPage />
           </ProtectedRoute>
         ),
@@ -457,7 +458,7 @@ const router = createBrowserRouter([
       {
         path: 'kuponi',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.orders}>
             <KuponiPage />
           </ProtectedRoute>
         ),
@@ -468,7 +469,7 @@ const router = createBrowserRouter([
         // писмата им.
         path: 'marketing/imeyli',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.orders}>
             <MarketingImeyliPage />
           </ProtectedRoute>
         ),
@@ -476,7 +477,7 @@ const router = createBrowserRouter([
       {
         path: 'klienti',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.manager]}>
+          <ProtectedRoute policy={POLICIES.orders}>
             <Placeholder title="Клиенти" />
           </ProtectedRoute>
         ),
@@ -484,7 +485,7 @@ const router = createBrowserRouter([
       {
         path: 'sadarzhanie',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator, ROLES.editor]}>
+          <ProtectedRoute policy={POLICIES.content}>
             <Placeholder title="Съдържание" />
           </ProtectedRoute>
         ),
@@ -492,7 +493,7 @@ const router = createBrowserRouter([
       {
         path: 'potrebiteli',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <PotrebiteliPage />
           </ProtectedRoute>
         ),
@@ -502,15 +503,24 @@ const router = createBrowserRouter([
         // и екранът иска от сървъра потребител с име „nov“.
         path: 'potrebiteli/nov',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <PotrebitelNov />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Също ПРЕД potrebiteli/:id — „roli“ не е ид (решение 1).
+        path: 'potrebiteli/roli',
+        element: (
+          <ProtectedRoute policy={POLICIES.admin}>
+            <RoliPage />
           </ProtectedRoute>
         ),
       },
       {
         path: 'potrebiteli/:id',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <PotrebitelDetail />
           </ProtectedRoute>
         ),
@@ -519,7 +529,7 @@ const router = createBrowserRouter([
       {
         path: 'dnevnik',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <DnevnikPage />
           </ProtectedRoute>
         ),
@@ -532,7 +542,7 @@ const router = createBrowserRouter([
       {
         path: 'nastroyki',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <NastroykiPage />
           </ProtectedRoute>
         ),
@@ -540,7 +550,7 @@ const router = createBrowserRouter([
       {
         path: 'nastroyki/seo',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <SeoNastroykiPage />
           </ProtectedRoute>
         ),
@@ -548,7 +558,7 @@ const router = createBrowserRouter([
       {
         path: 'nastroyki/magazin',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <MagazinNastroykiPage />
           </ProtectedRoute>
         ),
@@ -556,7 +566,7 @@ const router = createBrowserRouter([
       {
         path: 'nastroyki/dostavka',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <DostavkaNastroykiPage />
           </ProtectedRoute>
         ),
@@ -569,7 +579,7 @@ const router = createBrowserRouter([
         // екран; връзка от продуктовия екран влиза с Етап 8.
         path: 'nastroyki/prenasochvaniya',
         element: (
-          <ProtectedRoute roles={[ROLES.administrator]}>
+          <ProtectedRoute policy={POLICIES.admin}>
             <PrenasochvaniyaPage />
           </ProtectedRoute>
         ),

@@ -155,19 +155,23 @@ export function DataTablePage<T>({
 
       {statusBar}
 
-      <div className="tabl__lenta">
-        {onSearchChange && (
-          <input
-            type="search"
-            className="tabl__tarsene"
-            value={search}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-        )}
-        {filters}
-      </div>
+      {/* Без търсене и без филтри лентата не се рисува: празна бяла ивица
+          („Роли“ няма нито едното). */}
+      {(onSearchChange || filters) && (
+        <div className="tabl__lenta">
+          {onSearchChange && (
+            <input
+              type="search"
+              className="tabl__tarsene"
+              value={search}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          )}
+          {filters}
+        </div>
+      )}
 
       {/* Лентата с масови действия заема място само когато има избрани —
           иначе всеки екран започва с бутони, които не вършат нищо. */}

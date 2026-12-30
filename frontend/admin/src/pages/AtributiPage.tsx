@@ -13,7 +13,7 @@ import {
 } from '../api/atributi';
 import type { AttributeListItem } from '../api/atributi';
 import { opishiGreshka } from '../api/greshki';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { Vapros } from '../components/Vapros';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
@@ -27,9 +27,9 @@ import './Produkti.css';
 const PAGE_SIZE = 25;
 
 export function AtributiPage() {
-  const { hasRole } = useAuth();
+  const { hasPolicy } = useAuth();
   const kesh = useQueryClient();
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   const [search, setSearch] = useState('');
   const [vid, setVid] = useState('');
