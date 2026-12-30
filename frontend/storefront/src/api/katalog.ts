@@ -95,6 +95,9 @@ export interface KatalogStranica {
   belowContent: string | null;
   path: string;
   categoryId: string | null;
+
+  /** Логото на марката, когато обхватът е марка; иначе null. */
+  logoMediaAssetId: string | null;
   breadcrumbs: Troha[];
   subcategories: Plochka[];
   siblings: Plochka[];

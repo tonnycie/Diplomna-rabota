@@ -136,6 +136,18 @@ export function KatalogPage({ adres }: { adres: Adres }) {
           </nav>
         )}
 
+        {/* Логото на марката (Етап 4 на задачата „Марки“): скелет без
+            дизайнерски претенции — дизайнът идва с витринната задача. */}
+        {data.logoMediaAssetId !== null && (
+          <img
+            className="katalog__logo"
+            src={`/media/${data.logoMediaAssetId}/thumb`}
+            alt=""
+            height={48}
+            loading="lazy"
+          />
+        )}
+
         <h1>{data.title}</h1>
 
         {/* Р71: най-много две изречения горе. Останалото е под списъка —

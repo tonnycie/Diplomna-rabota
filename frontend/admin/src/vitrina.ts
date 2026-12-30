@@ -36,6 +36,10 @@ export function kamKategoriya(slug: string): string {
   return `${OSNOVA}/kategoriya/${slug}`;
 }
 
+export function kamMarka(slug: string): string {
+  return `${OSNOVA}/marka/${slug}`;
+}
+
 /**
  * Пълният адрес на файл от библиотеката, за пращане на човек без вход в панела
  * (Р187). Пътят идва готов от сървъра (`media.url`) и не се сглобява тук.

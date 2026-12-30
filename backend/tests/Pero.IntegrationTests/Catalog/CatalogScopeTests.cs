@@ -1,5 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pero.Infrastructure.Persistence;
 using Pero.IntegrationTests.Infrastructure;
 
 namespace Pero.IntegrationTests.Catalog;
@@ -75,6 +78,37 @@ public class CatalogScopeTests
             $"/api/catalog/brand/k8-nyama-takava/{scena.SeriyaSlug}");
 
         Assert.Equal(HttpStatusCode.NotFound, otgovor.StatusCode);
+    }
+
+    /// <summary>
+    /// Марковата страница носи и логото (Етап 4 на задачата „Марки“): името,
+    /// описанието и продуктите ги имаше, логото е единственото ново. Другите
+    /// обхвати нямат лого — полето е само на марковия.
+    /// </summary>
+    [Fact]
+    public async Task Markovata_stranica_nosi_logoto_a_tarseneto_ne()
+    {
+        var (klient, scena) = await ScenaAsync();
+
+        var logo = Guid.CreateVersion7();
+
+        await _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+            var marka = await baza.Brands.SingleAsync(red => red.Slug == scena.MarkaSlug);
+
+            marka.LogoMediaAssetId = logo;
+
+            await baza.SaveChangesAsync();
+        });
+
+        var stranica = await SpisakAsync(klient, $"/api/catalog/brand/{scena.MarkaSlug}");
+
+        Assert.Equal(logo, stranica.LogoMediaAssetId);
+
+        var tarsene = await SpisakAsync(klient, "/api/catalog/search");
+
+        Assert.Null(tarsene.LogoMediaAssetId);
     }
 
     [Fact]

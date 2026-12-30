@@ -140,7 +140,11 @@ public class CatalogService : ICatalogService
             CategoryIntro.Intro(marka.Description),
             CategoryIntro.Below(marka.Description),
             PublicPaths.Brand(marka.Slug),
-            null);
+            null,
+
+            // Логото влиза в главата: скелетната маркова страница го показва
+            // до името (Етап 4 на задачата „Марки“).
+            marka.LogoMediaAssetId);
 
         return await StranicaAsync(
             glava,
@@ -525,7 +529,8 @@ public class CatalogService : ICatalogService
         string? Intro,
         string? Below,
         string Path,
-        Guid? CategoryId);
+        Guid? CategoryId,
+        Guid? Logo = null);
 
     /// <summary>
     /// Общият път на категорийната страница и на резултатите от търсене.
@@ -590,6 +595,7 @@ public class CatalogService : ICatalogService
             string.IsNullOrWhiteSpace(glava.Below) ? null : glava.Below,
             glava.Path,
             glava.CategoryId,
+            glava.Logo,
             trohi,
             podkategorii,
             sasedni,

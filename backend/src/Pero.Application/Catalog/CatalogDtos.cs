@@ -154,6 +154,10 @@ public record CatalogListPage(
     string Path,
     Guid? CategoryId,
 
+    // Логото на марката, когато обхватът е марка (Етап 4 на задачата
+    // „Марки“); другите обхвати нямат лого и полето е null.
+    Guid? LogoMediaAssetId,
+
     IReadOnlyList<CatalogCrumb> Breadcrumbs,
     IReadOnlyList<CatalogTile> Subcategories,
     IReadOnlyList<CatalogTile> Siblings,

@@ -314,12 +314,23 @@ export function PodredbaPoPodrazbiranePole({ stoynosti, poPoleta, onPromyana }: 
 }
 
 /**
+ * Редакторът иска само ЧЗВ парчето от стойностите — така го ползват и
+ * марките, чиито останали полета са други. Редът е същата двойка
+ * въпрос/отговор и при марките (`BrandFaqRow` е структурно същият тип).
+ */
+interface ChzvProps {
+  stoynosti: { faqTitle: string; faqs: CategoryFaqRow[] };
+  poPoleta: Record<string, string>;
+  onPromyana: (promyana: { faqTitle?: string; faqs?: CategoryFaqRow[] }) => void;
+}
+
+/**
  * Редакторът на „Често задавани въпроси“: продължението на заглавието +
  * редове въпрос/отговор с добавяне, махане и пренареждане (нагоре/надолу
- * стига, без влачене). Отделен е, защото го ползват и поп-ъпът, и пълната
- * форма — и двата не бива да се разминат.
+ * стига, без влачене). Отделен е, защото го ползват поп-ъпите и пълните
+ * форми — и на категориите, и на марките — и местата не бива да се разминат.
  */
-export function ChzvRedaktor({ stoynosti, poPoleta, onPromyana }: PoletaProps) {
+export function ChzvRedaktor({ stoynosti, poPoleta, onPromyana }: ChzvProps) {
   const redove = stoynosti.faqs;
 
   function smeniRed(nomer: number, promyana: Partial<CategoryFaqRow>) {

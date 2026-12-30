@@ -11,54 +11,52 @@ import {
   sazdayMarka,
   sazdaySeriya,
   vzemiMarka,
+  vzemiMarkiZaIzbor,
   vzemiSeriya,
 } from '../api/marki';
 import type { BrandDetail, SeriesListItem } from '../api/marki';
+import { kamMarka } from '../vitrina';
 import { Pole } from '../components/Pole';
 import { PoleSnimka } from '../components/PoleSnimka';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
+import { ChzvRedaktor } from './KategoriyaPoleta';
+import {
+  AktivnaPole,
+  BanerPole,
+  DolnoOpisaniePole,
+  GlavnaMarkaPole,
+  ImeIAdresPoleta,
+  kamTyalo,
+  LogoPole,
+  OpisaniePole,
+  otZapisa,
+  PRAZNI_STOYNOSTI,
+  SeoPoleta,
+} from './MarkaPoleta';
+import type { MarkaStoynosti } from './MarkaPoleta';
 import './TaksonomiyaForma.css';
 
-interface Stoynosti {
-  name: string;
-  slug: string;
-  description: string;
-  metaTitle: string;
-  metaDescription: string;
-  logoMediaAssetId: string | null;
+// Стойностите, преводът от записа и тялото за записване са общи с поп-ъпа
+// „Добавяне на нова търговска марка“ (`MarkaPoleta`) — двете места не бива
+// да се разминат. Формата добавя своето: родителя, подредбата и сериите.
+type Stoynosti = MarkaStoynosti;
+
+const PRAZNA: Stoynosti = PRAZNI_STOYNOSTI;
+
+/** Всичко, което бутонът „Запази“ праща — за „има ли незаписана промяна“. */
+interface Snimka {
+  stoynosti: Stoynosti;
+  roditel: string;
   sortOrder: string;
-  isActive: boolean;
 }
 
-const PRAZNA: Stoynosti = {
-  name: '',
-  slug: '',
-  description: '',
-  metaTitle: '',
-  metaDescription: '',
-  logoMediaAssetId: null,
-  sortOrder: '',
-  isActive: true,
-};
-
-function otZapisa(zapis: BrandDetail): Stoynosti {
+function snimkaOtZapisa(zapis: BrandDetail): Snimka {
   return {
-    name: zapis.name,
-    slug: zapis.slug,
-    description: zapis.description ?? '',
-    metaTitle: zapis.metaTitle ?? '',
-    metaDescription: zapis.metaDescription ?? '',
-    logoMediaAssetId: zapis.logoMediaAssetId,
+    stoynosti: otZapisa(zapis),
+    roditel: zapis.parentId ?? '',
     sortOrder: String(zapis.sortOrder),
-    isActive: zapis.isActive,
   };
-}
-
-function prazno(stoynost: string): string | null {
-  const izchisteno = stoynost.trim();
-
-  return izchisteno.length === 0 ? null : izchisteno;
 }
 
 function chislo(stoynost: string): number | null {
@@ -81,7 +79,13 @@ export function MarkaForm() {
   const nova = !id;
 
   const [stoynosti, setStoynosti] = useState<Stoynosti>(PRAZNA);
-  const [nachalni, setNachalni] = useState<Stoynosti>(PRAZNA);
+  const [roditel, setRoditel] = useState('');
+  const [sortOrder, setSortOrder] = useState('');
+  const [nachalni, setNachalni] = useState<Snimka>({
+    stoynosti: PRAZNA,
+    roditel: '',
+    sortOrder: '',
+  });
   const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [tab, setTab] = useState('osnovni');
@@ -97,60 +101,65 @@ export function MarkaForm() {
     enabled: !nova,
   });
 
+  // Целият списък за падащото „Главна марка“ — както в поп-ъпа.
+  const marki = useQuery({
+    queryKey: ['marki', 'za-izbor'],
+    queryFn: vzemiMarkiZaIzbor,
+  });
+
   useEffect(() => {
     if (zapis.data) {
-      const stoynostite = otZapisa(zapis.data);
+      const snimka = snimkaOtZapisa(zapis.data);
 
-      setStoynosti(stoynostite);
-      setNachalni(stoynostite);
+      setStoynosti(snimka.stoynosti);
+      setRoditel(snimka.roditel);
+      setSortOrder(snimka.sortOrder);
+      setNachalni(snimka);
     }
   }, [zapis.data]);
 
   const promeneno = useMemo(
-    () => JSON.stringify(stoynosti) !== JSON.stringify(nachalni),
-    [stoynosti, nachalni],
+    () => JSON.stringify({ stoynosti, roditel, sortOrder }) !== JSON.stringify(nachalni),
+    [stoynosti, roditel, sortOrder, nachalni],
   );
 
   function postavi(promyana: Partial<Stoynosti>) {
     setStoynosti((predishni) => ({ ...predishni, ...promyana }));
 
+    // Грешката по полето пада при първото пипане: оставена на екрана, тя
+    // твърди нещо за текст, който вече не е там. ЧЗВ грешките са с ключове
+    // по редове (faqs[0].Question) — падат всичките при пипане на списъка.
     setPoPoleta((predishni) => {
       const klyuchove = Object.keys(promyana);
-
-      if (!klyuchove.some((klyuch) => klyuch in predishni)) {
-        return predishni;
-      }
-
       const novi = { ...predishni };
+      let imaPromyana = false;
 
-      for (const klyuch of klyuchove) {
-        delete novi[klyuch];
+      for (const klyuch of Object.keys(novi)) {
+        if (klyuchove.includes(klyuch) || (klyuch.startsWith('faqs') && klyuchove.includes('faqs'))) {
+          delete novi[klyuch];
+          imaPromyana = true;
+        }
       }
 
-      return novi;
+      return imaPromyana ? novi : predishni;
     });
   }
 
   const zapazi = useMutation({
     mutationFn: () => {
       const telo = {
-        name: stoynosti.name,
-        slug: prazno(stoynosti.slug),
-        description: prazno(stoynosti.description),
-        metaTitle: prazno(stoynosti.metaTitle),
-        metaDescription: prazno(stoynosti.metaDescription),
-        logoMediaAssetId: stoynosti.logoMediaAssetId,
-        isActive: stoynosti.isActive,
+        ...kamTyalo(stoynosti),
+        parentId: roditel === '' ? null : roditel,
       };
 
       return nova
         ? sazdayMarka(telo)
-        : redaktirayMarka(id ?? '', { ...telo, sortOrder: chislo(stoynosti.sortOrder) });
+        : redaktirayMarka(id ?? '', { ...telo, sortOrder: chislo(sortOrder) });
     },
     onSuccess: async (rezultat) => {
       setProblem(null);
       setPoPoleta({});
-      setNachalni(otZapisa(rezultat));
+      setNachalni(snimkaOtZapisa(rezultat));
 
       await kesh.invalidateQueries({ queryKey: ['marki'] });
 
@@ -204,11 +213,30 @@ export function MarkaForm() {
 
   const serii: SeriesListItem[] = zapis.data?.series ?? [];
 
-  const greshkiVOsnovni = ['name', 'slug', 'description', 'logoMediaAssetId', 'sortOrder']
-    .filter((pole) => pole in poPoleta).length;
+  // Марка със свои подмарки не може сама да стане подмарка — падащото е
+  // заключено с обяснение, вместо сървърът да отказва след „Запази“.
+  const imaPodmarki = !nova && (marki.data ?? []).some((red) => red.parentId === id);
+
+  const greshkiVOsnovni = [
+    'name',
+    'slug',
+    'parentId',
+    'description',
+    'logoMediaAssetId',
+    'bannerMediaAssetId',
+    'sortOrder',
+  ].filter((pole) => pole in poPoleta).length;
+
+  // Грешките по ЧЗВ редовете идват с ключове faqs[0].Question — броят се по
+  // представката, за да светне табът, където и да е сбърканият ред.
+  const greshkiVSadarzhanie = ['bottomDescription', 'faqTitle']
+    .filter((pole) => pole in poPoleta).length
+    + Object.keys(poPoleta).filter((pole) => pole.startsWith('faqs')).length;
 
   const greshkiVSeo = ['metaTitle', 'metaDescription'].filter((pole) => pole in poPoleta).length;
 
+  // Полетата са общите с поп-ъпа „Добавяне на нова търговска марка“
+  // (`MarkaPoleta`) — двете места не бива да се разминат.
   const osnovni = (
     <>
       {problem && (
@@ -217,59 +245,40 @@ export function MarkaForm() {
         </p>
       )}
 
-      <Pole id="ime" label="Име" required error={poPoleta.name}>
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.name}
-            onChange={(event) => postavi({ name: event.target.value })}
-            maxLength={200}
-          />
-        )}
-      </Pole>
-
-      <Pole
-        id="slug"
-        label="Адрес"
-        hint={nova
-          ? 'Празно значи „извади го от името“.'
-          : 'Смяната записва 301 — и за марката, и за всяка нейна серия: адресът им съдържа този.'}
-        error={poPoleta.slug}
-      >
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.slug}
-            onChange={(event) => postavi({ slug: event.target.value })}
-            maxLength={200}
-            placeholder={nova ? 'по избор' : undefined}
-          />
-        )}
-      </Pole>
-
-      <Pole id="opisanie" label="Описание" error={poPoleta.description}>
-        {(rekviziti) => (
-          <textarea
-            {...rekviziti}
-            className="forma__vhod"
-            rows={4}
-            value={stoynosti.description}
-            onChange={(event) => postavi({ description: event.target.value })}
-            maxLength={8000}
-          />
-        )}
-      </Pole>
-
-      <PoleSnimka
-        label="Лого"
-        izbrano={stoynosti.logoMediaAssetId}
-        error={poPoleta.logoMediaAssetId}
-        onSmyana={(izbrano) => postavi({ logoMediaAssetId: izbrano })}
+      <ImeIAdresPoleta
+        stoynosti={stoynosti}
+        poPoleta={poPoleta}
+        onPromyana={postavi}
+        nova={nova}
       />
+
+      <GlavnaMarkaPole
+        redove={marki.data ?? []}
+        stoynost={roditel}
+        bezSebeSi={id}
+        zaklyuchena={imaPodmarki}
+        poPoleta={poPoleta}
+        onPromyana={(stoynost) => {
+          setRoditel(stoynost);
+          setPoPoleta((predishni) => {
+            if (!('parentId' in predishni)) {
+              return predishni;
+            }
+
+            const novi = { ...predishni };
+
+            delete novi.parentId;
+
+            return novi;
+          });
+        }}
+      />
+
+      <OpisaniePole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
+
+      {/* Банерът е до логото: двете снимки на марката са едно до друго. */}
+      <LogoPole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
+      <BanerPole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
 
       {!nova && (
         <Pole
@@ -284,31 +293,22 @@ export function MarkaForm() {
               className="forma__vhod"
               type="number"
               min={0}
-              value={stoynosti.sortOrder}
-              onChange={(event) => postavi({ sortOrder: event.target.value })}
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
             />
           )}
         </Pole>
       )}
 
-      <div className="forma__pole">
-        <label className="taks-forma__kutiyka">
-          <input
-            type="checkbox"
-            checked={stoynosti.isActive}
-            onChange={(event) => postavi({ isActive: event.target.checked })}
-          />
-          Активна — вижда се на витрината
-        </label>
-      </div>
+      <AktivnaPole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
 
       {!nova && (
         <div className="taks-forma__opasna-zona">
           <h2>Изтриване</h2>
           <p>
-            Марка със серии не се трие — сървърът отказва, за да не изчезне
-            поддървото ѝ. Ако просто не бива да се вижда, махни отметката
-            „Активна“.
+            Марка с подмарки, серии или продукти не се трие — сървърът отказва,
+            за да не изчезне поддървото ѝ. Ако просто не бива да се вижда,
+            махни отметката „Активна“.
           </p>
 
           <button
@@ -324,41 +324,29 @@ export function MarkaForm() {
     </>
   );
 
+  // Долното описание и ЧЗВ са в свой таб: двете са дълго съдържание и в
+  // „Основни“ биха избутали снимките и флага извън екрана (като категориите).
+  const sadarzhanie = (
+    <>
+      <DolnoOpisaniePole stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
+      <ChzvRedaktor stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
+    </>
+  );
+
   const seo = (
     <>
-      <Pole id="meta-zaglavie" label="SEO заглавие" error={poPoleta.metaTitle}>
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.metaTitle}
-            onChange={(event) => postavi({ metaTitle: event.target.value })}
-            maxLength={200}
-          />
-        )}
-      </Pole>
-
-      <Pole
-        id="meta-opisanie"
-        label="SEO описание"
-        hint="До 400 знака."
-        error={poPoleta.metaDescription}
-      >
-        {(rekviziti) => (
-          <textarea
-            {...rekviziti}
-            className="forma__vhod"
-            rows={3}
-            value={stoynosti.metaDescription}
-            onChange={(event) => postavi({ metaDescription: event.target.value })}
-            maxLength={400}
-          />
-        )}
-      </Pole>
+      <SeoPoleta stoynosti={stoynosti} poPoleta={poPoleta} onPromyana={postavi} />
 
       <p className="forma__podskazka">
         Адресът на витрината ще е <code>/marka/{stoynosti.slug || '…'}</code>
+        {!nova && stoynosti.slug !== '' && (
+          <>
+            {' · '}
+            <a href={kamMarka(stoynosti.slug)} target="_blank" rel="noreferrer">
+              Виж в магазина
+            </a>
+          </>
+        )}
       </p>
     </>
   );
@@ -424,6 +412,7 @@ export function MarkaForm() {
 
   const tabove: FormTab[] = [
     { id: 'osnovni', label: 'Основни', errors: greshkiVOsnovni, content: osnovni },
+    { id: 'sadarzhanie', label: 'Съдържание', errors: greshkiVSadarzhanie, content: sadarzhanie },
     { id: 'seo', label: 'SEO', errors: greshkiVSeo, content: seo },
     { id: 'serii', label: `Серии (${nova ? 0 : serii.length})`, content: seriiTab },
   ];
@@ -466,6 +455,12 @@ export function MarkaForm() {
       />
     </>
   );
+}
+
+function prazno(stoynost: string): string | null {
+  const izchisteno = stoynost.trim();
+
+  return izchisteno.length === 0 ? null : izchisteno;
 }
 
 interface SeriyaStoynosti {
