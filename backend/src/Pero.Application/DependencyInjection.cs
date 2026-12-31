@@ -13,6 +13,7 @@ using Pero.Application.Exports;
 using Pero.Application.Feeds;
 using Pero.Application.Imports;
 using Pero.Application.Orders;
+using Pero.Application.Reports;
 
 using Pero.Application.Stock;
 using Pero.Application.Users;
@@ -92,6 +93,9 @@ public static class DependencyInjection
         // точка на разширение, и работи вътре в чуждата транзакция (Р206).
         services.AddScoped<StockLedger>();
         services.AddScoped<IOrderAdminService, OrderAdminService>();
+
+        // „Анализи“ (задача „Анализи“): числата от редовете на поръчките.
+        services.AddScoped<IProductReportService, ProductReportService>();
         services.AddScoped<IStockService, StockService>();
 
         // Писмата от екрана „Маркетинг“ и PDF товарителницата (задача „Поръчки“).

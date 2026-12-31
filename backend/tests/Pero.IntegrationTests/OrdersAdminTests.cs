@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Auth;
 using Pero.Application.Orders;
+using Pero.Domain.Common;
 using Pero.Domain.Identity;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
@@ -103,7 +104,9 @@ public class OrdersAdminTests
         var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
         var napravena = await PorachayAsync();
 
-        var dnes = DateOnly.FromDateTime(DateTime.UtcNow);
+        // Денят е българският (Д54): между 00:00 и 02:00 българско време
+        // датата по UTC е още вчерашната.
+        var dnes = ShopTime.DateOf(DateTimeOffset.UtcNow);
 
         var stranica = await ChetiAsync<OrderAdminPage>(
             admin,
@@ -111,6 +114,48 @@ public class OrdersAdminTests
 
         Assert.Single(stranica.Items);
     }
+
+    /// <summary>
+    /// Д54: денят във филтъра е българският. 23:30 UTC на 1 декември е 01:30
+    /// на 2 декември в България — поръчката е от 2 декември. А 21:59 и 22:00
+    /// UTC на 1 декември (23:59 и 00:00 българско време) са в различни дни.
+    /// </summary>
+    [Fact]
+    public async Task Filtarat_po_period_broi_balgarskiya_den()
+    {
+        var admin = await KatoAsync(PeroApiFactory.AdminImeyl);
+        var noshtna = await PorachayAsync();
+        var predPolunosht = await PorachayAsync();
+        var vPolunosht = await PorachayAsync();
+
+        await ZadaiMomentAsync(noshtna.Id, new DateTimeOffset(2026, 12, 1, 23, 30, 0, TimeSpan.Zero));
+        await ZadaiMomentAsync(predPolunosht.Id, new DateTimeOffset(2026, 12, 1, 21, 59, 0, TimeSpan.Zero));
+        await ZadaiMomentAsync(vPolunosht.Id, new DateTimeOffset(2026, 12, 1, 22, 0, 0, TimeSpan.Zero));
+
+        async Task<bool> NamiraAsync(NapravenaPorachka porachka, string den)
+        {
+            var stranica = await ChetiAsync<OrderAdminPage>(
+                admin,
+                $"/api/orders/admin?q={porachka.Number}&from={den}&to={den}");
+
+            return stranica.Items.Count == 1;
+        }
+
+        Assert.True(await NamiraAsync(noshtna, "2026-12-02"));
+        Assert.False(await NamiraAsync(noshtna, "2026-12-01"));
+
+        Assert.True(await NamiraAsync(predPolunosht, "2026-12-01"));
+        Assert.False(await NamiraAsync(predPolunosht, "2026-12-02"));
+
+        Assert.True(await NamiraAsync(vPolunosht, "2026-12-02"));
+        Assert.False(await NamiraAsync(vPolunosht, "2026-12-01"));
+    }
+
+    private Task ZadaiMomentAsync(Guid porachka, DateTimeOffset moment) =>
+        _fabrika.SObhvatAsync(dostavchik => dostavchik.GetRequiredService<PeroDbContext>()
+            .Orders
+            .Where(red => red.Id == porachka)
+            .ExecuteUpdateAsync(red => red.SetProperty(pole => pole.CreatedAt, moment)));
 
     // --- Детайл ---------------------------------------------------------------
 

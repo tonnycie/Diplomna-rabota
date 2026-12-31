@@ -5,6 +5,7 @@ using Pero.Application.Common.Models;
 using Pero.Application.Email;
 using Pero.Application.Stock;
 using Pero.Domain.Audit;
+using Pero.Domain.Common;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
 using Pero.Domain.Stock;
@@ -106,9 +107,12 @@ public class OrderAdminService : IOrderAdminService
             zayavka = zayavka.Where(red => red.ShippingCode == filtri.ShippingCode);
         }
 
+        // Дните са БЪЛГАРСКИ (Д54, Р263): поръчка от 01:00 на 2 декември е от
+        // 2 декември, макар по UTC да е още 1-ви. Иначе „Поръчки“ и „Анализи“
+        // биха показали различни дни за една и съща нощна поръчка.
         if (filtri.Ot is { } ot)
         {
-            var nachalo = new DateTimeOffset(ot.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var nachalo = ShopTime.StartOfDay(ot);
 
             zayavka = zayavka.Where(red => red.CreatedAt >= nachalo);
         }
@@ -116,11 +120,8 @@ public class OrderAdminService : IOrderAdminService
         if (filtri.Do is { } doKoga)
         {
             // Денят се брои ЦЯЛ: „до 23 декември“ включва поръчка от 23-ти в
-            // 18:40. Филтър, който реже в полунощ, кара търговеца да избира
-            // следващия ден, за да види днешния.
-            var kray = new DateTimeOffset(
-                doKoga.AddDays(1).ToDateTime(TimeOnly.MinValue),
-                TimeSpan.Zero);
+            // 18:40. Границата е полунощ СЛЕД него, без нея самата.
+            var kray = ShopTime.StartOfDay(doKoga.AddDays(1));
 
             zayavka = zayavka.Where(red => red.CreatedAt < kray);
         }
