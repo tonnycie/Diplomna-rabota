@@ -1,4 +1,5 @@
 using System.Globalization;
+using Pero.Application.Common.Pdf;
 using Pero.Domain.Common;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -32,34 +33,18 @@ public readonly record struct WaybillFakti(
 /// интеграция с куриер няма (Р107), а листът върху пакета трябва да казва кой
 /// праща, кой получава и какво се събира при предаването.
 ///
-/// QuestPDF с Community лиценза — зададен изрично по-долу, както иска
+/// QuestPDF с Community лиценза — зададен изрично в `PdfLibrary`, както иска
 /// лицензионната политика на библиотеката.
 /// </summary>
 public static class WaybillDocument
 {
-    /// <summary>
-    /// Шрифт със сигурна кирилица. QuestPDF идва с Lato, чиито начертания не
-    /// покриват кирилицата — а товарителница с квадратчета вместо име е
-    /// провалена. Arial е на всяка Windows машина, каквато е и средата на
-    /// проекта.
-    /// </summary>
-    private const string Shrift = "Arial";
+    /// <summary>Arial — шрифтът със сигурна кирилица, общ за документите (`PdfLibrary`).</summary>
+    private const string Shrift = PdfLibrary.Shrift;
 
-    static WaybillDocument()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-
-        // От 2026.9 QuestPDF не гледа системните шрифтове по подразбиране, а
-        // вграденият Lato няма кирилица. Проектът върви на Windows (виж
-        // правилата), където Arial винаги е наличен — затова системните се
-        // включват изрично, вместо да се разпространява чужд шрифт с кода.
-        QuestPDF.Settings.UseSystemFonts = true;
-
-        // Падай ШУМНО при липсващ глиф или шрифт: иначе буквата тихо става
-        // квадратче и грешката я намира клиентът на пакета, не тестът.
-        QuestPDF.Settings.ThrowOnMissingTextGlyphs = true;
-        QuestPDF.Settings.ThrowOnMissingFontFamilies = true;
-    }
+    // Лицензът, системните шрифтове и шумното падане са общи за всички
+    // документи и се задават в `PdfLibrary` — справка, поискана преди първата
+    // товарителница, вече не тръгва без тях.
+    static WaybillDocument() => PdfLibrary.Configure();
 
     public static byte[] Generiray(WaybillFakti fakti)
     {

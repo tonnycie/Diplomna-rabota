@@ -64,7 +64,19 @@ public record ReportRange(DateOnly From, DateOnly To);
 
 /// <param name="Trend">Едно от `TrendKind`.</param>
 /// <param name="Percent">`null` при „ново“ и при две нули.</param>
-public record ReportCard(decimal Value, decimal Previous, string Trend, int? Percent);
+public record ReportCard(decimal Value, decimal Previous, string Trend, int? Percent)
+{
+    /// <summary>
+    /// Картата „сега срещу преди“, обща за всички справки: стрелката и
+    /// процентът са от `Trend`, за да не смята всяка страница своя процент.
+    /// </summary>
+    public static ReportCard Of(decimal value, decimal previous)
+    {
+        var trend = Domain.Reports.Trend.Smetni(value, previous);
+
+        return new ReportCard(value, previous, trend.Vid, trend.Procent);
+    }
+}
 
 public record ReportCards(ReportCard Items, ReportCard Net, ReportCard Orders);
 
@@ -121,4 +133,12 @@ public record ProductReportPage(
     int PageSize,
     ProductReportTotals Totals);
 
-public record ProductReportFile(byte[] Content, string ContentType, string FileName);
+/// <summary>Всички редове и сборът — за изтеглянето.</summary>
+/// <param name="SelectedProducts">Колко продукта са избрани изрично (0 — без избор).</param>
+/// <param name="Search">Търсенето, ако филтърът е по него.</param>
+public record ProductReportAll(
+    ReportRange Period,
+    IReadOnlyList<ProductReportRow> Items,
+    ProductReportTotals Totals,
+    int SelectedProducts,
+    string? Search);

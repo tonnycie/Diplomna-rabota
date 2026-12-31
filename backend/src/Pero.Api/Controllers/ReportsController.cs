@@ -18,11 +18,25 @@ namespace Pero.Api.Controllers;
 public class ReportsController : ApiControllerBase
 {
     private readonly IProductReportService _produkti;
+    private readonly IRevenueReportService _prihodi;
+    private readonly IReportExportService _izteglyane;
 
-    public ReportsController(IProductReportService produkti)
+    public ReportsController(
+        IProductReportService produkti,
+        IRevenueReportService prihodi,
+        IReportExportService izteglyane)
     {
         _produkti = produkti;
+        _prihodi = prihodi;
+        _izteglyane = izteglyane;
     }
+
+    /// <summary>„Приходи“: картите, графиката и таблицата от една заявка.</summary>
+    [HttpGet("revenue")]
+    public async Task<IActionResult> Revenue(
+        [FromQuery] RevenueReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _prihodi.SummaryAsync(query, cancellationToken));
 
     /// <summary>Периодите, трите карти и точките на графиката.</summary>
     [HttpGet("products/summary")]
@@ -38,20 +52,35 @@ public class ReportsController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _produkti.ListAsync(query, cancellationToken));
 
-    /// <summary>Файл за Excel с всички редове.</summary>
-    [HttpGet("products/csv")]
-    public async Task<IActionResult> ProductsCsv(
-        [FromQuery] ProductReportQuery query,
-        CancellationToken cancellationToken)
-    {
-        var rezultat = await _produkti.CsvAsync(query, cancellationToken);
+    /// <summary>
+    /// Файлът на „Приходи“: Excel, CSV или PDF, с избраните колони и всички
+    /// редове. POST, защото оставя ред в дневника.
+    /// </summary>
+    [HttpPost("revenue/export")]
+    public async Task<IActionResult> RevenueExport(
+        RevenueExportRequest request,
+        CancellationToken cancellationToken) =>
+        Fayl(await _izteglyane.RevenueAsync(request, cancellationToken));
 
+    /// <summary>Файлът на „Продукти“ — заменя стария `GET products/csv`.</summary>
+    [HttpPost("products/export")]
+    public async Task<IActionResult> ProductsExport(
+        ProductReportExportRequest request,
+        CancellationToken cancellationToken) =>
+        Fayl(await _izteglyane.ProductsAsync(request, cancellationToken));
+
+    private IActionResult Fayl(Result<ReportFile> rezultat)
+    {
         if (!rezultat.Succeeded)
         {
             return Fail(StatusCodes.Status400BadRequest, rezultat.Code, rezultat.Error);
         }
 
         var fayl = rezultat.Value!;
+
+        // Броят редове отива в заглавка: тялото е файлът, а панелът може да го
+        // каже без да го отваря (както при експорта на продукти).
+        Response.Headers["X-Export-Rows"] = fayl.Rows.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         return File(fayl.Content, fayl.ContentType, fayl.FileName);
     }

@@ -37,19 +37,19 @@ public class AnaliziProduktiTests
     [Theory]
     [InlineData("/api/reports/products/summary")]
     [InlineData("/api/reports/products")]
-    [InlineData("/api/reports/products/csv")]
+    [InlineData("/api/reports/products/export")]
     public async Task Bez_vhod_e_401_a_za_redaktor_403(string adres)
     {
         var gost = await _fabrika.KlientAsync();
 
-        using (var otgovor = await gost.GetAsync(adres))
+        using (var otgovor = await ZayavkaAsync(gost, adres))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, otgovor.StatusCode);
         }
 
         var redaktor = await _fabrika.KatoAsync(PeroApiFactory.RedaktorImeyl);
 
-        using (var otgovor = await redaktor.GetAsync(adres))
+        using (var otgovor = await ZayavkaAsync(redaktor, adres))
         {
             Assert.Equal(HttpStatusCode.Forbidden, otgovor.StatusCode);
         }
@@ -233,7 +233,7 @@ public class AnaliziProduktiTests
         Assert.Equal(obobshtenie.Cards.Net.Value, stranica.Totals.Net);
         Assert.Equal(obobshtenie.Cards.Orders.Value, stranica.Totals.Orders);
 
-        Assert.Equal("Общо", obshto[0]);
+        Assert.Equal("Общо: 3 продукта", obshto[0]);
         Assert.Equal("14", obshto[2]);
         Assert.Equal("608,37", obshto[3]);
         Assert.Equal("6", obshto[4]);
@@ -246,7 +246,7 @@ public class AnaliziProduktiTests
     {
         var (admin, s) = await ScenaAsync();
 
-        using var otgovor = await admin.GetAsync($"/api/reports/products/csv?{Dekemvri}&{s.Idta()}");
+        using var otgovor = await ZayavkaAsync(admin, $"/api/reports/products/export?{Dekemvri}&{s.Idta()}");
 
         Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
         Assert.Equal("analizi-produkti-2026-12-01-2026-12-30.csv", otgovor.Content.Headers.ContentDisposition?.FileNameStar
@@ -259,11 +259,72 @@ public class AnaliziProduktiTests
         var redove = Redove(baytove);
 
         Assert.Equal(
-            "Код;Заглавие на продукта;Разпродадени продукти;Чисти продажби (без ДДС);Поръчки;Категории;Вариации;Наличност",
+            "Заглавие на продукта;Код;Разпродадени продукти;Чисти продажби (без ДДС);Поръчки;Категории;Вариации;Наличност",
             redove[0]);
         Assert.Equal(5, redove.Count);
-        Assert.StartsWith("AN-V;", redove[1]);
+        Assert.StartsWith("Аналитична писалка В;AN-V;", redove[1]);
         Assert.Contains(";253,73;", redove[1]);
+    }
+
+    // --- Общото изтегляне (задача „Анализи → Приходи“, Етап 4) -------------------
+
+    [Theory]
+    [InlineData("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [InlineData("csv", "text/csv")]
+    [InlineData("pdf", "application/pdf")]
+    public async Task Izteglyaneto_v_trite_formata(string format, string vid)
+    {
+        var (admin, s) = await ScenaAsync();
+
+        using var otgovor = await admin.PostAsJsonAsync("/api/reports/products/export", new
+        {
+            preset = "custom",
+            from = "2026-12-01",
+            to = "2026-12-30",
+            productIds = new[] { s.A, s.B, s.V },
+            format,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+        Assert.Equal(vid, otgovor.Content.Headers.ContentType?.MediaType);
+        Assert.Equal($"analizi-produkti-2026-12-01-2026-12-30.{format}", otgovor.Content.Headers.ContentDisposition?.FileNameStar
+            ?? otgovor.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+        Assert.Equal("3", otgovor.Headers.GetValues("X-Export-Rows").Single());
+    }
+
+    /// <summary>
+    /// Файлът носи ВСИЧКИ редове на търсенето (30), не само страницата от 25;
+    /// избраните колони са в реда на екрана, а заглавието е винаги вътре.
+    /// </summary>
+    [Fact]
+    public async Task Izteglyaneto_nosi_vsichki_redove_i_izbranite_koloni()
+    {
+        var (admin, _) = await ScenaAsync();
+
+        var stranica = await StranicaAsync(admin, $"{Dekemvri}&q={Uri.EscapeDataString(Scena.DumaZaTrideset)}&pageSize=25");
+
+        using var otgovor = await admin.PostAsJsonAsync("/api/reports/products/export", new
+        {
+            preset = "custom",
+            from = "2026-12-01",
+            to = "2026-12-30",
+            q = Scena.DumaZaTrideset,
+            sort = "name",
+            desc = false,
+            format = "csv",
+            columns = new[] { "orders", "sku" },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+
+        var redove = Redove(await otgovor.Content.ReadAsByteArrayAsync());
+
+        Assert.Equal(25, stranica.Items.Count);
+        Assert.Equal(30, stranica.Total);
+        Assert.Equal(32, redove.Count);
+        Assert.Equal("Заглавие на продукта;Код;Поръчки", redove[0]);
+        Assert.Equal($"{Scena.DumaZaTrideset} 01;AN-T01;1", redove[1]);
+        Assert.Equal("Общо: 30 продукта;;30", redove[^1]);
     }
 
     // --- Отказите --------------------------------------------------------------
@@ -279,7 +340,7 @@ public class AnaliziProduktiTests
     {
         var admin = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
 
-        foreach (var adres in new[] { "/api/reports/products/summary", "/api/reports/products", "/api/reports/products/csv" })
+        foreach (var adres in new[] { "/api/reports/products/summary", "/api/reports/products", "/api/reports/products/export" })
         {
             await OtkazAsync(admin, $"{adres}?{zapitvane}", kod);
         }
@@ -303,7 +364,7 @@ public class AnaliziProduktiTests
         var admin = await _fabrika.KatoAsync(PeroApiFactory.AdminImeyl);
 
         await OtkazAsync(admin, "/api/reports/products?sort=price", "report.unknown_sort");
-        await OtkazAsync(admin, "/api/reports/products/csv?sort=price", "report.unknown_sort");
+        await OtkazAsync(admin, "/api/reports/products/export?sort=price", "report.unknown_sort");
     }
 
     [Fact]
@@ -432,8 +493,8 @@ public class AnaliziProduktiTests
         Assert.False(v.TracksStock);
 
         var fayl = Redove(await FaylAsync(admin, $"{Dekemvri}&{s.Idta()}"));
-        var redV = fayl.Single(red => red.StartsWith("AN-V;", StringComparison.Ordinal)).Split(';');
-        var redA = fayl.Single(red => red.StartsWith("AN-A;", StringComparison.Ordinal)).Split(';');
+        var redV = fayl.Single(red => red.StartsWith("Аналитична писалка В;AN-V;", StringComparison.Ordinal)).Split(';');
+        var redA = fayl.Single(red => red.StartsWith("Аналитична писалка А;AN-A;", StringComparison.Ordinal)).Split(';');
 
         Assert.Equal("Не се следи", redV[7]);
         Assert.Equal("Категория an24 | Категория an24 › Подкатегория an24", redA[5]);
@@ -518,7 +579,7 @@ public class AnaliziProduktiTests
             var zaTablica = brayach.Broy;
 
             brayach.Broy = 0;
-            await usluga.CsvAsync(zapitvane);
+            await usluga.AllAsync(zapitvane);
             var zaFayl = brayach.Broy;
 
             return (stranica.Value!.Total, zaSummary, zaTablica, zaFayl);
@@ -570,11 +631,41 @@ public class AnaliziProduktiTests
 
     private static async Task<byte[]> FaylAsync(HttpClient klient, string zapitvane)
     {
-        using var otgovor = await klient.GetAsync($"/api/reports/products/csv?{zapitvane}");
+        using var otgovor = await ZayavkaAsync(klient, $"/api/reports/products/export?{zapitvane}");
 
         Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
 
         return await otgovor.Content.ReadAsByteArrayAsync();
+    }
+
+    /// <summary>
+    /// Изтеглянето е `POST` с тяло (задача „Анализи → Приходи“, 4.2), а
+    /// другите две са `GET`. Параметрите на изтеглянето се пишат като на
+    /// другите адреси и тук стават тяло, с формат CSV.
+    /// </summary>
+    private static Task<HttpResponseMessage> ZayavkaAsync(HttpClient klient, string adres)
+    {
+        var chasti = adres.Split('?', 2);
+
+        if (!chasti[0].EndsWith("/export", StringComparison.Ordinal))
+        {
+            return klient.GetAsync(adres);
+        }
+
+        var parametri = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(chasti.Length > 1 ? chasti[1] : string.Empty);
+        var tyalo = new Dictionary<string, object?> { ["format"] = "csv" };
+
+        foreach (var (klyuch, stoynosti) in parametri)
+        {
+            tyalo[klyuch] = klyuch switch
+            {
+                "productIds" => stoynosti.ToArray(),
+                "desc" => bool.Parse(stoynosti.ToString()),
+                _ => stoynosti.ToString(),
+            };
+        }
+
+        return klient.PostAsJsonAsync(chasti[0], tyalo);
     }
 
     private static List<string> Redove(byte[] baytove) =>
@@ -587,7 +678,7 @@ public class AnaliziProduktiTests
 
     private static async Task<ProblemTyalo> OtkazAsync(HttpClient klient, string adres, string kod)
     {
-        using var otgovor = await klient.GetAsync(adres);
+        using var otgovor = await ZayavkaAsync(klient, adres);
 
         Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
 

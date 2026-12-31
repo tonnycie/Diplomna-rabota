@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
@@ -25,8 +24,6 @@ namespace Pero.Application.Reports;
 /// </summary>
 public class ProductReportService : IProductReportService
 {
-    private const string NeSeSledi = "Не се следи";
-
     private static readonly CompareInfo Balgarski = CultureInfo.GetCultureInfo("bg-BG").CompareInfo;
 
     private readonly IPeroDbContext _context;
@@ -90,9 +87,9 @@ public class ProductReportService : IProductReportService
             grupa,
             ReportGroups.Razresheni(dni),
             new ReportCards(
-                Karta(vPerioda.Sum(red => red.Broyki), vSravnenieto.Sum(red => red.Broyki)),
-                Karta(vPerioda.Sum(red => red.Chisto), vSravnenieto.Sum(red => red.Chisto)),
-                Karta(
+                ReportCard.Of(vPerioda.Sum(red => red.Broyki), vSravnenieto.Sum(red => red.Broyki)),
+                ReportCard.Of(vPerioda.Sum(red => red.Chisto), vSravnenieto.Sum(red => red.Chisto)),
+                ReportCard.Of(
                     vPerioda.Select(red => red.OrderId).Distinct().Count(),
                     vSravnenieto.Select(red => red.OrderId).Distinct().Count())),
             Tochki(izbor.Period, grupa, vPerioda),
@@ -124,7 +121,7 @@ public class ProductReportService : IProductReportService
             tablica.Sbor));
     }
 
-    public async Task<Result<ProductReportFile>> CsvAsync(
+    public async Task<Result<ProductReportAll>> AllAsync(
         ProductReportQuery query,
         CancellationToken cancellationToken = default)
     {
@@ -132,51 +129,15 @@ public class ProductReportService : IProductReportService
 
         if (tablica.Greshka is { } greshka)
         {
-            return Result<ProductReportFile>.Failure(greshka.Kod, greshka.Tekst);
+            return Result<ProductReportAll>.Failure(greshka.Kod, greshka.Tekst);
         }
 
-        string[] zaglavki =
-        [
-            "Код",
-            "Заглавие на продукта",
-            "Разпродадени продукти",
-            "Чисти продажби (без ДДС)",
-            "Поръчки",
-            "Категории",
-            "Вариации",
-            "Наличност",
-        ];
-
-        var redove = tablica.Redove
-            .Select(red => (IReadOnlyList<string>)
-            [
-                red.Sku ?? string.Empty,
-                red.Name,
-                Chislo(red.Items),
-                CsvWriter.Pari(red.Net),
-                Chislo(red.Orders),
-                string.Join(" | ", red.Categories.Select(kategoriya => string.Join(" › ", kategoriya.Path))),
-                red.Exists ? Chislo(red.Variations) : string.Empty,
-                !red.Exists ? string.Empty : red.TracksStock ? Chislo(red.Stock) : NeSeSledi,
-            ])
-            .Append(
-            [
-                "Общо",
-                $"{tablica.Sbor.Products} {(tablica.Sbor.Products == 1 ? "продукт" : "продукта")}",
-                Chislo(tablica.Sbor.Items),
-                CsvWriter.Pari(tablica.Sbor.Net),
-                Chislo(tablica.Sbor.Orders),
-                string.Empty,
-                string.Empty,
-                string.Empty,
-            ]);
-
-        var tekst = CsvWriter.Sglobi(zaglavki, redove);
-
-        return Result<ProductReportFile>.Success(new ProductReportFile(
-            Encoding.UTF8.GetBytes(tekst),
-            CsvDialect.ExcelBg.ContentType,
-            $"analizi-produkti-{CsvWriter.Data(tablica.Period.Ot)}-{CsvWriter.Data(tablica.Period.Do)}.csv"));
+        return Result<ProductReportAll>.Success(new ProductReportAll(
+            new ReportRange(tablica.Period.Ot, tablica.Period.Do),
+            tablica.Redove,
+            tablica.Sbor,
+            tablica.IzbraniProdukti,
+            tablica.Tarsene));
     }
 
     // --- Изборът ---------------------------------------------------------------
@@ -193,61 +154,26 @@ public class ProductReportService : IProductReportService
         Greshka? Greshka);
 
     /// <summary>
-    /// Параметрите към периоди и филтър. Отказите са тук, а не във валидатор:
-    /// кодът `report.…` трябва да стигне до екрана.
+    /// Параметрите към периоди и филтър. Периодът и сравнението са общият
+    /// <see cref="ReportSelection"/>; тук остава само броят продукти.
     /// </summary>
     private Izbor Razreshi(ProductReportQuery query)
     {
-        var dnes = ShopTime.DateOf(_chasovnik.Now);
-        var preset = string.IsNullOrWhiteSpace(query.Preset) ? ReportPreset.PoPodrazbirane : query.Preset;
-        var sravnenie = string.IsNullOrWhiteSpace(query.Compare) ? ReportComparison.PoPodrazbirane : query.Compare;
+        var izbor = ReportSelection.Resolve(
+            query.Preset,
+            query.From,
+            query.To,
+            query.Compare,
+            ShopTime.DateOf(_chasovnik.Now));
         var idta = (query.ProductIds ?? []).Distinct().ToList();
         var tarsene = idta.Count == 0 && !string.IsNullOrWhiteSpace(query.Q) ? query.Q.Trim() : null;
 
         Izbor Otkaz(string kod, string tekst) =>
-            new(dnes, preset, default, default, idta, tarsene, new Greshka(kod, tekst));
+            new(izbor.Today, izbor.Preset, default, default, idta, tarsene, new Greshka(kod, tekst));
 
-        if (!ReportPreset.Poznat(preset))
+        if (izbor.Error is { } greshka)
         {
-            return Otkaz("report.invalid_period", "Непознат период.");
-        }
-
-        Period period;
-
-        if (preset == ReportPreset.Personalen)
-        {
-            if (query.From is not { } ot || query.To is not { } doKoga)
-            {
-                return Otkaz("report.invalid_period", "Избери начална и крайна дата.");
-            }
-
-            if (ot > doKoga)
-            {
-                return Otkaz("report.invalid_period", "Началната дата е след крайната.");
-            }
-
-            if (doKoga > dnes)
-            {
-                return Otkaz("report.invalid_period", "Периодът не може да завършва след днешния ден.");
-            }
-
-            period = new Period(ot, doKoga);
-        }
-        else
-        {
-            period = ReportPreset.Obhvat(preset, dnes)!.Value;
-        }
-
-        if (period.Dni > ReportPeriod.MaksimalniDni)
-        {
-            return Otkaz("report.period_too_long", $"Избери период до {ReportPeriod.MaksimalniDni} дни.");
-        }
-
-        if (!ReportComparison.Poznato(sravnenie))
-        {
-            return Otkaz(
-                "report.unknown_comparison",
-                "Непознато сравнение. Възможните са „period“ (предходен период) и „year“ (предходна година).");
+            return Otkaz(greshka.Code, greshka.Text);
         }
 
         if (idta.Count > ProductReportLimits.MaksProdukti)
@@ -256,10 +182,10 @@ public class ProductReportService : IProductReportService
         }
 
         return new Izbor(
-            dnes,
-            preset,
-            period,
-            ReportPreset.Sravnenie(preset, period, sravnenie),
+            izbor.Today,
+            izbor.Preset,
+            izbor.Period,
+            izbor.Comparison,
             idta,
             tarsene,
             null);
@@ -295,8 +221,8 @@ public class ProductReportService : IProductReportService
         bool sasSravnenie,
         CancellationToken cancellationToken)
     {
-        var (ot1, do1) = Granici(izbor.Period);
-        var (ot2, do2) = sasSravnenie ? Granici(izbor.Sravnenie) : (ot1, do1);
+        var (ot1, do1) = ReportSelection.UtcBounds(izbor.Period);
+        var (ot2, do2) = sasSravnenie ? ReportSelection.UtcBounds(izbor.Sravnenie) : (ot1, do1);
 
         var porachki = _context.Orders
             .AsNoTracking()
@@ -401,17 +327,15 @@ public class ProductReportService : IProductReportService
             .Select(produkt => produkt.Id);
     }
 
-    /// <summary>От полунощ на първия ден до полунощ след последния, по българско време.</summary>
-    private static (DateTimeOffset Ot, DateTimeOffset Do) Granici(Period period) =>
-        (ShopTime.StartOfDay(period.Ot), ShopTime.StartOfDay(period.Do.AddDays(1)));
-
     // --- Таблицата -------------------------------------------------------------
 
     private sealed record Tablica(
         Period Period,
         List<ProductReportRow> Redove,
         ProductReportTotals Sbor,
-        Greshka? Greshka);
+        Greshka? Greshka,
+        int IzbraniProdukti = 0,
+        string? Tarsene = null);
 
     private async Task<Tablica> TablicaAsync(ProductReportQuery query, CancellationToken cancellationToken)
     {
@@ -522,7 +446,7 @@ public class ProductReportService : IProductReportService
             redove.Sum(red => red.Chisto),
             redove.Select(red => red.OrderId).Distinct().Count());
 
-        return new Tablica(izbor.Period, podredeni, sbor, null);
+        return new Tablica(izbor.Period, podredeni, sbor, null, izbor.ProduktiIdta.Count, izbor.Tarsene);
     }
 
     private sealed record ProduktDanni(
@@ -668,13 +592,6 @@ public class ProductReportService : IProductReportService
 
     // --- Помощни ----------------------------------------------------------------
 
-    private static ReportCard Karta(decimal sega, decimal predi)
-    {
-        var trend = Trend.Smetni(sega, predi);
-
-        return new ReportCard(sega, predi, trend.Vid, trend.Procent);
-    }
-
     private static List<ReportPointDto> Tochki(Period period, string grupa, IEnumerable<Red> redove) =>
         ReportPoints.Postroy(
                 period,
@@ -689,5 +606,4 @@ public class ProductReportService : IProductReportService
                 tochka.Porachki))
             .ToList();
 
-    private static string Chislo(int chislo) => chislo.ToString(CultureInfo.InvariantCulture);
 }

@@ -96,6 +96,8 @@ public static class DependencyInjection
 
         // „Анализи“ (задача „Анализи“): числата от редовете на поръчките.
         services.AddScoped<IProductReportService, ProductReportService>();
+        services.AddScoped<IRevenueReportService, RevenueReportService>();
+        services.AddScoped<IReportExportService, ReportExportService>();
         services.AddScoped<IStockService, StockService>();
 
         // Писмата от екрана „Маркетинг“ и PDF товарителницата (задача „Поръчки“).

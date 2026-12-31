@@ -15,8 +15,11 @@ public interface IProductReportService
         ProductReportQuery query,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Файл за български Excel с всички редове и ред „Общо“.</summary>
-    Task<Result<ProductReportFile>> CsvAsync(
+    /// <summary>
+    /// Всички редове за филтъра, подредени, и сборът — за общото изтегляне
+    /// (`IReportExportService`), без страници.
+    /// </summary>
+    Task<Result<ProductReportAll>> AllAsync(
         ProductReportQuery query,
         CancellationToken cancellationToken = default);
 }
