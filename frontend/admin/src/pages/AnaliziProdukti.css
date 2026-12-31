@@ -1,0 +1,447 @@
+/*
+  „Анализи → Продукти“ (задача „Анализи“). Подредбата е по образеца на
+  WooCommerce → Analytics → Products; цветовете и шрифтовете са нашите токени.
+*/
+
+.anl-gore {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.anl-filtri {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 420px);
+  gap: 16px 28px;
+  align-items: start;
+}
+
+/* --- Показване и чипчетата ----------------------------------------------------- */
+
+.anl-pokazvane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.anl-pokazvane__etiket {
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.anl-pokazvane__izbor {
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.anl-pokazvane__izbor:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
+.anl-chipove {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.anl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--cream);
+  font-size: 13px;
+}
+
+.anl-chip > span:not(.grafika__znak) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anl-chip__mahni {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.anl-chip__mahni:hover {
+  background: var(--white);
+  color: var(--ink);
+}
+
+/* --- Картите ------------------------------------------------------------------------ */
+
+.anl-karti-i-grafika {
+  min-width: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.anl-prigusheno {
+  opacity: 0.55;
+}
+
+.anl-karti {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line2);
+  background: var(--white);
+}
+
+.anl-karta {
+  position: relative;
+  min-width: 0;
+  border-right: 1px solid var(--line2);
+  background: var(--card2);
+}
+
+.anl-karta:last-child {
+  border-right: 0;
+}
+
+.anl-karta--izbrana {
+  background: var(--white);
+  box-shadow: inset 0 4px 0 var(--ink);
+}
+
+.anl-karta__but {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  padding: 24px 22px 22px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.anl-karta__but:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: -3px;
+}
+
+.anl-karta__ime {
+  font-size: 14px;
+}
+
+.anl-karta__red {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.anl-karta__chislo {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Подсказката до „Чисти продажби“ стои ДО бутона, в горния десен ъгъл. */
+.anl-karta__pomosht {
+  position: absolute;
+  top: 20px;
+  right: 18px;
+}
+
+.anl-znachka {
+  position: relative;
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--line2);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.anl-znachka--nagore {
+  background: var(--success);
+  color: var(--white);
+}
+
+.anl-znachka--nadolu {
+  background: var(--error);
+  color: var(--white);
+}
+
+/* При посочване и фокус значката казва числото на сравнението. */
+.anl-znachka__predi {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  display: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.anl-karta__but:hover .anl-znachka__predi,
+.anl-karta__but:focus-visible .anl-znachka__predi {
+  display: block;
+}
+
+.anl-grafika-chaka {
+  min-height: 380px;
+  border: 1px solid var(--line2);
+  border-top: 0;
+  background: var(--white);
+}
+
+/* --- Лентата над таблицата ------------------------------------------------------ */
+
+.anl-lenta {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.anl-lenta__ime {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.anl-sravni {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.anl-sravni__zashto {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+.anl-sravni__zashto:empty {
+  display: none;
+}
+
+.anl-tarsachka {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 200px;
+  color: var(--placeholder);
+  text-align: left;
+  cursor: pointer;
+}
+
+.anl-izteglyane {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.anl-izteglyane[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* --- Трите точки ------------------------------------------------------------------ */
+
+.anl-tochki {
+  position: relative;
+}
+
+.anl-tochki__but {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.anl-tochki__but:hover,
+.anl-tochki__but[aria-expanded='true'] {
+  background: var(--cream);
+}
+
+.anl-tochki__but:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
+.anl-tochki__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: min(320px, calc(100vw - 2 * var(--gutter)));
+  box-shadow: 0 10px 28px rgb(20 20 19 / 16%);
+}
+
+/* --- Таблицата ------------------------------------------------------------------------ */
+
+.anl--tablica-chaka .tabl__obvivka {
+  opacity: 0.55;
+  transition: opacity 120ms ease-out;
+}
+
+.anl-produkt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.anl-produkt__ime {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 110px;
+  max-width: 320px;
+  white-space: normal;
+}
+
+.anl-produkt__ime a,
+.anl-kategorii a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.anl-belezhka {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+/* Заглавията на колоните тук са дълги („Разпродадени продукти“): пренасят се,
+   за да се побере таблицата на 1280 px без превъртане. */
+.anl .tabl__tablica thead th {
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.anl .tabl__tablica th,
+.anl .tabl__tablica td {
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
+/* Шаблонът е `nowrap`; категориите се пренасят на нов ред. */
+.anl-kategorii {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 110px;
+  max-width: 220px;
+  white-space: normal;
+}
+
+.anl-oshte {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.anl-oshte:hover {
+  background: var(--line2);
+}
+
+.anl-sbor {
+  position: sticky;
+  left: 16px;
+  display: inline-block;
+}
+
+.anl-sbor strong {
+  font-weight: 600;
+}
+
+/* Сборният ред стои вляво, за да се вижда и при превъртяна таблица. */
+.anl .tabl__sbor td {
+  text-align: left;
+}
+
+.anl-greshka {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--error);
+  font-size: 14px;
+}
+
+/* --- Под 860 px: картите една под друга, филтрите на цяла ширина -------------- */
+
+@media (max-width: 860px) {
+  .anl-filtri {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .anl-karti {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .anl-karta {
+    border-right: 0;
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .anl-karta:last-child {
+    border-bottom: 0;
+  }
+
+  .anl-tarsachka {
+    flex-basis: 100%;
+    order: 5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anl-karti-i-grafika,
+  .anl--tablica-chaka .tabl__obvivka {
+    transition: none;
+  }
+}

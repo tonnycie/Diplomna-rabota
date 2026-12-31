@@ -126,6 +126,9 @@ const PrenasochvaniyaPage = lazy(() =>
 const MarketingImeyliPage = lazy(() =>
   import('./pages/MarketingImeyliPage').then((modul) => ({ default: modul.MarketingImeyliPage })),
 );
+const AnaliziProduktiPage = lazy(() =>
+  import('./pages/AnaliziProduktiPage').then((modul) => ({ default: modul.AnaliziProduktiPage })),
+);
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -471,6 +474,57 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute policy={POLICIES.orders}>
             <MarketingImeyliPage />
+          </ProtectedRoute>
+        ),
+      },
+      // „Анализи“ (Р254): само „Продукти“ има съдържание, другите пет са
+      // заглушки. Самата група води към „Продукти“.
+      { path: 'analizi', element: <Navigate to="/analizi/produkti" replace /> },
+      {
+        path: 'analizi/produkti',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <AnaliziProduktiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'analizi/prihodi',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <Placeholder title="Анализи → Приходи" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'analizi/porachki',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <Placeholder title="Анализи → Поръчки" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'analizi/variacii',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <Placeholder title="Анализи → Вариации" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'analizi/kategorii',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <Placeholder title="Анализи → Категории" />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'analizi/nalichnost',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <Placeholder title="Анализи → Наличност" />
           </ProtectedRoute>
         ),
       },

@@ -74,6 +74,15 @@ interface DataTablePageProps<T> {
 
   emptyTitle?: string;
   emptyHint?: string;
+
+  /**
+   * Ключът на колоната, която се оцветява — подредената в „Анализи“.
+   * Без него никоя колона не се оцветява и другите екрани не се променят.
+   */
+  highlightKey?: string;
+
+  /** Сборен ред под редовете, на цялата ширина. Без него таблицата е както досега. */
+  summaryRow?: ReactNode;
 }
 
 export function DataTablePage<T>({
@@ -106,6 +115,8 @@ export function DataTablePage<T>({
   onPageChange,
   emptyTitle = 'Няма записи',
   emptyHint = 'Промени филтрите или добави първия запис.',
+  highlightKey,
+  summaryRow,
 }: DataTablePageProps<T>) {
   const allRef = useRef<HTMLInputElement>(null);
 
@@ -227,7 +238,7 @@ export function DataTablePage<T>({
                   return (
                     <th
                       key={column.key}
-                      className={column.align === 'right' ? 'tabl__dyasno' : undefined}
+                      className={klasNaKletka(column, highlightKey)}
                       aria-sort={active ? (sortAsc ? 'ascending' : 'descending') : 'none'}
                     >
                       {column.sortable ? (
@@ -269,7 +280,7 @@ export function DataTablePage<T>({
                     {columns.map((column) => (
                       <td
                         key={column.key}
-                        className={column.align === 'right' ? 'tabl__dyasno' : undefined}
+                        className={klasNaKletka(column, highlightKey)}
                       >
                         {column.render(row)}
                       </td>
@@ -278,6 +289,14 @@ export function DataTablePage<T>({
                 );
               })}
             </tbody>
+
+            {summaryRow && (
+              <tfoot>
+                <tr className="tabl__sbor">
+                  <td colSpan={columns.length + (selectable ? 1 : 0)}>{summaryRow}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       )}
@@ -313,4 +332,14 @@ export function DataTablePage<T>({
       </footer>
     </section>
   );
+}
+
+/** Дясно подравняване и оцветяване (само при подаден `highlightKey`). */
+function klasNaKletka<T>(column: TableColumn<T>, highlightKey: string | undefined): string | undefined {
+  const klasove = [
+    column.align === 'right' ? 'tabl__dyasno' : '',
+    highlightKey !== undefined && column.key === highlightKey ? 'tabl__ocvetena' : '',
+  ].filter(Boolean);
+
+  return klasove.length > 0 ? klasove.join(' ') : undefined;
 }

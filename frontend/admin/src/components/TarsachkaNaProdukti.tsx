@@ -202,6 +202,66 @@ function PopapZaIzbor({
   );
 }
 
+interface PopapZaAnalizaProps {
+  /** „Един продукт“: клик избира и затваря. „Сравнение“: клик добавя, попъпът остава. */
+  mnogo: boolean;
+  /** Вече избраните — при „Сравнение“ стоят с „Добавено“. */
+  izbrani: readonly string[];
+  /** Таванът при „Сравнение“; стигнат ли е, другите редове чакат. */
+  maks: number;
+  onPick: (produkt: ProductListItem) => void;
+  /** „Зареди всички резултати“: анализът за всички съвпадения. */
+  onLoadAll?: (duma: string) => void;
+  onClose: () => void;
+}
+
+/**
+ * Режимът на „Анализи“ (задача „Анализи“, Етап 6): същият попъп със снимки.
+ * „Един продукт“ избира и затваря; „Сравнение“ трупа до `maks` продукта и
+ * остава отворен, като избора в „Свързани продукти“ (Р215).
+ */
+export function PopapZaAnaliza({ mnogo, izbrani, maks, onPick, onLoadAll, onClose }: PopapZaAnalizaProps) {
+  const stignat = izbrani.length >= maks;
+
+  return (
+    <Popap
+      title={mnogo ? `Сравнение: избери от 2 до ${maks} продукта` : 'Анализ на един продукт'}
+      showTitle
+      sort="name"
+      desc={false}
+      onClose={onClose}
+      note={mnogo && izbrani.length > 0 ? `Избрани: ${izbrani.length} от ${maks}.` : undefined}
+      renderRow={(red) => {
+        const zaet = izbrani.includes(red.id);
+        const chaka = mnogo && !zaet && stignat;
+
+        return (
+          // `aria-disabled`, не `disabled`: фокусът остава на реда.
+          <button
+            type="button"
+            className="tars-prod__red"
+            aria-disabled={zaet || chaka || undefined}
+            onClick={(sabitie) => {
+              if (zaet || chaka) {
+                return;
+              }
+
+              onPick(red);
+
+              if (!mnogo) {
+                sabitie.currentTarget.closest('dialog')?.close();
+              }
+            }}
+          >
+            <Red red={red} taken={mnogo && zaet} />
+          </button>
+        );
+      }}
+      loadAll={onLoadAll}
+    />
+  );
+}
+
 interface PopapProps {
   title: string;
   /** Заглавието се и вижда: при избор трябва да се знае към кой от списъците. */

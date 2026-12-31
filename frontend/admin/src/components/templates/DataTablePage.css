@@ -249,3 +249,24 @@ a.tabl__butone {
 .tabl__vrazka:hover {
   text-decoration-color: currentColor;
 }
+/* --- Оцветена колона и сборен ред (задача „Анализи“) -------------------------
+   Само при подадени `highlightKey` и `summaryRow`: другите екрани не ги
+   подават и не се променят. */
+
+.tabl__tablica td.tabl__ocvetena {
+  background: var(--cream);
+}
+
+.tabl__tablica thead th.tabl__ocvetena {
+  background: var(--line2);
+  color: var(--ink);
+}
+
+.tabl__sbor td {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: center;
+  white-space: normal;
+}
