@@ -174,6 +174,13 @@ public static class AuditActions
     /// </summary>
     public const string FeedGenerated = "feed.generated";
 
+    /// <summary>
+    /// Изтеглена справка от „Анализи“ (задача „Анализи → Приходи“, Р271).
+    /// Изрично, както експортът на продукти: изтеглянето не променя нито един
+    /// запис, а кой какви търговски числа е изнесъл е въпрос за одита.
+    /// </summary>
+    public const string ReportExported = "report.exported";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -218,6 +225,7 @@ public static class AuditActions
         ProductsExported,
         ProductsImported,
         FeedGenerated,
+        ReportExported,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

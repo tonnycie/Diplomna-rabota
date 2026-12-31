@@ -42,8 +42,10 @@ public class AuditActionsTests
             // „user.role_changed“ стои при автоматичните „user.*“. „feed“ е
             // пространството на фидовете — ръчното „Генерирай сега“, до
             // автоматичните „feed.created/updated/deleted“.
+            // Задачата „Анализи → Приходи“ добави „report“: изтеглената справка
+            // не е действие върху ентити, а изнасяне на търговски числа.
             Assert.True(
-                prostranstvo is "auth" or "user" or "customer" or "order" or "product" or "feed",
+                prostranstvo is "auth" or "user" or "customer" or "order" or "product" or "feed" or "report",
                 $"Непознато пространство „{prostranstvo}“ в „{deystvie}“.");
         });
     }

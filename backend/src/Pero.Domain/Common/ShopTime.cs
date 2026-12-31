@@ -21,6 +21,10 @@ public static class ShopTime
     public static int HourOf(DateTimeOffset moment) =>
         TimeZoneInfo.ConvertTime(moment, Zona).Hour;
 
+    /// <summary>Денят и часът в България в този момент — за „Изготвено на …“ в PDF.</summary>
+    public static DateTime LocalOf(DateTimeOffset moment) =>
+        TimeZoneInfo.ConvertTime(moment, Zona).DateTime;
+
     /// <summary>00:00:00 българско време, в UTC.</summary>
     public static DateTimeOffset StartOfDay(DateOnly date) =>
         KamUtc(date, TimeOnly.MinValue);

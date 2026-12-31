@@ -84,23 +84,45 @@ public static class ReportPoints
     public static IReadOnlyList<ReportPoint> Postroy(
         Period period,
         string grupirane,
-        IEnumerable<ReportLine> redove)
+        IEnumerable<ReportLine> redove) =>
+        Kofi(period, grupirane, redove, red => red.Moment, Tochka);
+
+    /// <summary>
+    /// Обхождането на кофите — едно за всички справки (задача „Анализи →
+    /// Приходи“, 2.3). Всяка справка дава как се взима моментът на реда и как
+    /// от редовете на една кофа става точка; празните кофи получават празен
+    /// списък, краищата са изрязани до периода, а групирането по час е винаги
+    /// 24 кофи.
+    ///
+    /// Ред с ден извън периода не влиза в нито една точка: изрязаната крайна
+    /// седмица иначе би събрала и дните преди началото си, и сборът на точките
+    /// вече не би бил числото на картата.
+    /// </summary>
+    /// <param name="tochka">Началото и краят на кофата, часът (само по час) и редовете в нея.</param>
+    public static IReadOnlyList<TTochka> Kofi<TRed, TTochka>(
+        Period period,
+        string grupirane,
+        IEnumerable<TRed> redove,
+        Func<TRed, DateTimeOffset> moment,
+        Func<DateOnly, DateOnly, int?, List<TRed>, TTochka> tochka)
     {
-        var vsichki = redove as IReadOnlyCollection<ReportLine> ?? redove.ToList();
+        var vsichki = redove
+            .Where(red => ShopTime.DateOf(moment(red)) is var den && den >= period.Ot && den <= period.Do)
+            .ToList();
 
         if (grupirane == ReportGroups.Chas)
         {
-            return PoChas(period, vsichki);
+            return PoChas(period, vsichki, moment, tochka);
         }
 
         var vid = ReportGrouping.Poznato(grupirane) ? grupirane : ReportGrouping.Den;
 
         var poKofa = vsichki
-            .Select(red => (Kofa: ReportPeriod.Kofa(ShopTime.DateOf(red.Moment), vid), Red: red))
+            .Select(red => (Kofa: ReportPeriod.Kofa(ShopTime.DateOf(moment(red)), vid), Red: red))
             .GroupBy(par => par.Kofa)
             .ToDictionary(grupa => grupa.Key, grupa => grupa.Select(par => par.Red).ToList());
 
-        var tochki = new List<ReportPoint>();
+        var tochki = new List<TTochka>();
         var tekushta = ReportPeriod.Kofa(period.Ot, vid);
         var kray = ReportPeriod.Kofa(period.Do, vid);
 
@@ -111,7 +133,7 @@ public static class ReportPoints
             var posleden = sledvashta.AddDays(-1);
             var krayNaKofata = posleden > period.Do ? period.Do : posleden;
 
-            tochki.Add(Tochka(
+            tochki.Add(tochka(
                 nachalo,
                 krayNaKofata,
                 null,
@@ -127,17 +149,21 @@ public static class ReportPoints
     /// Винаги 24 кофи, 0–23 по българско време. При смяната на часа есента
     /// повтореният час се събира в една кофа, а пролетта липсващият е нула.
     /// </summary>
-    private static List<ReportPoint> PoChas(Period period, IReadOnlyCollection<ReportLine> redove)
+    private static List<TTochka> PoChas<TRed, TTochka>(
+        Period period,
+        IReadOnlyCollection<TRed> redove,
+        Func<TRed, DateTimeOffset> moment,
+        Func<DateOnly, DateOnly, int?, List<TRed>, TTochka> tochka)
     {
         var poChas = redove
-            .GroupBy(red => ShopTime.HourOf(red.Moment))
+            .GroupBy(red => ShopTime.HourOf(moment(red)))
             .ToDictionary(grupa => grupa.Key, grupa => grupa.ToList());
 
-        var tochki = new List<ReportPoint>(24);
+        var tochki = new List<TTochka>(24);
 
         for (var chas = 0; chas < 24; chas++)
         {
-            tochki.Add(Tochka(
+            tochki.Add(tochka(
                 period.Ot,
                 period.Ot,
                 chas,
@@ -155,4 +181,35 @@ public static class ReportPoints
             redove.Sum(red => red.Broyki),
             redove.Sum(red => red.Chisto),
             redove.Select(red => red.OrderId).Distinct().Count());
+}
+
+/// <summary>Една поръчка, вече разделена (<see cref="RevenueSplit"/>), с момента си.</summary>
+/// <param name="Moment">Кога е поръчката (UTC) — върнатата остава в деня на поръчката.</param>
+public readonly record struct RevenueLine(DateTimeOffset Moment, RevenueSums Sumi);
+
+/// <param name="Nachalo">Първият ден в кофата, изрязан до периода.</param>
+/// <param name="Kray">Последният ден в кофата, изрязан до периода.</param>
+/// <param name="Chas">Часът 0–23 по българско време; само при групиране по час.</param>
+public readonly record struct RevenuePoint(DateOnly Nachalo, DateOnly Kray, int? Chas, RevenueSums Sumi);
+
+/// <summary>
+/// Точките на „Приходи“ (2.3): осемте числа за всеки час, ден, седмица или
+/// месец, с нули в празните кофи. Кофите са общите на <see cref="ReportPoints"/>.
+/// </summary>
+public static class RevenuePoints
+{
+    public static IReadOnlyList<RevenuePoint> Postroy(
+        Period period,
+        string grupirane,
+        IEnumerable<RevenueLine> porachki) =>
+        ReportPoints.Kofi(
+            period,
+            grupirane,
+            porachki,
+            porachka => porachka.Moment,
+            (ot, doKoga, chas, vKofata) => new RevenuePoint(
+                ot,
+                doKoga,
+                chas,
+                RevenueSums.Sbor(vKofata.Select(porachka => porachka.Sumi))));
 }

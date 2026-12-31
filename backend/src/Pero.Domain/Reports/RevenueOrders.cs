@@ -50,6 +50,27 @@ public static class RevenueOrders
         Broi(sastoyanie) && vKoshchetoOt is null;
 
     /// <summary>
+    /// Правилото на „Приходи“ (задача „Анализи → Приходи“, 2.4): без отказаните
+    /// и без кошчето, но С ВЪРНАТИТЕ — те се виждат като „Върнати“ в деня на
+    /// поръчката. Отказаната не е била продажба; върнатата е била и е отменена,
+    /// а собственикът трябва да вижда и двете страни.
+    /// </summary>
+    public static readonly Expression<Func<Order, bool>> ZaPrihodi =
+        porachka => porachka.Status != OrderStatus.Otkazana && porachka.TrashedAt == null;
+
+    /// <summary>
+    /// Върната ли е поръчката за „Приходи“: само състоянието „Върната“ (Р261).
+    /// „Върнати пари“ в плащането е отделно поле и не се гледа — пари без
+    /// върната стока не правят продажбата върната.
+    /// </summary>
+    public static bool EVarnata(string sastoyanie) =>
+        string.Equals(sastoyanie, OrderStatus.Vrasteno, StringComparison.Ordinal);
+
+    /// <summary>Същото като <see cref="ZaPrihodi"/>, за вече прочетена поръчка.</summary>
+    public static bool ZaPrihodiBroi(string sastoyanie, DateTimeOffset? vKoshchetoOt) =>
+        sastoyanie != OrderStatus.Otkazana && vKoshchetoOt is null;
+
+    /// <summary>
     /// Средната поръчка. Отделно от деленето на място, защото нула поръчки
     /// е редовно състояние за тих ден, а не особен случай за гледане.
     /// </summary>
