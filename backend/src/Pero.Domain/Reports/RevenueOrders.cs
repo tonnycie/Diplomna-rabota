@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Pero.Domain.Orders;
 
 namespace Pero.Domain.Reports;
@@ -33,6 +34,20 @@ public static class RevenueOrders
 
     public static bool Broi(string sastoyanie) =>
         !Izklyucheni.Contains(sastoyanie, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Правилото за заявките към базата (задача „Анализи“, решение 4): Р160 и
+    /// БЕЗ поръчките в кошчето. Кошчето е скриване (Р232) — поръчка се вижда
+    /// или навсякъде, или никъде, а продажба, която не се вижда в списъка, не
+    /// бива да се брои в анализите. Стои до <see cref="Broi(string)"/> по образеца
+    /// на `StockAvailability.ZaProdazhba`, за да не се разминат двете.
+    /// </summary>
+    public static readonly Expression<Func<Order, bool>> ZaZayavka =
+        porachka => !Izklyucheni.Contains(porachka.Status) && porachka.TrashedAt == null;
+
+    /// <summary>Същото като <see cref="ZaZayavka"/>, за вече прочетена поръчка.</summary>
+    public static bool Broi(string sastoyanie, DateTimeOffset? vKoshchetoOt) =>
+        Broi(sastoyanie) && vKoshchetoOt is null;
 
     /// <summary>
     /// Средната поръчка. Отделно от деленето на място, защото нула поръчки
