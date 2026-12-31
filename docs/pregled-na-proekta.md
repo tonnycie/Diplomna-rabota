@@ -80,11 +80,11 @@
 | 14.1 | Правила: `ReportPeriod`, `Trend`, `SalesBuckets`, `CsvWriter` + 4 тестови файла | ✅ комит `173fda6` |
 | 14.2 | `CustomerService` и крайни точки | 🔄 има DTO-та, интерфейс и `RevenueOrders`; **няма** реализация, контролер, DI регистрация и тестове |
 | 14.3 | `DashboardService` | ⬜ |
-| 14.4 | ~~`ReportService` и CSV~~ → **„Анализи“** (Р254) | ✅ „Анализи → Продукти“: `ProductReportService`, `ReportsController` (`/api/reports/products`, `…/summary`, `…/csv`), CSV за Excel; задача „Анализи“, клон `analizi` |
+| 14.4 | ~~`ReportService` и CSV~~ → **„Анализи“** (Р254) | ✅ „Анализи → Продукти“: `ProductReportService`, `ReportsController` (`/api/reports/products`, `…/summary`); задача „Анализи“, клон `analizi`. ✅ „Анализи → Приходи“ и общото изтегляне: `RevenueReportService` (`/api/reports/revenue`), `ReportExportService` (`POST …/revenue/export`, `…/products/export` — Excel, CSV, PDF; заменя `…/products/csv`); задача „Анализи → Приходи“, клон `analizi-prihodi` |
 | 14.5 | `/klienti` — списък | ⬜ в панела стои `Placeholder` |
 | 14.6 | `/klienti/:id` — детайл | ⬜ |
 | 14.7 | `/` — табло | ⬜ в панела стои `Placeholder` |
-| 14.8 | ~~`/otcheti`~~ → **„Анализи“** в менюто (Р254) | ✅ група с шест подстраници; съдържание има само „Продукти“ (`/analizi/produkti`), другите пет са заглушки. Къде отива отчетът за клиенти — отворено |
+| 14.8 | ~~`/otcheti`~~ → **„Анализи“** в менюто (Р254) | ✅ група с шест подстраници; съдържание имат „Продукти“ (`/analizi/produkti`) и „Приходи“ (`/analizi/prihodi`), другите четири са заглушки. Къде отива отчетът за клиенти — отворено |
 | 14.9 | Проверка, документация, сливане | ⬜ |
 
 **Следващата конкретна крачка:** `CustomerService.cs` + `CustomersController.cs` + ред в `Pero.Application/DependencyInjection.cs` + интеграционни тестове.
@@ -289,7 +289,7 @@ D:\Diplomna Kod
 | `Orders` | `Order`, `OrderItem`, `OrderStatusChange`, `OrderNote`, `Coupon`; правила: `CheckoutValidation`, `CouponRules`, `OrderTotals`, `OrderNumber`, `OrderStatusTransitions`, `OrderWorkflow`, `InvoiceNumber` |
 | `Shipping` | `ShippingMethod`, `PaymentMethod`, `CourierOffice`; `DeliveryDate`, `BulgarianHolidays`, `ShippingPrice`, `VatBreakdown`, `PaymentCompatibility` |
 | `Stock` | `StockMovement`, `StockMovementRules`, `LowStock` |
-| `Reports` | `ReportPeriod`, `Trend`, `SalesBuckets`, `CsvWriter`, `RevenueOrders` (Етап 14) |
+| `Reports` | `ReportPeriod`, `Trend`, `SalesBuckets`, `CsvWriter`, `RevenueOrders` (Етап 14); `ReportPreset`, `ReportGroups`, `ReportPoints` (общото обхождане на кофите `Kofi`), `NetLines` (задача „Анализи“); `RevenueSplit` и `RevenueSums` (седемте суми на поръчка), `RevenuePoints`, `ReportTable` (общата таблица на файл: колони с вид, `ReportTables.Izberi`), `ReportText` (текстовете като на екрана), `PdfZnaci` (позволените знаци за PDF), `ReportPdfLimit`, `XlsxWriter` (стар и нов начин) (задача „Анализи → Приходи“) |
 | `Seo` | `SeoTemplate`, `MetaRobots`, `CanonicalUrl`, `SitemapXml`, `PublicPaths`, `UrlRedirect`, `SeoSettingKeys` |
 | `Customers` | `CustomerAddress`, `AddressRules`, `CustomerLimits` |
 | `Media` | `MediaAsset`, `MediaRendition`, `MediaLimits`, `MediaVariants`, `MediaPaths`, `ImageSignatures` |
@@ -313,6 +313,8 @@ D:\Diplomna Kod
 | `CouponService`, `CouponAdminService` | проверка · управление на купони |
 | `StockService` | складът |
 | `MediaService`, `SeoSettingsService`, `SitemapService`, `RedirectService`, `RedirectWriter`, `AuditService` | медия, SEO, дневник |
+| `ProductReportService`, `RevenueReportService`, `ReportSelection` | „Анализи → Продукти“ и „Приходи“; общият избор на период и сравнение |
+| `ReportExportService`, `ReportPdfDocument`, `Common/Pdf/PdfLibrary` | общото изтегляне на справките (Excel, CSV, PDF, ред в дневника); PDF на справка; настройките на QuestPDF за всички документи (и товарителницата) |
 
 `ICustomerService` е обявен, но още няма реализация.
 
@@ -517,9 +519,10 @@ D:\Diplomna Kod
 | `/api/coupons` | Orders | Orders |
 | `/api/users` (+ `activate`, `deactivate`, `resend-invite`, `revoke-sessions`) | Admin | Admin |
 | `/api/audit` | Admin | — |
+| `/api/reports/products` (+ `summary`), `/api/reports/revenue` · `POST /api/reports/*/export` | Orders | Orders (изтеглянето пише в дневника) |
 | `/api/shop/settings`, `/api/shipping/methods`, `/api/payment/methods` | Admin | Admin |
 
-**Планирани в Етап 14, още ги няма:** `/api/customers`, `/api/dashboard`, `/api/reports/*`.
+**Планирани в Етап 14, още ги няма:** `/api/customers`, `/api/dashboard`.
 
 ---
 
@@ -589,6 +592,7 @@ D:\Diplomna Kod
 | Файлове: „Добави снимка“, „Библиотека“ (Р185) и „Редактиране на информация за файл“ (Р188) | `/mediya/dobavi`, `/mediya`, `/mediya/<ид>` | всички качват и редактират, редакторът не трие |
 | Поръчки, Склад, Купони | `/porachki`, `/sklad` (`?q=` попълва търсенето, `&dvizheniya=<вариант>` отваря книгата му), `/kuponi` | администратор, управител |
 | Клиенти (**заглушка**) | `/klienti` | администратор, управител |
+| Анализи: „Продукти“ и „Приходи“ (карти, графика, таблица, прозорецът „Изтегляне“ на две стъпки — `components/analizi/`); „Поръчки“, „Вариации“, „Категории“, „Наличност“ са заглушки | `/analizi/produkti`, `/analizi/prihodi` | администратор, управител |
 | Съдържание (**заглушка**) | `/sadarzhanie` | администратор, редактор |
 | Потребители, Дневник, Настройки | `/potrebiteli`, `/dnevnik`, `/nastroyki` + `seo`, `magazin`, `dostavka`, `prenasochvaniya` | администратор |
 | Профил | `/profil` | всеки влязъл |
@@ -779,6 +783,7 @@ npm install
 | Клиент | четвърта роля извън служебните (Р84) · гост-поръчките се връзват при потвърден имейл (Р155) |
 | Отчети | приход е всичко без отказани и върнати, по дата на поръчката (Р160) · сравнение с равен предходен период (Р162) · графики със свой SVG (Р163) · CSV с BOM и `;` (Р168) |
 | Анализи | заменят `/otcheti` (Р254) · „Чисти продажби“ без ДДС, доставка и след купона (Р253) · без поръчките в кошчето (Р256) · денят по Europe/Sofia, периодът на сървъра (Р257) · „Предходен период“ календарен или „Предходна година“, по подразбиране „Този месец“ срещу „Предходна година“ (Р258) · отстъпката по редовете, най-голям остатък (Р259) · „ново“ вместо процент от нула (Р260) · политика `Orders` (Р261) · по продукт, не по вариант (Р262) · „Приходи“, не „Възвръщаемост“ (Р255) |
+| Анализи → Приходи | върнатата поръчка в деня на поръчката, не на връщането (Р264) · върнати = състояние „Върната“ (Р265) · без отказаните и кошчето (Р266) · всичко без ДДС освен „ДДС“ и „Общо продажби“ (Р267) · „Поръчки“ без върнатите (Р268) · една заявка за цялата страница (Р269) · общо изтегляне: три формата, колони, всички редове, „Общо“, на сървъра (Р270) · ред в дневника (Р271) · политика `Orders` (Р272) |
 
 ---
 
