@@ -171,3 +171,21 @@ button.por-sp__filtar {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* --- Бъдещ ден и граница (общата решетка, задача „Анализи“) -----------------
+   Само там, където родителят ги иска: „Поръчки“ не подава последен ден и не
+   ограничава стрелките, и изглежда както досега. */
+
+.kal__den--zabranen {
+  color: var(--placeholder);
+  cursor: not-allowed;
+}
+
+.kal__den--zabranen:hover {
+  background: none;
+}
+
+.kal__strelka:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
