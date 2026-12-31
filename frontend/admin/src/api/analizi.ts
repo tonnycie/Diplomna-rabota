@@ -1,4 +1,4 @@
-import { api, predayNaBrauzara, svaliFayl } from './client';
+import { api } from './client';
 
 /**
  * „Анализи → Продукти“ (задача „Анализи“). Всички числа идват готови от
@@ -97,7 +97,59 @@ export function tablicaNaProduktite(zapitvane: string) {
   return api.get<ProductReportPage>(`/api/reports/products?${zapitvane}`);
 }
 
-/** Файлът за Excel със същите филтри и подредба. */
-export async function svaliAnalizaNaProduktite(zapitvane: string) {
-  predayNaBrauzara(await svaliFayl(`/api/reports/products/csv?${zapitvane}`));
+// --- „Анализи → Приходи“ (задача „Анализи → Приходи“) ------------------------
+
+/** Една кофа — и точка на графиката, и ред на таблицата. Всички суми идват готови. */
+export interface RevenuePoint {
+  start: string;
+  end: string;
+  /** 0–23 по българско време; само при групиране по час. */
+  hour: number | null;
+  orders: number;
+  gross: number;
+  returns: number;
+  coupons: number;
+  net: number;
+  vat: number;
+  shipping: number;
+  total: number;
+}
+
+/** Сборът за периода — сборният ред; `rows` е броят кофи. */
+export interface RevenueTotals {
+  rows: number;
+  orders: number;
+  gross: number;
+  returns: number;
+  coupons: number;
+  net: number;
+  vat: number;
+  shipping: number;
+  total: number;
+}
+
+export interface RevenueReportSummary {
+  today: string;
+  period: ReportRange;
+  comparison: ReportRange;
+  group: 'hour' | 'day' | 'week' | 'month';
+  allowedGroups: ('hour' | 'day' | 'week' | 'month')[];
+  cards: {
+    gross: ReportCard;
+    returns: ReportCard;
+    coupons: ReportCard;
+    net: ReportCard;
+    vat: ReportCard;
+    shipping: ReportCard;
+    total: ReportCard;
+  };
+  /** Таблицата е същите точки: отделна заявка за нея няма. */
+  points: RevenuePoint[];
+  comparisonPoints: RevenuePoint[];
+  totals: RevenueTotals;
+}
+
+/** Картите, графиката и таблицата наведнъж. */
+export function obobshtenieNaPrihodite(zapitvane: string) {
+  return api.get<RevenueReportSummary>(`/api/reports/revenue?${zapitvane}`);
 }

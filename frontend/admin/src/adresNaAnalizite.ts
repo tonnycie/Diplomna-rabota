@@ -3,97 +3,60 @@
  * „Назад“ и изпращане на връзка:
  * `/analizi/produkti?period=custom&ot=2026-12-01&do=2026-12-30&produkti=a,b`.
  *
+ * Общото за всички справки (период, сравнение, групиране, вид, страница) е в
+ * `adresNaSpravkite.ts`; тук са показателят, продуктите, търсенето и
+ * подредбата. Редът на параметрите е старият: връзките не се сменят.
+ *
  * Непозната стойност се чете като подразбирането: сгрешена буква в адреса не
  * бива да остави страницата празна. Подразбиранията не се пишат в адреса.
- *
- * Без нито един import, за да се проверява самостоятелно (като
- * `adresNaProduktite.ts`).
  */
+
+import {
+  OBSHTO_PODRAZBIRANE,
+  edinOt,
+  grupaZaSarvara,
+  napishiGrafikata,
+  napishiPerioda,
+  napishiStranicata,
+  periodZaSarvara,
+  prochetiObshtoto,
+  sPat,
+} from './adresNaSpravkite';
+import type { ObshtAdres } from './adresNaSpravkite';
+
+export { GRUPI, PERIODI, SRAVNENIYA, VIDOVE } from './adresNaSpravkite';
+export type { Grupa, PeriodKod, SravnenieKod, VidNaGrafikata } from './adresNaSpravkite';
 
 export const ANALIZI_PRODUKTI = '/analizi/produkti';
 
-/** Кодовете на периодите — същите като `ReportPreset` на сървъра. */
-export const PERIODI = [
-  'today',
-  'yesterday',
-  'week',
-  'last-week',
-  'month',
-  'last-month',
-  'quarter',
-  'last-quarter',
-  'year',
-  'last-year',
-  'custom',
-] as const;
-
-export type PeriodKod = (typeof PERIODI)[number];
-
-export const SRAVNENIYA = ['year', 'period'] as const;
-export type SravnenieKod = (typeof SRAVNENIYA)[number];
-
 export const POKAZATELI = ['items', 'net', 'orders'] as const;
 export type Pokazatel = (typeof POKAZATELI)[number];
-
-export const GRUPI = ['hour', 'day', 'week', 'month'] as const;
-export type Grupa = (typeof GRUPI)[number];
-
-export const VIDOVE = ['linii', 'stalbove'] as const;
-export type VidNaGrafikata = (typeof VIDOVE)[number];
 
 export const PODREDBI = ['items', 'net', 'orders', 'name', 'sku', 'stock'] as const;
 export type Podredba = (typeof PODREDBI)[number];
 
 export const MAKS_PRODUKTI = 5;
 
-export interface AnaliziAdres {
-  period: PeriodKod;
-  /** `гггг-мм-дд`; само при `custom`. */
-  ot: string;
-  do: string;
-  sravnenie: SravnenieKod;
+export interface AnaliziAdres extends ObshtAdres {
   pokazatel: Pokazatel;
-  /** Празно: сървърът решава по дължината на периода. */
-  grupa: Grupa | '';
-  vid: VidNaGrafikata;
   produkti: string[];
   tarsene: string;
   podredba: Podredba;
   posoka: 'asc' | 'desc';
-  stranica: number;
 }
 
 export const PODRAZBIRANE: AnaliziAdres = {
-  period: 'month',
-  ot: '',
-  do: '',
-  sravnenie: 'year',
+  ...OBSHTO_PODRAZBIRANE,
   pokazatel: 'items',
-  grupa: '',
-  vid: 'linii',
   produkti: [],
   tarsene: '',
   podredba: 'items',
   posoka: 'desc',
-  stranica: 1,
 };
 
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function edinOt<T extends string>(stoynost: string | null, poznati: readonly T[], podrazbirane: T): T {
-  return stoynost !== null && (poznati as readonly string[]).includes(stoynost)
-    ? (stoynost as T)
-    : podrazbirane;
-}
-
 export function prochetiAnalizite(parametri: URLSearchParams): AnaliziAdres {
-  const period = edinOt(parametri.get('period'), PERIODI, PODRAZBIRANE.period);
-  const ot = parametri.get('ot') ?? '';
-  const doKoga = parametri.get('do') ?? '';
-  const imaDati = DATA.test(ot) && DATA.test(doKoga);
-  const stranica = Number.parseInt(parametri.get('stranica') ?? '', 10);
-
   const produkti = (parametri.get('produkti') ?? '')
     .split(',')
     .map((id) => id.trim())
@@ -102,19 +65,12 @@ export function prochetiAnalizite(parametri: URLSearchParams): AnaliziAdres {
     .slice(0, MAKS_PRODUKTI);
 
   return {
-    // „Персонален“ без две дати не е период: тогава важи подразбирането.
-    period: period === 'custom' && !imaDati ? PODRAZBIRANE.period : period,
-    ot: period === 'custom' && imaDati ? ot : '',
-    do: period === 'custom' && imaDati ? doKoga : '',
-    sravnenie: edinOt(parametri.get('sravnenie'), SRAVNENIYA, PODRAZBIRANE.sravnenie),
+    ...prochetiObshtoto(parametri),
     pokazatel: edinOt(parametri.get('pokazatel'), POKAZATELI, PODRAZBIRANE.pokazatel),
-    grupa: edinOt<Grupa | ''>(parametri.get('grupa'), GRUPI, ''),
-    vid: edinOt(parametri.get('vid'), VIDOVE, PODRAZBIRANE.vid),
     produkti,
     tarsene: produkti.length > 0 ? '' : (parametri.get('tarsene') ?? '').trim().slice(0, 100),
     podredba: edinOt(parametri.get('podredba'), PODREDBI, PODRAZBIRANE.podredba),
     posoka: parametri.get('posoka') === 'asc' ? 'asc' : 'desc',
-    stranica: Number.isFinite(stranica) && stranica >= 1 ? stranica : 1,
   };
 }
 
@@ -122,30 +78,13 @@ export function prochetiAnalizite(parametri: URLSearchParams): AnaliziAdres {
 export function napishiAnalizite(adres: AnaliziAdres): string {
   const parametri = new URLSearchParams();
 
-  if (adres.period !== PODRAZBIRANE.period) {
-    parametri.set('period', adres.period);
-  }
-
-  if (adres.period === 'custom' && adres.ot && adres.do) {
-    parametri.set('ot', adres.ot);
-    parametri.set('do', adres.do);
-  }
-
-  if (adres.sravnenie !== PODRAZBIRANE.sravnenie) {
-    parametri.set('sravnenie', adres.sravnenie);
-  }
+  napishiPerioda(adres, parametri);
 
   if (adres.pokazatel !== PODRAZBIRANE.pokazatel) {
     parametri.set('pokazatel', adres.pokazatel);
   }
 
-  if (adres.grupa) {
-    parametri.set('grupa', adres.grupa);
-  }
-
-  if (adres.vid !== PODRAZBIRANE.vid) {
-    parametri.set('vid', adres.vid);
-  }
+  napishiGrafikata(adres, parametri);
 
   if (adres.produkti.length > 0) {
     parametri.set('produkti', adres.produkti.join(','));
@@ -161,17 +100,24 @@ export function napishiAnalizite(adres: AnaliziAdres): string {
     parametri.set('posoka', adres.posoka);
   }
 
-  if (adres.stranica > 1) {
-    parametri.set('stranica', String(adres.stranica));
+  napishiStranicata(adres, parametri);
+
+  return sPat(ANALIZI_PRODUKTI, parametri);
+}
+
+/** Филтърът на продуктите към сървъра: избраните, иначе търсенето. */
+export function filtarZaSarvara(adres: AnaliziAdres, parametri: URLSearchParams): void {
+  for (const id of adres.produkti) {
+    parametri.append('productIds', id);
   }
 
-  const zapitvane = parametri.toString();
-
-  return zapitvane ? `${ANALIZI_PRODUKTI}?${zapitvane}` : ANALIZI_PRODUKTI;
+  if (adres.produkti.length === 0 && adres.tarsene) {
+    parametri.set('q', adres.tarsene);
+  }
 }
 
 /**
- * Параметрите към сървъра — общи за трите заявки. Подредбата и страницата
+ * Параметрите към сървъра — общи за заявките. Подредбата и страницата
  * се добавят само там, където се приемат.
  */
 export function zaSarvara(
@@ -180,25 +126,11 @@ export function zaSarvara(
 ): string {
   const parametri = new URLSearchParams();
 
-  parametri.set('preset', adres.period);
+  periodZaSarvara(adres, parametri);
+  filtarZaSarvara(adres, parametri);
 
-  if (adres.period === 'custom') {
-    parametri.set('from', adres.ot);
-    parametri.set('to', adres.do);
-  }
-
-  parametri.set('compare', adres.sravnenie);
-
-  for (const id of adres.produkti) {
-    parametri.append('productIds', id);
-  }
-
-  if (adres.produkti.length === 0 && adres.tarsene) {
-    parametri.set('q', adres.tarsene);
-  }
-
-  if (dopalnitelno.grupa && adres.grupa) {
-    parametri.set('group', adres.grupa);
+  if (dopalnitelno.grupa) {
+    grupaZaSarvara(adres, parametri);
   }
 
   if (dopalnitelno.podredba) {

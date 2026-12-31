@@ -129,6 +129,9 @@ const MarketingImeyliPage = lazy(() =>
 const AnaliziProduktiPage = lazy(() =>
   import('./pages/AnaliziProduktiPage').then((modul) => ({ default: modul.AnaliziProduktiPage })),
 );
+const AnaliziPrihodiPage = lazy(() =>
+  import('./pages/AnaliziPrihodiPage').then((modul) => ({ default: modul.AnaliziPrihodiPage })),
+);
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -477,8 +480,8 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
-      // „Анализи“ (Р254): само „Продукти“ има съдържание, другите пет са
-      // заглушки. Самата група води към „Продукти“.
+      // „Анализи“ (Р254): „Продукти“ и „Приходи“ имат съдържание, другите
+      // четири са заглушки. Самата група води към „Продукти“.
       { path: 'analizi', element: <Navigate to="/analizi/produkti" replace /> },
       {
         path: 'analizi/produkti',
@@ -492,7 +495,7 @@ const router = createBrowserRouter([
         path: 'analizi/prihodi',
         element: (
           <ProtectedRoute policy={POLICIES.orders}>
-            <Placeholder title="Анализи → Приходи" />
+            <AnaliziPrihodiPage />
           </ProtectedRoute>
         ),
       },

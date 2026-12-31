@@ -10,6 +10,11 @@ export interface TableColumn<T> {
   sortable?: boolean;
   align?: 'left' | 'right';
   render: (row: T) => ReactNode;
+  /**
+   * До заглавието, извън бутона за подредба — подсказка (бутон в бутон е
+   * невалиден HTML). Без нея клетката е както досега.
+   */
+  headerExtra?: ReactNode;
 }
 
 interface DataTablePageProps<T> {
@@ -241,7 +246,23 @@ export function DataTablePage<T>({
                       className={klasNaKletka(column, highlightKey)}
                       aria-sort={active ? (sortAsc ? 'ascending' : 'descending') : 'none'}
                     >
-                      {column.sortable ? (
+                      {column.headerExtra ? (
+                        <span className="tabl__glava-s-dobavka">
+                          {column.sortable ? (
+                            <button
+                              type="button"
+                              className="tabl__sort"
+                              onClick={() => onSort(column.key)}
+                            >
+                              {column.header}
+                              <span aria-hidden="true">{active ? (sortAsc ? '↑' : '↓') : '↕'}</span>
+                            </button>
+                          ) : (
+                            column.header
+                          )}
+                          {column.headerExtra}
+                        </span>
+                      ) : column.sortable ? (
                         <button
                           type="button"
                           className="tabl__sort"

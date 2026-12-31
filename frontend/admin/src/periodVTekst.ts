@@ -210,3 +210,54 @@ export function greshkaVPerioda(otTekst: string, doTekst: string, dnes: string):
 
   return null;
 }
+
+/**
+ * Първата колона на таблицата „Приходи“ — същият текст като в Excel и в PDF
+ * (`ReportText.Kofa` на сървъра): ден „30.12.2026“; седмица „21–27 дек.
+ * 2026“; цял месец „декември 2026“, непълен — обхватът му; час „14:00–15:00“.
+ */
+export function kofaVTekst(grupa: string, nachalo: string, kray: string, chas: number | null): string {
+  if (grupa === 'hour') {
+    const ot = chas ?? 0;
+
+    return `${String(ot).padStart(2, '0')}:00–${String(ot + 1).padStart(2, '0')}:00`;
+  }
+
+  if (grupa === 'day') {
+    return denZaPole(nachalo);
+  }
+
+  if (grupa === 'month') {
+    const a = chasti(nachalo);
+    const b = chasti(kray);
+    const posledenDen = new Date(Date.UTC(a.godina, a.mesec, 0)).getUTCDate();
+
+    if (a.den === 1 && b.godina === a.godina && b.mesec === a.mesec && b.den === posledenDen) {
+      return `${PALNI_MESECI[a.mesec - 1]} ${a.godina}`;
+    }
+  }
+
+  return obhvatVTekst(nachalo, kray);
+}
+
+/** Заглавието на първата колона според групирането. */
+export function zaglavieNaKofata(grupa: string): string {
+  return grupa === 'hour' ? 'Час' : grupa === 'week' ? 'Седмица' : grupa === 'month' ? 'Месец' : 'Дата';
+}
+
+/** Думата за броя кофи с правилното единствено число: „1 ден“, „30 дни“, „5 седмици“. */
+export function dumaZaKofi(grupa: string, broy: number): string {
+  if (grupa === 'hour') {
+    return broy === 1 ? 'час' : 'часа';
+  }
+
+  if (grupa === 'week') {
+    return broy === 1 ? 'седмица' : 'седмици';
+  }
+
+  if (grupa === 'month') {
+    return broy === 1 ? 'месец' : 'месеца';
+  }
+
+  return broy === 1 ? 'ден' : 'дни';
+}

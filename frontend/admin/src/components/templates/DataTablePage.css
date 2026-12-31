@@ -270,3 +270,14 @@ a.tabl__butone {
   text-align: center;
   white-space: normal;
 }
+
+/* Заглавие с подсказка до него (`headerExtra`): бутонът и подсказката на един ред. */
+.tabl__glava-s-dobavka {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tabl__dyasno .tabl__glava-s-dobavka {
+  justify-content: flex-end;
+}

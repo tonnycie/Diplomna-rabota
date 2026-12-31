@@ -51,6 +51,9 @@ const DEYSTVIYA: Record<string, string> = {
   'export_profile.created': 'Създаден експортен профил',
   'export_profile.updated': 'Променен експортен профил',
   'export_profile.deleted': 'Изтрит експортен профил',
+
+  // Задача „Анализи → Приходи“ (Р271).
+  'report.exported': 'Изтеглена справка',
 };
 
 export function opishiDeystvie(action: string): string {

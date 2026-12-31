@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { evro } from '@shared/pari';
@@ -10,21 +10,21 @@ import {
   zaSarvara,
 } from '../adresNaAnalizite';
 import type { AnaliziAdres, Podredba, Pokazatel } from '../adresNaAnalizite';
-import {
-  obobshtenieNaProduktite,
-  svaliAnalizaNaProduktite,
-  tablicaNaProduktite,
-} from '../api/analizi';
-import type { ProductReportRow, ReportCard } from '../api/analizi';
-import { ApiError } from '../api/client';
+import { obobshtenieNaProduktite, tablicaNaProduktite } from '../api/analizi';
+import type { ProductReportRow, ReportPoint } from '../api/analizi';
+import { predayNaBrauzara, svaliFayl } from '../api/client';
 import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { GrafikaPoVreme } from '../components/GrafikaPoVreme';
 import type { LiniyaNaGrafikata } from '../components/GrafikaPoVreme';
 import { IzborNaPeriod } from '../components/IzborNaPeriod';
-import { SadarzhanieNaIzgleda } from '../components/NastroykiNaIzgleda';
-import { Pomosht } from '../components/Pomosht';
 import { PopapZaAnaliza } from '../components/TarsachkaNaProdukti';
 import { DataTablePage } from '../components/templates/DataTablePage';
+import { GreshkaNaSpravka, eOtkazZaIzbora, greshkaVTekst } from '../components/analizi/GreshkaNaSpravka';
+import { KartaNaSpravka } from '../components/analizi/KartaNaSpravka';
+import { ButonIzteglyane, broyS, chisloBg } from '../components/analizi/ButonIzteglyane';
+import { MenyuTriTochki } from '../components/analizi/MenyuTriTochki';
+import { ProzorecZaIzteglyane } from '../components/analizi/ProzorecZaIzteglyane';
+import type { FormatZaIzteglyane } from '../components/analizi/izteglyaneIzbor';
 import type { TableColumn } from '../components/templates/DataTablePage';
 import { useIzgled } from '../hooks/useIzgled';
 import { podrazbiranIzgled } from '../izgledNaTablica';
@@ -76,16 +76,12 @@ const PODREDBA_NA_KOLONA: Record<string, Podredba> = {
   stock: 'stock',
 };
 
-const chislo = new Intl.NumberFormat('bg-BG');
+const chislo = chisloBg;
 
 function formatirai(pokazatel: Pokazatel, stoynost: number): string {
   return pokazatel === 'net' ? evro(stoynost) : chislo.format(stoynost);
 }
 
-/** „1 продукт“ / „8 продукта“ — правилното единствено число. */
-function broyS(broy: number, edno: string, mnogo: string): string {
-  return `${chislo.format(broy)} ${broy === 1 ? edno : mnogo}`;
-}
 
 function klyuchNaRed(red: ProductReportRow): string {
   return red.productId ?? `n:${red.name}:${red.sku ?? ''}`;
@@ -204,22 +200,24 @@ export function AnaliziProduktiPage() {
 
   // --- Изтеглянето ------------------------------------------------------------
 
-  const [svalya, setSvalya] = useState(false);
-  const [greshkaPriSvalyane, setGreshkaPriSvalyane] = useState<string | null>(null);
+  // Общият прозорец (задача „Анализи → Приходи“, Етап 6): файлът следва
+  // избраните продукти, търсенето и подредбата и носи всички редове.
+  const [prozorecOtvoren, setProzorecOtvoren] = useState(false);
+  const izteglyaneRef = useRef<HTMLButtonElement>(null);
 
-  async function izteglyane() {
-    setSvalya(true);
-    setGreshkaPriSvalyane(null);
-
-    try {
-      await svaliAnalizaNaProduktite(zaSarvara(adres, { podredba: true }));
-    } catch (greshka) {
-      setGreshkaPriSvalyane(
-        greshka instanceof ApiError ? greshka.message : 'Файлът не се изтегли. Опитай пак.',
-      );
-    } finally {
-      setSvalya(false);
-    }
+  async function svali(format: FormatZaIzteglyane, kolonite: string[]) {
+    predayNaBrauzara(await svaliFayl('/api/reports/products/export', {
+      preset: adres.period,
+      from: adres.period === 'custom' ? adres.ot : null,
+      to: adres.period === 'custom' ? adres.do : null,
+      compare: adres.sravnenie,
+      productIds: adres.produkti,
+      q: adres.produkti.length === 0 && adres.tarsene ? adres.tarsene : null,
+      sort: adres.podredba,
+      desc: adres.posoka === 'desc',
+      format,
+      columns: kolonite,
+    }));
   }
 
   // --- Колоните ------------------------------------------------------------------
@@ -346,7 +344,7 @@ export function AnaliziProduktiPage() {
 
   // --- Графиката --------------------------------------------------------------
 
-  const linii: LiniyaNaGrafikata[] = [];
+  const linii: LiniyaNaGrafikata<ReportPoint>[] = [];
 
   if (danni && danni.productSeries.length >= 2) {
     for (const seriya of danni.productSeries) {
@@ -465,14 +463,14 @@ export function AnaliziProduktiPage() {
       </div>
 
       {obobshtenie.isError && !danni ? (
-        <Greshka
+        <GreshkaNaSpravka
           tekst={greshkaVTekst(obobshtenie.error, 'Картите и графиката не се заредиха.')}
           onPak={() => void obobshtenie.refetch()}
           // Отказ за самия избор (бъдещ ден в изпратена връзка, над 400 дни):
           // без отговор полето за период няма „днес“ и не се отваря, затова
           // изходът е тук.
           onPodrazbirane={
-            obobshtenie.error instanceof ApiError && obobshtenie.error.code?.startsWith('report.')
+            eOtkazZaIzbora(obobshtenie.error)
               ? () => navigiray(napishiAnalizite({ ...adres, period: 'month', ot: '', do: '', stranica: 1 }))
               : undefined
           }
@@ -480,7 +478,7 @@ export function AnaliziProduktiPage() {
       ) : (
         <div className={obobshtenie.isFetching && danni ? 'anl-karti-i-grafika anl-prigusheno' : 'anl-karti-i-grafika'}>
           {obobshtenie.isError && (
-            <Greshka
+            <GreshkaNaSpravka
               tekst={greshkaVTekst(obobshtenie.error, 'Картите и графиката не се обновиха.')}
               onPak={() => void obobshtenie.refetch()}
             />
@@ -488,11 +486,13 @@ export function AnaliziProduktiPage() {
 
           <div className="anl-karti">
             {(['items', 'net', 'orders'] as const).map((pokazatel) => (
-              <Karta
+              <KartaNaSpravka
                 key={pokazatel}
-                pokazatel={pokazatel}
+                ime={NADPISI_NA_POKAZATELITE[pokazatel]}
                 karta={danni?.cards[pokazatel]}
                 izbrana={adres.pokazatel === pokazatel}
+                formatirai={(stoynost) => formatirai(pokazatel, stoynost)}
+                pomosht={pokazatel === 'net' ? 'Без ДДС и доставка, след отстъпките.' : undefined}
                 onIzberi={() =>
                   // Картата сменя графиката И подредбата на таблицата.
                   smeni({ pokazatel, podredba: pokazatel, posoka: 'desc', stranica: 1 }, false)}
@@ -503,8 +503,9 @@ export function AnaliziProduktiPage() {
           {danni ? (
             <GrafikaPoVreme
               zaglavie={NADPISI_NA_POKAZATELITE[adres.pokazatel]}
-              pokazatel={adres.pokazatel}
               linii={linii}
+              stoynost={(tochka) => tochka[adres.pokazatel]}
+              celi={adres.pokazatel !== 'net'}
               formatirai={(stoynost) => formatirai(adres.pokazatel, stoynost)}
               grupa={danni.group}
               razresheni={danni.allowedGroups}
@@ -559,21 +560,11 @@ export function AnaliziProduktiPage() {
         </button>
       )}
 
-      <button
-        type="button"
-        className="forma__but anl-izteglyane"
-        disabled={svalya}
-        aria-busy={svalya || undefined}
-        onClick={() => void izteglyane()}
-      >
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 4v11" />
-          <path d="M7 10l5 5 5-5" />
-          <path d="M5 20h14" />
-        </svg>
-        {svalya ? 'Изтегля се…' : 'Изтегляне'}
-      </button>
+      <ButonIzteglyane
+        ref={izteglyaneRef}
+        disabled={!stranica || !danni}
+        onClick={() => setProzorecOtvoren(true)}
+      />
 
       <MenyuTriTochki
         columns={SKRIVAEMI_KOLONI}
@@ -601,12 +592,9 @@ export function AnaliziProduktiPage() {
           </button>
         </p>
       )}
-      {greshkaPriSvalyane && (
-        <p className="forma__greshka" role="alert">{greshkaPriSvalyane}</p>
-      )}
       {/* Отказ за самия избор вече е казан горе, с изхода към подразбирането. */}
-      {tablica.isError && !(tablica.error instanceof ApiError && tablica.error.code?.startsWith('report.')) && (
-        <Greshka
+      {tablica.isError && !eOtkazZaIzbora(tablica.error) && (
+        <GreshkaNaSpravka
           tekst={greshkaVTekst(tablica.error, 'Таблицата не се зареди.')}
           onPak={() => void tablica.refetch()}
         />
@@ -678,6 +666,27 @@ export function AnaliziProduktiPage() {
         }
       />
 
+      {prozorecOtvoren && stranica && danni && (
+        <ProzorecZaIzteglyane
+          imeNaSpravkata="Продукти"
+          klyuchNaSpravkata="analizi-produkti"
+          potrebitel={user?.id}
+          periodTekst={obhvatVTekst(danni.period.from, danni.period.to)}
+          broyRedove={stranica.total}
+          koloni={vsichkiKoloni.map((kolona) => ({
+            klyuch: kolona.key,
+            ime: kolona.header,
+            zadalzhitelna: kolona.key === 'name',
+          }))}
+          vidimi={koloni.map((kolona) => kolona.key)}
+          onSvali={svali}
+          onZatvori={() => {
+            setProzorecOtvoren(false);
+            izteglyaneRef.current?.focus();
+          }}
+        />
+      )}
+
       {popap === 'edin' && (
         <PopapZaAnaliza
           mnogo={false}
@@ -717,125 +726,6 @@ export function AnaliziProduktiPage() {
 }
 
 // --- Части ------------------------------------------------------------------------
-
-function greshkaVTekst(greshka: unknown, podrazbirane: string): string {
-  return greshka instanceof ApiError ? greshka.message : podrazbirane;
-}
-
-function Greshka({
-  tekst,
-  onPak,
-  onPodrazbirane,
-}: {
-  tekst: string;
-  onPak: () => void;
-  onPodrazbirane?: () => void;
-}) {
-  return (
-    <div className="anl-greshka" role="alert">
-      <span>{tekst}</span>
-      {onPodrazbirane ? (
-        <button type="button" className="forma__but" onClick={onPodrazbirane}>
-          Покажи „Този месец“
-        </button>
-      ) : (
-        <button type="button" className="forma__but" onClick={onPak}>
-          Опитай пак
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** Значката до числото: зелена нагоре, червена надолу, неутрална при 0%, „ново“ и тире. */
-function Znachka({ karta, pokazatel }: { karta: ReportCard; pokazatel: Pokazatel }) {
-  let klas = 'anl-znachka';
-  let tekst: string;
-
-  if (karta.trend === 'up') {
-    klas += ' anl-znachka--nagore';
-    tekst = `▲ ${karta.percent}%`;
-  } else if (karta.trend === 'down') {
-    klas += ' anl-znachka--nadolu';
-    tekst = `▼ ${Math.abs(karta.percent ?? 0)}%`;
-  } else if (karta.trend === 'flat') {
-    tekst = '0%';
-  } else if (karta.trend === 'new') {
-    tekst = 'ново';
-  } else {
-    tekst = '—';
-  }
-
-  // Значката се вижда, а екранният четец чува описанието на картата
-  // („нагоре с 12%; преди: …“): „▲“ иначе се чете като име на знак.
-  return (
-    <span className={klas} aria-hidden="true">
-      {tekst}
-      <span className="anl-znachka__predi" role="tooltip">
-        Преди: {formatirai(pokazatel, karta.previous)}
-      </span>
-    </span>
-  );
-}
-
-function Karta({
-  pokazatel,
-  karta,
-  izbrana,
-  onIzberi,
-}: {
-  pokazatel: Pokazatel;
-  karta: ReportCard | undefined;
-  izbrana: boolean;
-  onIzberi: () => void;
-}) {
-  const id = useId();
-  const promyana = karta === undefined
-    ? ''
-    : karta.trend === 'up'
-      ? `нагоре с ${karta.percent}%`
-      : karta.trend === 'down'
-        ? `надолу с ${Math.abs(karta.percent ?? 0)}%`
-        : karta.trend === 'flat'
-          ? 'без промяна'
-          : karta.trend === 'new'
-            ? 'ново'
-            : 'няма движение';
-
-  return (
-    <div className={izbrana ? 'anl-karta anl-karta--izbrana' : 'anl-karta'}>
-      <button
-        type="button"
-        className="anl-karta__but"
-        aria-pressed={izbrana}
-        aria-describedby={karta ? `${id}-predi` : undefined}
-        onClick={onIzberi}
-      >
-        <span className="anl-karta__ime">{NADPISI_NA_POKAZATELITE[pokazatel]}</span>
-        <span className="anl-karta__red">
-          <span className="anl-karta__chislo">
-            {karta ? formatirai(pokazatel, karta.value) : '…'}
-          </span>
-          {karta && <Znachka karta={karta} pokazatel={pokazatel} />}
-        </span>
-      </button>
-
-      {karta && (
-        <span id={`${id}-predi`} className="vizualno-skrito">
-          {promyana}; преди: {formatirai(pokazatel, karta.previous)}
-        </span>
-      )}
-
-      {/* Подсказката сама е бутон, затова стои ДО картата: бутон в бутон е
-          невалиден HTML. */}
-      {pokazatel === 'net' && (
-        <span className="anl-karta__pomosht">
-          <Pomosht label="Чисти продажби" text="Без ДДС и доставка, след отстъпките." />
-        </span>
-      )}
-    </div>
-  );
-}
 
 /**
  * Категориите на реда: „ПИСАЛКИ › Lamy“, последното име е връзка; другите
@@ -883,70 +773,6 @@ function KletkaKategorii({
         >
           {razgarnata ? 'По-малко' : `+${oshte} повече`}
         </button>
-      )}
-    </div>
-  );
-}
-
-/** Трите точки: видимите колони и „Редове на страница“ — съдържанието е общо с „Настройки на изгледа“. */
-function MenyuTriTochki(props: {
-  columns: readonly { key: string; header: string }[];
-  view: Parameters<typeof SadarzhanieNaIzgleda>[0]['view'];
-  onColumnToggle: (key: string, visible: boolean) => void;
-  onPageSizeChange: (pageSize: number) => void;
-}) {
-  const [otvoreno, setOtvoreno] = useState(false);
-  const obvivkaRef = useRef<HTMLDivElement>(null);
-  const butonRef = useRef<HTMLButtonElement>(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (!otvoreno) {
-      return undefined;
-    }
-
-    function priNatiskane(sabitie: PointerEvent) {
-      if (!obvivkaRef.current?.contains(sabitie.target as Node)) {
-        setOtvoreno(false);
-      }
-    }
-
-    document.addEventListener('pointerdown', priNatiskane);
-
-    return () => document.removeEventListener('pointerdown', priNatiskane);
-  }, [otvoreno]);
-
-  return (
-    <div
-      className="anl-tochki"
-      ref={obvivkaRef}
-      onKeyDown={(sabitie) => {
-        if (sabitie.key === 'Escape' && otvoreno) {
-          setOtvoreno(false);
-          butonRef.current?.focus();
-        }
-      }}
-    >
-      <button
-        ref={butonRef}
-        type="button"
-        className="anl-tochki__but"
-        aria-label="Колони и редове на страница"
-        aria-expanded={otvoreno}
-        aria-controls={id}
-        onClick={() => setOtvoreno((bilo) => !bilo)}
-      >
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="12" cy="5" r="2" />
-          <circle cx="12" cy="12" r="2" />
-          <circle cx="12" cy="19" r="2" />
-        </svg>
-      </button>
-
-      {otvoreno && (
-        <div className="anl-tochki__panel izgled__panel" id={id}>
-          <SadarzhanieNaIzgleda {...props} pageSizeLabel="Редове на страница" />
-        </div>
       )}
     </div>
   );

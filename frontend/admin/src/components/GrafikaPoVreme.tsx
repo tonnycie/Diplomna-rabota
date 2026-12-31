@@ -1,6 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
-import type { ReportPoint } from '../api/analizi';
 import {
   TAVAN_NA_TOCHKITE,
   deleniya,
@@ -12,24 +11,37 @@ import { tochkaVTekst } from '../periodVTekst';
 
 import './GrafikaPoVreme.css';
 
-export type PokazatelNaGrafikata = 'items' | 'net' | 'orders';
 export type GrupaNaGrafikata = 'hour' | 'day' | 'week' | 'month';
 
-export interface LiniyaNaGrafikata {
+/** Каквото графиката знае за една точка: обхватът ѝ. Числото дава `stoynost`. */
+export interface TochkaNaGrafikata {
+  start: string;
+  end: string;
+  /** 0–23 по българско време; само при групиране по час. */
+  hour: number | null;
+}
+
+export interface LiniyaNaGrafikata<T extends TochkaNaGrafikata = TochkaNaGrafikata> {
   klyuch: string;
   ime: string;
   /** Общото число до името, вече форматирано от сървъра. */
   obshto: string;
   /** CSS стойност от токените: `var(--grafika-tekusht)`. */
   cvyat: string;
-  tochki: ReportPoint[];
+  tochki: T[];
 }
 
-interface GrafikaPoVremeProps {
+interface GrafikaPoVremeProps<T extends TochkaNaGrafikata> {
   /** Името на показателя — заглавието над графиката и в прозорчето. */
   zaglavie: string;
-  pokazatel: PokazatelNaGrafikata;
-  linii: LiniyaNaGrafikata[];
+  linii: LiniyaNaGrafikata<T>[];
+  /**
+   * Числото на точката за показания показател. Графиката не знае кои
+   * показатели има: страницата я пита с точка и получава число.
+   */
+  stoynost: (tochka: T) => number;
+  /** Цели числа (бройки, поръчки): деленията по Y са без 2,5 и без десетични. */
+  celi: boolean;
   formatirai: (stoynost: number) => string;
   grupa: GrupaNaGrafikata;
   razresheni: GrupaNaGrafikata[];
@@ -53,13 +65,8 @@ const DOLU = 44;
 const SHIRINA_NA_OSTA = 56;
 const SHIRINA_NA_PROZORCHETO = 260;
 
-/** Стойността на точката за показателя. */
-function stoynost(tochka: ReportPoint | undefined, pokazatel: PokazatelNaGrafikata): number {
-  return tochka ? tochka[pokazatel] : 0;
-}
-
 /** Надписът под ивицата: час, ден от месеца, началото на седмицата или месецът. */
-function nadpisX(tochka: ReportPoint, grupa: GrupaNaGrafikata): string {
+function nadpisX(tochka: TochkaNaGrafikata, grupa: GrupaNaGrafikata): string {
   if (grupa === 'hour') {
     return `${tochka.hour ?? 0}:00`;
   }
@@ -87,17 +94,18 @@ function nadpisX(tochka: ReportPoint, grupa: GrupaNaGrafikata): string {
  * дължината на по-дългия ред, за да не се губи нищо. Нищо не се събира тук:
  * стойностите и общите числа идват от сървъра.
  */
-export function GrafikaPoVreme({
+export function GrafikaPoVreme<T extends TochkaNaGrafikata>({
   zaglavie,
-  pokazatel,
   linii,
+  stoynost,
+  celi,
   formatirai,
   grupa,
   razresheni,
   onGrupa,
   vid,
   onVid,
-}: GrafikaPoVremeProps) {
+}: GrafikaPoVremeProps<T>) {
   const id = useId();
   const ramkaRef = useRef<HTMLDivElement>(null);
   const [shirinaNaRamkata, setShirinaNaRamkata] = useState(800);
@@ -143,9 +151,9 @@ export function GrafikaPoVreme({
 
   const maksimum = Math.max(
     0,
-    ...vidimi.flatMap((liniya) => liniya.tochki.map((tochka) => stoynost(tochka, pokazatel))),
+    ...vidimi.flatMap((liniya) => liniya.tochki.map((tochka) => stoynost(tochka))),
   );
-  const osY = deleniya(maksimum, pokazatel !== 'net');
+  const osY = deleniya(maksimum, celi);
   const vrah = osY[osY.length - 1] ?? 1;
 
   const y = (chislo: number) => GORE + visochinaNaPlota - (chislo / vrah) * visochinaNaPlota;
@@ -194,11 +202,11 @@ export function GrafikaPoVreme({
     ? []
     : vidimi
       .map((liniya) => ({ liniya, tochka: liniya.tochki[aktiven] }))
-      .filter((red): red is { liniya: LiniyaNaGrafikata; tochka: ReportPoint } => red.tochka !== undefined);
+      .filter((red): red is { liniya: LiniyaNaGrafikata<T>; tochka: T } => red.tochka !== undefined);
 
   const zaChetecha = redoveVProzorcheto
     .map(({ liniya, tochka }) =>
-      `${liniya.ime}: ${tochkaVTekst(tochka.start, tochka.end, tochka.hour)}, ${formatirai(stoynost(tochka, pokazatel))}`)
+      `${liniya.ime}: ${tochkaVTekst(tochka.start, tochka.end, tochka.hour)}, ${formatirai(stoynost(tochka))}`)
     .join('; ');
 
   const prozorchetoX = aktiven === null
@@ -305,9 +313,9 @@ export function GrafikaPoVreme({
               textAnchor="end"
               className="grafika__nadpis"
             >
-              {pokazatel === 'net'
-                ? new Intl.NumberFormat('bg-BG', { maximumFractionDigits: 2 }).format(delenie)
-                : delenie}
+              {celi
+                ? delenie
+                : new Intl.NumberFormat('bg-BG', { maximumFractionDigits: 2 }).format(delenie)}
             </text>
           ))}
         </svg>
@@ -393,7 +401,7 @@ export function GrafikaPoVreme({
             {vid === 'stalbove'
               ? vidimi.map((liniya, poreden) =>
                 liniya.tochki.map((tochka, index) => {
-                  const chislo = stoynost(tochka, pokazatel);
+                  const chislo = stoynost(tochka);
                   const levo = x(index) - shirinaNaGrupata / 2 + poreden * (shirinaNaStalba + 2);
 
                   return (
@@ -412,7 +420,7 @@ export function GrafikaPoVreme({
                 <g key={liniya.klyuch}>
                   <path
                     d={liniya.tochki
-                      .map((tochka, index) => `${index === 0 ? 'M' : 'L'}${x(index)},${y(stoynost(tochka, pokazatel))}`)
+                      .map((tochka, index) => `${index === 0 ? 'M' : 'L'}${x(index)},${y(stoynost(tochka))}`)
                       .join(' ')}
                     className="grafika__liniya"
                     style={{ stroke: liniya.cvyat }}
@@ -422,7 +430,7 @@ export function GrafikaPoVreme({
                       <circle
                         key={index}
                         cx={x(index)}
-                        cy={y(stoynost(tochka, pokazatel))}
+                        cy={y(stoynost(tochka))}
                         r={aktiven === index ? 6 : 4}
                         className="grafika__tochka"
                         style={{ fill: liniya.cvyat }}
@@ -460,7 +468,7 @@ export function GrafikaPoVreme({
                 <span className="grafika__prozorche-data">
                   {tochkaVTekst(tochka.start, tochka.end, tochka.hour)}
                 </span>
-                <strong>{formatirai(stoynost(tochka, pokazatel))}</strong>
+                <strong>{formatirai(stoynost(tochka))}</strong>
               </div>
             ))}
           </div>

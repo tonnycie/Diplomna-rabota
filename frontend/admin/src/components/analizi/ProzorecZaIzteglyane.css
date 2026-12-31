@@ -1,0 +1,233 @@
+/*
+  Прозорецът „Изтегляне“ (задача „Анализи → Приходи“, Етап 6). На 420 px
+  изборите са един под друг, а бутоните стоят долу и се виждат без
+  превъртане: превърта се само средата.
+*/
+
+.izt {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 24px));
+  max-height: min(88vh, 720px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  white-space: normal;
+}
+
+.izt:not([open]) {
+  display: none;
+}
+
+.izt::backdrop {
+  background: rgb(20 20 19 / 42%);
+}
+
+.izt__glava {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line2);
+}
+
+.izt__nadpis {
+  margin: 0 0 4px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.izt__zaglavie {
+  margin: 0;
+  font-size: 19px;
+}
+
+.izt__zaglavie:focus {
+  outline: none;
+}
+
+.izt__zaglavie:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 2px;
+}
+
+.izt__zatvori {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.izt__zatvori:hover:not(:disabled) {
+  background: var(--cream);
+}
+
+.izt__zatvori:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
+.izt__tyalo {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+}
+
+/* --- Стъпка 1: трите големи избора ------------------------------------------- */
+
+.izt__formati {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.izt__format {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 14px 16px 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card2);
+  cursor: pointer;
+}
+
+.izt__format input {
+  position: absolute;
+  top: 17px;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.izt__format:has(input:focus-visible) {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 2px;
+}
+
+.izt__format--izbran {
+  border-color: var(--ink);
+  background: var(--white);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.izt__format--zabranen {
+  color: var(--ink2);
+  cursor: not-allowed;
+}
+
+.izt__format-ime {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.izt__format-opisanie {
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* --- Стъпка 2: колоните ------------------------------------------------------- */
+
+.izt__brzi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.izt__koloni {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.izt__kolona {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--line2);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.izt__kolona:last-child {
+  border-bottom: 0;
+}
+
+.izt__kolona input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.izt__kolona:has(input:disabled) {
+  cursor: default;
+}
+
+.izt__vinagi {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+.izt__obobshtenie {
+  margin: 14px 0 0;
+  color: var(--ink2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.izt__greshka {
+  margin: 12px 0 0;
+}
+
+.izt__butoni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line2);
+  background: var(--white);
+}
+
+.izt__butoni .forma__but[aria-disabled='true'] {
+  cursor: progress;
+}
+
+@media (max-width: 640px) {
+  .izt__formati {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .izt__glava,
+  .izt__tyalo,
+  .izt__butoni {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+}
