@@ -113,8 +113,8 @@ export const NAVIGATION: NavItem[] = [
   },
 
   // „Анализи“ заменя планираната страница „Отчети“ (Р254). Числата са
-  // търговски — „поръчки“, както на сървъра (Р261). Само „Продукти“ има
-  // съдържание; другите пет са заглушки.
+  // търговски — „поръчки“, както на сървъра (Р261). Шест страници имат
+  // съдържание; „Наличност“ е заглушка.
   {
     path: '/analizi/produkti',
     label: 'Анализи',
@@ -125,6 +125,7 @@ export const NAVIGATION: NavItem[] = [
       { path: '/analizi/porachki', label: 'Поръчки', policy: POLICIES.orders },
       { path: '/analizi/variacii', label: 'Вариации', policy: POLICIES.orders },
       { path: '/analizi/kategorii', label: 'Категории', policy: POLICIES.orders },
+      { path: '/analizi/kodove', label: 'Кодове за отстъпка', policy: POLICIES.orders },
       { path: '/analizi/nalichnost', label: 'Наличност', policy: POLICIES.orders },
     ],
   },

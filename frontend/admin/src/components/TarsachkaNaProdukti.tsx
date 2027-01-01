@@ -213,6 +213,11 @@ interface PopapZaAnalizaProps {
   /** „Зареди всички резултати“: анализът за всички съвпадения. */
   onLoadAll?: (duma: string) => void;
   onClose: () => void;
+  /**
+   * „Анализи → Вариации“ (задача „Анализи → четири справки“, 6.2): само
+   * продуктите в група и своите заглавия. Без него — „Продукти“, както досега.
+   */
+  variacii?: boolean;
 }
 
 /**
@@ -220,15 +225,19 @@ interface PopapZaAnalizaProps {
  * „Един продукт“ избира и затваря; „Сравнение“ трупа до `maks` продукта и
  * остава отворен, като избора в „Свързани продукти“ (Р215).
  */
-export function PopapZaAnaliza({ mnogo, izbrani, maks, onPick, onLoadAll, onClose }: PopapZaAnalizaProps) {
+export function PopapZaAnaliza({ mnogo, izbrani, maks, onPick, onLoadAll, onClose, variacii = false }: PopapZaAnalizaProps) {
   const stignat = izbrani.length >= maks;
+  const zaglavie = variacii
+    ? mnogo ? `Сравнение: избери от 2 до ${maks} вариации` : 'Анализ на един модел'
+    : mnogo ? `Сравнение: избери от 2 до ${maks} продукта` : 'Анализ на един продукт';
 
   return (
     <Popap
-      title={mnogo ? `Сравнение: избери от 2 до ${maks} продукта` : 'Анализ на един продукт'}
+      title={zaglavie}
       showTitle
       sort="name"
       desc={false}
+      samoSVariacii={variacii}
       onClose={onClose}
       note={mnogo && izbrani.length > 0 ? `Избрани: ${izbrani.length} от ${maks}.` : undefined}
       renderRow={(red) => {
@@ -275,6 +284,8 @@ interface PopapProps {
   renderRow: (red: ProductListItem) => ReactNode;
   /** „Зареди всички резултати“. Без него бутонът го няма и Enter не прави нищо. */
   loadAll?: (duma: string) => void;
+  /** Само продуктите в група вариации (`hasVariations`). */
+  samoSVariacii?: boolean;
 }
 
 /** Общото за двата режима: полето, търсенето и списъкът. */
@@ -288,6 +299,7 @@ function Popap({
   note,
   renderRow,
   loadAll,
+  samoSVariacii = false,
 }: PopapProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const poleRef = useRef<HTMLInputElement>(null);
@@ -305,7 +317,9 @@ function Popap({
   // Във всички продукти без кошчето, без филтрите на таблицата: забравен
   // филтър не бива да скрива съществуващ продукт (Р175).
   const nameren = useQuery({
-    queryKey: ['produkti', 'tarsachka', otlozhena, sort, desc],
+    queryKey: samoSVariacii
+      ? ['produkti', 'tarsachka', otlozhena, sort, desc, 'variacii']
+      : ['produkti', 'tarsachka', otlozhena, sort, desc],
     queryFn: () =>
       tarsiProdukti({
         search: otlozhena,
@@ -320,6 +334,7 @@ function Popap({
         desc,
         page: 1,
         pageSize: NAY_MNOGO_REZULTATI,
+        hasVariations: samoSVariacii || undefined,
       }),
     enabled: otlozhena.length >= NAY_MALKO_ZNACI,
   });

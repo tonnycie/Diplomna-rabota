@@ -1,6 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { evro } from '@shared/pari';
 
 import {
@@ -12,25 +11,22 @@ import type { PodredbaNaPrihodite, PokazatelNaPrihodite, PrihodiAdres } from '..
 import { obobshtenieNaPrihodite } from '../api/analizi';
 import type { RevenuePoint } from '../api/analizi';
 import { predayNaBrauzara, svaliFayl } from '../api/client';
-import { useAuth } from '../auth/AuthProvider';
 import { GrafikaPoVreme } from '../components/GrafikaPoVreme';
-import type { LiniyaNaGrafikata } from '../components/GrafikaPoVreme';
-import { IzborNaPeriod } from '../components/IzborNaPeriod';
 import { Pomosht } from '../components/Pomosht';
-import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
-import { GreshkaNaSpravka, eOtkazZaIzbora, greshkaVTekst } from '../components/analizi/GreshkaNaSpravka';
 import { KartaNaSpravka } from '../components/analizi/KartaNaSpravka';
 import type { CvyatNaKartata } from '../components/analizi/KartaNaSpravka';
-import { ButonIzteglyane, broyS, chisloBg } from '../components/analizi/ButonIzteglyane';
-import { MenyuTriTochki } from '../components/analizi/MenyuTriTochki';
-import { ProzorecZaIzteglyane } from '../components/analizi/ProzorecZaIzteglyane';
+import { broyS, chisloBg } from '../components/analizi/ButonIzteglyane';
+import {
+  GornaChastNaSpravka,
+  LentaNaSpravka,
+  TablicaNaSpravka,
+  liniiNaPerioda,
+  useSpravka,
+} from '../components/analizi/SkeletNaSpravka';
 import type { FormatZaIzteglyane, VidRed } from '../components/analizi/izteglyaneIzbor';
-import { useIzgled } from '../hooks/useIzgled';
 import { podrazbiranIzgled } from '../izgledNaTablica';
 import {
-  NADPISI_NA_PERIODITE,
-  NADPISI_NA_SRAVNENIYATA,
   dumaZaKofi,
   kofaVTekst,
   obhvatVTekst,
@@ -130,20 +126,18 @@ function klyuchNaRed(red: RevenuePoint): string {
  * Браузърът само подрежда и разделя на страници — пари не събира.
  */
 export function AnaliziPrihodiPage() {
-  const { user } = useAuth();
-  const [parametri] = useSearchParams();
-  const navigiray = useNavigate();
-  const kesh = useQueryClient();
-  const izteglyaneRef = useRef<HTMLButtonElement>(null);
-
-  const adres = useMemo(() => prochetiPrihodite(parametri), [parametri]);
-  const [izgled, setIzgled] = useIzgled('analizi-prihodi', user?.id, PODRAZBIRAN_IZGLED);
-  const [prozorecOtvoren, setProzorecOtvoren] = useState(false);
-
   /** „Обновяване“ е нова стъпка в историята; останалото заменя текущата. */
-  function smeni(promeni: Partial<PrihodiAdres>, novaStapka: boolean) {
-    navigiray(napishiPrihodite({ ...adres, ...promeni }), { replace: !novaStapka });
-  }
+  const spravka = useSpravka<PrihodiAdres>({
+    procheti: prochetiPrihodite,
+    napishi: napishiPrihodite,
+    klyuch: 'analizi-prihodi',
+    podrazbiranIzgled: PODRAZBIRAN_IZGLED,
+    // Всяка колона се подрежда по себе си.
+    podredbaNaKolona: (klyuch) => klyuch as PodredbaNaPrihodite,
+    // Скрита подредена колона връща подредбата по „Дата“, низходящо.
+    podredbaSledSkrivane: () => ({ podredba: 'date' }),
+  });
+  const { adres, izgled, smeni } = spravka;
 
   // --- Данните ---------------------------------------------------------------
 
@@ -151,13 +145,13 @@ export function AnaliziPrihodiPage() {
 
   // Ключът е заявката: закъснял отговор за стар избор отива в стария ключ и
   // не замества новия. Докато новите данни пътуват, старите стоят приглушени.
-  const spravka = useQuery({
+  const zayavka = useQuery({
     queryKey: ['analizi', 'prihodi', zapitvane],
     queryFn: () => obobshtenieNaPrihodite(zapitvane),
     placeholderData: (predishni) => predishni,
   });
 
-  const danni = spravka.data;
+  const danni = zayavka.data;
   const grupa = danni?.group ?? 'day';
 
   // --- Таблицата: подредба и страници в браузъра ----------------------------
@@ -193,7 +187,7 @@ export function AnaliziPrihodiPage() {
       header: 'Поръчки',
       sortable: true,
       align: 'right',
-      // Числото не е връзка: „Анализи → Поръчки“ още няма.
+      // Числото не е връзка: имената и числата в „Анализи“ са текст (решение 10).
       render: (red) => chislo.format(red.orders),
       headerExtra: <Pomosht label="Поръчки" text="Без отказаните и върнатите." />,
     },
@@ -210,46 +204,18 @@ export function AnaliziPrihodiPage() {
     (kolona) => kolona.key === 'date' || izgled.columns[kolona.key] !== false,
   );
 
-  /** Редовете на страница — от трите точки и от долната лента: запомнят се и връщат на първа страница. */
-  function smeniRedovete(pageSize: number) {
-    setIzgled({ ...izgled, pageSize });
-    smeni({ stranica: 1 }, false);
-  }
-
-  function smeniKolona(klyuch: string, vidima: boolean) {
-    setIzgled({ ...izgled, columns: { ...izgled.columns, [klyuch]: vidima } });
-
-    // Скрита подредена колона връща подредбата по „Дата“, низходящо.
-    if (!vidima && klyuch === adres.podredba) {
-      smeni({ podredba: 'date', posoka: 'desc', stranica: 1 }, false);
-    }
-  }
-
   // --- Графиката --------------------------------------------------------------
 
   // Втората линия е само при сравнение: „От началото“ го няма (Р274).
   const bezSravnenie = danni?.comparison === null;
-  const linii: LiniyaNaGrafikata<RevenuePoint>[] = [];
-
-  if (danni) {
-    linii.push({
-      klyuch: 'period',
-      ime: `${NADPISI_NA_PERIODITE[adres.period]} (${obhvatVTekst(danni.period.from, danni.period.to)})`,
-      obshto: evro(danni.cards[adres.pokazatel].value),
-      cvyat: 'var(--grafika-tekusht)',
-      tochki: danni.points,
-    });
-
-    if (danni.comparison) {
-      linii.push({
-        klyuch: 'sravnenie',
-        ime: `${NADPISI_NA_SRAVNENIYATA[adres.sravnenie]} (${obhvatVTekst(danni.comparison.from, danni.comparison.to)})`,
-        obshto: evro(danni.cards[adres.pokazatel].previous),
-        cvyat: 'var(--grafika-sravnenie)',
-        tochki: danni.comparisonPoints,
-      });
-    }
-  }
+  const linii = danni
+    ? liniiNaPerioda(
+      adres,
+      danni,
+      evro(danni.cards[adres.pokazatel].value),
+      evro(danni.cards[adres.pokazatel].previous),
+    )
+    : [];
 
   // --- Изтеглянето ------------------------------------------------------------
 
@@ -282,151 +248,81 @@ export function AnaliziPrihodiPage() {
   // --- Части ------------------------------------------------------------------------
 
   const statusBar = (
-    <div className="anl-gore">
-      <div className="anl-filtri">
-        <IzborNaPeriod
-          izbran={{ period: adres.period, ot: adres.ot, do: adres.do, sravnenie: adres.sravnenie }}
-          otSarvara={danni ? { today: danni.today, period: danni.period, comparison: danni.comparison } : null}
-          onObnovi={(izbor) => {
-            const nov = napishiPrihodite({
-              ...adres,
-              period: izbor.period as PrihodiAdres['period'],
-              ot: izbor.ot,
-              do: izbor.do,
-              sravnenie: izbor.sravnenie,
-              stranica: 1,
-            });
-
-            // С непроменен избор пак се чете наново: картите, графиката и
-            // таблицата наведнъж.
-            if (nov === napishiPrihodite(adres)) {
-              void kesh.invalidateQueries({ queryKey: ['analizi', 'prihodi'] });
-            } else {
-              navigiray(nov);
-            }
-          }}
-        />
-      </div>
-
-      {spravka.isError && !danni ? (
-        <GreshkaNaSpravka
-          tekst={greshkaVTekst(spravka.error, 'Приходите не се заредиха.')}
-          onPak={() => void spravka.refetch()}
-          onPodrazbirane={
-            eOtkazZaIzbora(spravka.error)
-              ? () => navigiray(napishiPrihodite({ ...adres, period: 'month', ot: '', do: '', stranica: 1 }))
-              : undefined
-          }
-        />
-      ) : (
-        <div className={spravka.isFetching && danni ? 'anl-karti-i-grafika anl-prigusheno' : 'anl-karti-i-grafika'}>
-          {spravka.isError && (
-            <GreshkaNaSpravka
-              tekst={greshkaVTekst(spravka.error, 'Приходите не се обновиха.')}
-              onPak={() => void spravka.refetch()}
-            />
-          )}
-
-          <div className="anl-karti anl-karti--sedem">
-            {KARTITE.map((karta) => (
-              <KartaNaSpravka
-                key={karta.pokazatel}
-                ime={karta.ime}
-                karta={danni?.cards[karta.pokazatel]}
-                izbrana={adres.pokazatel === karta.pokazatel}
-                formatirai={evro}
-                pomosht={karta.pomosht}
-                cvyat={karta.cvyat}
-                bezSravnenie={bezSravnenie}
-                onIzberi={() =>
-                  // Картата сменя графиката И подредбата на таблицата, от първа страница.
-                  smeni({ pokazatel: karta.pokazatel, podredba: karta.pokazatel, posoka: 'desc', stranica: 1 }, false)}
-              />
-            ))}
-            {/* Празното място до седмата карта, както на образеца. */}
-            <div className="anl-karta anl-karta--prazna" aria-hidden="true" />
-          </div>
-
-          {danni ? (
-            <GrafikaPoVreme
-              zaglavie={IME_NA_POKAZATELYA[adres.pokazatel]}
-              linii={linii}
-              stoynost={(tochka) => tochka[adres.pokazatel]}
-              celi={false}
+    <GornaChastNaSpravka
+      spravka={spravka}
+      otSarvara={danni}
+      zayavka={zayavka}
+      greshki={{ nezaredeni: 'Приходите не се заредиха.', neobnoveni: 'Приходите не се обновиха.' }}
+      klasNaKartite="anl-karti--sedem"
+      karti={(
+        <>
+          {KARTITE.map((karta) => (
+            <KartaNaSpravka
+              key={karta.pokazatel}
+              ime={karta.ime}
+              karta={danni?.cards[karta.pokazatel]}
+              izbrana={adres.pokazatel === karta.pokazatel}
               formatirai={evro}
-              grupa={danni.group}
-              razresheni={danni.allowedGroups}
-              onGrupa={(nova) => smeni({ grupa: nova, stranica: 1 }, false)}
-              vid={adres.vid}
-              onVid={(vid) => smeni({ vid }, false)}
+              pomosht={karta.pomosht}
+              cvyat={karta.cvyat}
+              bezSravnenie={bezSravnenie}
+              onIzberi={() =>
+                // Картата сменя графиката И подредбата на таблицата, от първа страница.
+                smeni({ pokazatel: karta.pokazatel, podredba: karta.pokazatel, posoka: 'desc', stranica: 1 }, false)}
             />
-          ) : (
-            <div className="anl-grafika-chaka" aria-busy="true" />
-          )}
-        </div>
+          ))}
+          {/* Празното място до седмата карта, както на образеца. */}
+          <div className="anl-karta anl-karta--prazna" aria-hidden="true" />
+        </>
       )}
-    </div>
+      grafika={danni ? (
+        <GrafikaPoVreme
+          zaglavie={IME_NA_POKAZATELYA[adres.pokazatel]}
+          linii={linii}
+          stoynost={(tochka) => tochka[adres.pokazatel]}
+          celi={false}
+          formatirai={evro}
+          grupa={danni.group}
+          razresheni={danni.allowedGroups}
+          onGrupa={(nova) => smeni({ grupa: nova, stranica: 1 }, false)}
+          vid={adres.vid}
+          onVid={(vid) => smeni({ vid }, false)}
+        />
+      ) : null}
+    />
   );
 
   const filtri = (
-    <div className="anl-lenta">
-      <span className="anl-lenta__ime">Приходи</span>
-
+    <LentaNaSpravka
+      spravka={spravka}
+      ime="Приходи"
+      izteglyaneNeaktivno={!danni || zayavka.isPlaceholderData}
+      koloni={SKRIVAEMI_KOLONI}
+    >
       <span className="anl-lenta__razdel" />
-
-      {/* Докато новият период пътува, на екрана са старите данни: прозорец,
-          отворен тогава, би казал броя на стария период, а свалил новия. */}
-      <ButonIzteglyane
-        ref={izteglyaneRef}
-        disabled={!danni || spravka.isPlaceholderData}
-        onClick={() => setProzorecOtvoren(true)}
-      />
-
-      <MenyuTriTochki
-        columns={SKRIVAEMI_KOLONI}
-        view={izgled}
-        onColumnToggle={smeniKolona}
-        onPageSizeChange={smeniRedovete}
-      />
-    </div>
+    </LentaNaSpravka>
   );
 
   const totals = danni?.totals;
 
   return (
-    <div className={spravka.isFetching && danni ? 'anl anl-prihodi anl--tablica-chaka' : 'anl anl-prihodi'}>
-      <DataTablePage
-        title="Приходи"
-        statusBar={statusBar}
-        filters={filtri}
-        columns={koloni}
-        rows={redove}
-        rowId={klyuchNaRed}
-        sortKey={adres.podredba}
-        sortAsc={adres.posoka === 'asc'}
-        onSort={(klyuch) => {
-          const pole = klyuch as PodredbaNaPrihodite;
-
-          // Заглавието сменя само подредбата: първо низходящо, второто цъкане обръща.
-          smeni(
-            {
-              podredba: pole,
-              posoka: pole === adres.podredba && adres.posoka === 'desc' ? 'asc' : 'desc',
-              stranica: 1,
-            },
-            false,
-          );
-        }}
-        selectable={false}
-        page={stranica}
-        pageSize={izgled.pageSize}
-        total={podredeni.length}
-        onPageChange={(nova) => smeni({ stranica: nova }, false)}
-        redoveNaStranica={{ onSmyana: smeniRedovete }}
-        emptyTitle={spravka.isError ? 'Таблицата не се зареди' : 'Зареждане…'}
-        emptyHint=""
-        highlightKey={adres.podredba}
-        summaryRow={
+    <TablicaNaSpravka
+      spravka={spravka}
+      klas="anl-prihodi"
+      chaka={zayavka.isFetching && danni !== undefined}
+      tablica={{
+        title: 'Приходи',
+        statusBar,
+        filters: filtri,
+        columns: koloni,
+        rows: redove,
+        rowId: klyuchNaRed,
+        selectable: false,
+        page: stranica,
+        total: podredeni.length,
+        emptyTitle: zayavka.isError ? 'Таблицата не се зареди' : 'Зареждане…',
+        emptyHint: '',
+        summaryRow:
           totals ? (
             <span className="anl-sbor">
               <strong>{chislo.format(totals.rows)} {dumaZaKofi(grupa, totals.rows)}</strong>
@@ -447,33 +343,24 @@ export function AnaliziPrihodiPage() {
               {' · '}
               <strong>{evro(totals.total)}</strong> общо
             </span>
-          ) : undefined
-        }
-      />
-
-      {prozorecOtvoren && danni && (
-        <ProzorecZaIzteglyane
-          imeNaSpravkata="Приходи"
-          klyuchNaSpravkata="analizi-prihodi"
-          potrebitel={user?.id}
-          periodTekst={periodTekst}
-          broyRedove={danni.points.length}
-          koloni={vsichkiKoloni.map((kolona) => ({
-            klyuch: kolona.key,
-            ime: kolona.header,
-            zadalzhitelna: kolona.key === 'date',
-          }))}
-          vidimi={koloni.map((kolona) => kolona.key)}
-          vidoveRed={vidoveRed}
-          // „От началото“ е по ден: файлът е за смятане; иначе — както на екрана.
-          podrazbiranVidRed={adres.period === 'all' ? 'day' : danni.group}
-          onSvali={svali}
-          onZatvori={() => {
-            setProzorecOtvoren(false);
-            izteglyaneRef.current?.focus();
-          }}
-        />
-      )}
-    </div>
+          ) : undefined,
+      }}
+      izteglyane={danni ? {
+        imeNaSpravkata: 'Приходи',
+        klyuchNaSpravkata: 'analizi-prihodi',
+        periodTekst,
+        broyRedove: danni.points.length,
+        koloni: vsichkiKoloni.map((kolona) => ({
+          klyuch: kolona.key,
+          ime: kolona.header,
+          zadalzhitelna: kolona.key === 'date',
+        })),
+        vidimi: koloni.map((kolona) => kolona.key),
+        vidoveRed,
+        // „От началото“ е по ден: файлът е за смятане; иначе — както на екрана.
+        podrazbiranVidRed: adres.period === 'all' ? 'day' : danni.group,
+        onSvali: svali,
+      } : null}
+    />
   );
 }

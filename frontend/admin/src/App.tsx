@@ -132,6 +132,18 @@ const AnaliziProduktiPage = lazy(() =>
 const AnaliziPrihodiPage = lazy(() =>
   import('./pages/AnaliziPrihodiPage').then((modul) => ({ default: modul.AnaliziPrihodiPage })),
 );
+const AnaliziPorachkiPage = lazy(() =>
+  import('./pages/AnaliziPorachkiPage').then((modul) => ({ default: modul.AnaliziPorachkiPage })),
+);
+const AnaliziVariaciiPage = lazy(() =>
+  import('./pages/AnaliziVariaciiPage').then((modul) => ({ default: modul.AnaliziVariaciiPage })),
+);
+const AnaliziKategoriiPage = lazy(() =>
+  import('./pages/AnaliziKategoriiPage').then((modul) => ({ default: modul.AnaliziKategoriiPage })),
+);
+const AnaliziKodovePage = lazy(() =>
+  import('./pages/AnaliziKodovePage').then((modul) => ({ default: modul.AnaliziKodovePage })),
+);
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -480,8 +492,8 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
-      // „Анализи“ (Р254): „Продукти“ и „Приходи“ имат съдържание, другите
-      // четири са заглушки. Самата група води към „Продукти“.
+      // „Анализи“ (Р254): шест страници със съдържание, „Наличност“ е
+      // заглушка. Самата група води към „Продукти“.
       { path: 'analizi', element: <Navigate to="/analizi/produkti" replace /> },
       {
         path: 'analizi/produkti',
@@ -503,7 +515,7 @@ const router = createBrowserRouter([
         path: 'analizi/porachki',
         element: (
           <ProtectedRoute policy={POLICIES.orders}>
-            <Placeholder title="Анализи → Поръчки" />
+            <AnaliziPorachkiPage />
           </ProtectedRoute>
         ),
       },
@@ -511,7 +523,7 @@ const router = createBrowserRouter([
         path: 'analizi/variacii',
         element: (
           <ProtectedRoute policy={POLICIES.orders}>
-            <Placeholder title="Анализи → Вариации" />
+            <AnaliziVariaciiPage />
           </ProtectedRoute>
         ),
       },
@@ -519,7 +531,15 @@ const router = createBrowserRouter([
         path: 'analizi/kategorii',
         element: (
           <ProtectedRoute policy={POLICIES.orders}>
-            <Placeholder title="Анализи → Категории" />
+            <AnaliziKategoriiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'analizi/kodove',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <AnaliziKodovePage />
           </ProtectedRoute>
         ),
       },

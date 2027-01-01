@@ -163,3 +163,216 @@ export interface RevenueReportSummary {
 export function obobshtenieNaPrihodite(zapitvane: string) {
   return api.get<RevenueReportSummary>(`/api/reports/revenue?${zapitvane}`);
 }
+
+// --- „Анализи → Поръчки, Вариации, Категории, Кодове“ (задача „Анализи → четири справки“) ---
+
+/** Общото на отговорите `…/summary`: периодите и групирането. */
+interface ObobshtenieNaSpravka {
+  today: string;
+  period: ReportRange;
+  /** `null` при „От началото“: сравнение няма, `comparisonPoints` е празен. */
+  comparison: ReportRange | null;
+  group: 'hour' | 'day' | 'week' | 'month';
+  allowedGroups: ('hour' | 'day' | 'week' | 'month')[];
+}
+
+/** Една кофа на „Поръчки“: средните са на самата кофа — сборът ѝ, делен на поръчките ѝ. */
+export interface OrderReportPoint {
+  start: string;
+  end: string;
+  hour: number | null;
+  orders: number;
+  items: number;
+  net: number;
+  averageNet: number;
+  averageItems: number;
+}
+
+export interface OrderReportSummary extends ObobshtenieNaSpravka {
+  cards: { orders: ReportCard; net: ReportCard; averageNet: ReportCard; averageItems: ReportCard };
+  points: OrderReportPoint[];
+  comparisonPoints: OrderReportPoint[];
+}
+
+/** `New`, `Returning` или `Regular` — типът КЪМ ДЕНЯ НА ПОРЪЧКАТА. */
+export type CustomerType = 'New' | 'Returning' | 'Regular';
+
+/** Поръчка — без име, имейл и телефон на клиента (решение 9). */
+export interface OrderReportRow {
+  orderId: string;
+  date: string;
+  number: string;
+  customerType: CustomerType;
+  /** Имената от поръчката, един продукт с два надписа — един запис (2.6). */
+  products: { name: string; quantity: number }[];
+  items: number;
+  couponCode: string | null;
+  net: number;
+}
+
+export interface OrderReportTotals {
+  orders: number;
+  customers: number;
+  products: number;
+  items: number;
+  coupons: number;
+  net: number;
+}
+
+export interface OrderReportPage {
+  items: OrderReportRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totals: OrderReportTotals;
+}
+
+export function obobshtenieNaPorachkite(zapitvane: string) {
+  return api.get<OrderReportSummary>(`/api/reports/orders/summary?${zapitvane}`);
+}
+
+export function tablicaNaPorachkite(zapitvane: string) {
+  return api.get<OrderReportPage>(`/api/reports/orders?${zapitvane}`);
+}
+
+/** Линия при „Сравнение“ в „Вариации“ и „Категории“. */
+export interface ReportSeries {
+  key: string;
+  name: string;
+  items: number;
+  net: number;
+  orders: number;
+  points: ReportPoint[];
+}
+
+export interface VariationReportSummary extends ObobshtenieNaSpravka {
+  cards: { items: ReportCard; net: ReportCard; orders: ReportCard };
+  points: ReportPoint[];
+  comparisonPoints: ReportPoint[];
+  series: ReportSeries[];
+  /** Името на продукта от `modelOf` — за чипчето. */
+  model: string | null;
+}
+
+export interface VariationReportRow {
+  productId: string;
+  name: string;
+  sku: string | null;
+  imageMediaAssetId: string | null;
+  inTrash: boolean;
+  items: number;
+  net: number;
+  orders: number;
+  /** Колко други членове има групата, без кошчето. */
+  siblings: number;
+  stockState: 'InStock' | 'Low' | 'OutOfStock';
+  stock: number;
+  tracksStock: boolean;
+}
+
+export interface VariationReportPage {
+  items: VariationReportRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totals: { variations: number; items: number; net: number; orders: number };
+}
+
+export function obobshtenieNaVariaciite(zapitvane: string) {
+  return api.get<VariationReportSummary>(`/api/reports/variations/summary?${zapitvane}`);
+}
+
+export function tablicaNaVariaciite(zapitvane: string) {
+  return api.get<VariationReportPage>(`/api/reports/variations?${zapitvane}`);
+}
+
+export interface CategoryReportSummary extends ObobshtenieNaSpravka {
+  /** За ОБЕДИНЕНИЕТО на показаните категории — всяка продажба веднъж. */
+  cards: { items: ReportCard; net: ReportCard; orders: ReportCard };
+  points: ReportPoint[];
+  comparisonPoints: ReportPoint[];
+  series: ReportSeries[];
+}
+
+export interface CategoryReportRow {
+  /** `null` за „Без категория“. */
+  categoryId: string | null;
+  path: string[];
+  items: number;
+  net: number;
+  products: number;
+  orders: number;
+}
+
+export interface CategoryReportPage {
+  items: CategoryReportRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Обединението — по-малко от сбора на редовете. */
+  totals: { categories: number; items: number; net: number; products: number; orders: number };
+}
+
+export function obobshtenieNaKategoriite(zapitvane: string) {
+  return api.get<CategoryReportSummary>(`/api/reports/categories/summary?${zapitvane}`);
+}
+
+export function tablicaNaKategoriite(zapitvane: string) {
+  return api.get<CategoryReportPage>(`/api/reports/categories?${zapitvane}`);
+}
+
+export interface CouponReportPoint {
+  start: string;
+  end: string;
+  hour: number | null;
+  orders: number;
+  returned: number;
+  amount: number;
+}
+
+export interface CouponReportSeries {
+  key: string;
+  name: string;
+  orders: number;
+  returned: number;
+  amount: number;
+  points: CouponReportPoint[];
+}
+
+export interface CouponReportSummary extends ObobshtenieNaSpravka {
+  cards: { orders: ReportCard; amount: ReportCard };
+  points: CouponReportPoint[];
+  comparisonPoints: CouponReportPoint[];
+  series: CouponReportSeries[];
+}
+
+/** Без запис на купона последните пет са `null`. */
+export interface CouponReportRow {
+  key: string;
+  code: string;
+  name: string | null;
+  orders: number;
+  returned: number;
+  amount: number;
+  kind: 'Percent' | 'Amount' | null;
+  value: number | null;
+  validFrom: string | null;
+  validTo: string | null;
+  state: 'valid' | 'not_started' | 'expired' | 'disabled' | 'exhausted' | null;
+}
+
+export interface CouponReportPage {
+  items: CouponReportRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totals: { coupons: number; orders: number; returned: number; amount: number };
+}
+
+export function obobshtenieNaKodovete(zapitvane: string) {
+  return api.get<CouponReportSummary>(`/api/reports/coupons/summary?${zapitvane}`);
+}
+
+export function tablicaNaKodovete(zapitvane: string) {
+  return api.get<CouponReportPage>(`/api/reports/coupons?${zapitvane}`);
+}

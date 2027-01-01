@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { evro } from '@shared/pari';
 
 import {
@@ -11,41 +11,36 @@ import {
 } from '../adresNaAnalizite';
 import type { AnaliziAdres, Podredba, Pokazatel } from '../adresNaAnalizite';
 import { obobshtenieNaProduktite, tablicaNaProduktite } from '../api/analizi';
-import type { ProductReportRow, ReportPoint } from '../api/analizi';
+import type { ProductReportRow } from '../api/analizi';
 import { predayNaBrauzara, svaliFayl } from '../api/client';
 import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { GrafikaPoVreme } from '../components/GrafikaPoVreme';
-import type { LiniyaNaGrafikata } from '../components/GrafikaPoVreme';
-import { IzborNaPeriod } from '../components/IzborNaPeriod';
 import { PopapZaAnaliza } from '../components/TarsachkaNaProdukti';
-import { DataTablePage } from '../components/templates/DataTablePage';
-import { GreshkaNaSpravka, eOtkazZaIzbora, greshkaVTekst } from '../components/analizi/GreshkaNaSpravka';
+import {
+  ButonSravnenie,
+  ChipoveNaIzbora,
+  belezhkaZaTablicata,
+  liniiSIzbor,
+  useIzborZaSravnenie,
+} from '../components/analizi/IzborZaSravnenie';
 import { KartaNaSpravka } from '../components/analizi/KartaNaSpravka';
-import { ButonIzteglyane, broyS, chisloBg } from '../components/analizi/ButonIzteglyane';
-import { MenyuTriTochki } from '../components/analizi/MenyuTriTochki';
-import { ProzorecZaIzteglyane } from '../components/analizi/ProzorecZaIzteglyane';
+import { KletkaSPoveche, smeniRazgarnatite } from '../components/analizi/KletkaSPoveche';
+import { broyS, chisloBg } from '../components/analizi/ButonIzteglyane';
+import {
+  GornaChastNaSpravka,
+  LentaNaSpravka,
+  TablicaNaSpravka,
+  liniiNaPerioda,
+  useSpravka,
+} from '../components/analizi/SkeletNaSpravka';
 import type { FormatZaIzteglyane } from '../components/analizi/izteglyaneIzbor';
 import type { TableColumn } from '../components/templates/DataTablePage';
-import { useIzgled } from '../hooks/useIzgled';
 import { podrazbiranIzgled } from '../izgledNaTablica';
-import { NADPISI_NA_PERIODITE, NADPISI_NA_SRAVNENIYATA, obhvatVTekst } from '../periodVTekst';
+import { obhvatVTekst } from '../periodVTekst';
 
 import '../components/templates/FormPage.css';
 import './Produkti.css';
 import './AnaliziProdukti.css';
-
-/** Петте цвята за „Сравнение“, в реда на избора — токени, редът е проверен. */
-function cvyatNa(index: number | undefined): string {
-  return CVETOVE_NA_PRODUKTITE[index ?? 0] ?? 'var(--grafika-1)';
-}
-
-const CVETOVE_NA_PRODUKTITE = [
-  'var(--grafika-1)',
-  'var(--grafika-2)',
-  'var(--grafika-3)',
-  'var(--grafika-4)',
-  'var(--grafika-5)',
-];
 
 const NADPISI_NA_POKAZATELITE: Record<Pokazatel, string> = {
   items: 'Разпродадени продукти',
@@ -95,27 +90,28 @@ function klyuchNaRed(red: ProductReportRow): string {
  * издържа опресняване, „Назад“ и изпращане на връзка.
  */
 export function AnaliziProduktiPage() {
-  const { hasPolicy, user } = useAuth();
-  const [parametri] = useSearchParams();
-  const navigiray = useNavigate();
-  const kesh = useQueryClient();
+  const { hasPolicy } = useAuth();
 
   // Търсачката и „Показване“ четат `GET /api/products`, който е под
   // „служител“; връзката към категория води до екран под „каталог“.
   const mozheProdukti = hasPolicy(POLICIES.staff);
   const mozheKategorii = hasPolicy(POLICIES.catalog);
 
-  const adres = useMemo(() => prochetiAnalizite(parametri), [parametri]);
-  const [izgled, setIzgled] = useIzgled('analizi-produkti', user?.id, PODRAZBIRAN_IZGLED);
-
   /**
    * „Обновяване“ и смяната на продукт са нова стъпка в историята; показателят,
    * групирането, видът, подредбата и страницата заменят текущата, за да не
    * иска „Назад“ десет натискания.
    */
-  function smeni(promeni: Partial<AnaliziAdres>, novaStapka: boolean) {
-    navigiray(napishiAnalizite({ ...adres, ...promeni }), { replace: !novaStapka });
-  }
+  const spravka = useSpravka<AnaliziAdres>({
+    procheti: prochetiAnalizite,
+    napishi: napishiAnalizite,
+    klyuch: 'analizi-produkti',
+    podrazbiranIzgled: PODRAZBIRAN_IZGLED,
+    podredbaNaKolona: (klyuch) => PODREDBA_NA_KOLONA[klyuch],
+    // Скрита подредена колона връща подредбата към показателя.
+    podredbaSledSkrivane: (adres) => ({ podredba: adres.pokazatel }),
+  });
+  const { adres, izgled, smeni } = spravka;
 
   // --- Данните ---------------------------------------------------------------
 
@@ -146,7 +142,6 @@ export function AnaliziProduktiPage() {
   // --- Имената и цветовете на избраните продукти ------------------------
 
   const [imena, setImena] = useState<Record<string, string>>({});
-  const cvetove = useRef(new Map<string, number>());
 
   const izvestniImena: Record<string, string> = { ...imena };
 
@@ -160,34 +155,11 @@ export function AnaliziProduktiPage() {
     }
   }
 
-  // Махне ли се продукт, останалите пазят цвета си до презареждане: новият
-  // взима първия цвят, който никой от избраните не ползва.
-  for (const id of adres.produkti) {
-    if (!cvetove.current.has(id)) {
-      const zaeti = adres.produkti
-        .map((drug) => cvetove.current.get(drug))
-        .filter((index) => index !== undefined);
-      const svoboden = CVETOVE_NA_PRODUKTITE.findIndex((_cvyat, index) => !zaeti.includes(index));
+  // --- Цветовете и отметките в таблицата ------------------------------------------
 
-      cvetove.current.set(id, svoboden === -1 ? 0 : svoboden);
-    }
-  }
-
-  // --- Отметките в таблицата ----------------------------------------------------
-
-  const [otmetnati, setOtmetnati] = useState<string[]>([]);
-
-  // Изборът е за точно този списък (механизмът от „Поръчки“, Р174): смени ли
-  // се той по какъвто и да е път, отметките се чистят.
-  const [predishnaTablica, setPredishnaTablica] = useState(zaTablicata);
-
-  if (predishnaTablica !== zaTablicata) {
-    setPredishnaTablica(zaTablicata);
-    setOtmetnati([]);
-  }
-
-  const zaSravnenie = otmetnati.filter((id) => !id.startsWith('n:'));
-  const sravnenieAktivno = zaSravnenie.length >= 2 && zaSravnenie.length <= MAKS_PRODUKTI;
+  // Редът на изтрит продукт (`n:…`) се отмята, но не се сравнява.
+  const { cvyatNa, otmetnati, setOtmetnati, zaSravnenie, sravnenieAktivno } =
+    useIzborZaSravnenie(adres.produkti, zaTablicata, MAKS_PRODUKTI, (id) => !id.startsWith('n:'));
 
   // --- Попъпите -----------------------------------------------------------------
 
@@ -202,9 +174,6 @@ export function AnaliziProduktiPage() {
 
   // Общият прозорец (задача „Анализи → Приходи“, Етап 6): файлът следва
   // избраните продукти, търсенето и подредбата и носи всички редове.
-  const [prozorecOtvoren, setProzorecOtvoren] = useState(false);
-  const izteglyaneRef = useRef<HTMLButtonElement>(null);
-
   async function svali(format: FormatZaIzteglyane, kolonite: string[]) {
     predayNaBrauzara(await svaliFayl('/api/reports/products/export', {
       preset: adres.period,
@@ -284,10 +253,7 @@ export function AnaliziProduktiPage() {
           red={red}
           mozheVrazka={mozheKategorii}
           razgarnata={razgarnati.includes(klyuchNaRed(red))}
-          onRazgarni={() => setRazgarnati((predi) => (
-            predi.includes(klyuchNaRed(red))
-              ? predi.filter((klyuch) => klyuch !== klyuchNaRed(red))
-              : [...predi, klyuchNaRed(red)]))}
+          onRazgarni={() => setRazgarnati((predi) => smeniRazgarnatite(predi, klyuchNaRed(red)))}
         />
       ),
     },
@@ -320,21 +286,6 @@ export function AnaliziProduktiPage() {
     (kolona) => kolona.key === 'name' || izgled.columns[kolona.key] !== false,
   );
 
-  /** Редовете на страница — от трите точки и от долната лента: запомнят се и връщат на първа страница. */
-  function smeniRedovete(pageSize: number) {
-    setIzgled({ ...izgled, pageSize });
-    smeni({ stranica: 1 }, false);
-  }
-
-  function smeniKolona(klyuch: string, vidima: boolean) {
-    setIzgled({ ...izgled, columns: { ...izgled.columns, [klyuch]: vidima } });
-
-    // Скрита подредена колона връща подредбата към показателя.
-    if (!vidima && PODREDBA_NA_KOLONA[klyuch] === adres.podredba) {
-      smeni({ podredba: adres.pokazatel, posoka: 'desc', stranica: 1 }, false);
-    }
-  }
-
   // --- Показване ------------------------------------------------------------------
 
   const pokazvane = adres.produkti.length === 0
@@ -350,40 +301,24 @@ export function AnaliziProduktiPage() {
 
   // --- Графиката --------------------------------------------------------------
 
-  const linii: LiniyaNaGrafikata<ReportPoint>[] = [];
-
-  if (danni && danni.productSeries.length >= 2) {
-    for (const seriya of danni.productSeries) {
-      linii.push({
+  const linii = danni
+    ? liniiSIzbor(
+      danni.productSeries,
+      (seriya) => ({
         klyuch: seriya.productId,
         ime: seriya.name,
         obshto: formatirai(adres.pokazatel, seriya[adres.pokazatel]),
-        cvyat: cvyatNa(cvetove.current.get(seriya.productId)),
         tochki: seriya.points,
-      });
-    }
-  } else if (danni) {
-    const karta = danni.cards[adres.pokazatel];
-
-    linii.push({
-      klyuch: 'period',
-      ime: `${NADPISI_NA_PERIODITE[adres.period]} (${obhvatVTekst(danni.period.from, danni.period.to)})`,
-      obshto: formatirai(adres.pokazatel, karta.value),
-      cvyat: 'var(--grafika-tekusht)',
-      tochki: danni.points,
-    });
-
-    // Втората линия е само при сравнение: „От началото“ го няма (Р274).
-    if (danni.comparison) {
-      linii.push({
-        klyuch: 'sravnenie',
-        ime: `${NADPISI_NA_SRAVNENIYATA[adres.sravnenie]} (${obhvatVTekst(danni.comparison.from, danni.comparison.to)})`,
-        obshto: formatirai(adres.pokazatel, karta.previous),
-        cvyat: 'var(--grafika-sravnenie)',
-        tochki: danni.comparisonPoints,
-      });
-    }
-  }
+      }),
+      cvyatNa,
+      () => liniiNaPerioda(
+        adres,
+        danni,
+        formatirai(adres.pokazatel, danni.cards[adres.pokazatel].value),
+        formatirai(adres.pokazatel, danni.cards[adres.pokazatel].previous),
+      ),
+    )
+    : [];
 
   // --- Състоянията ------------------------------------------------------------------
 
@@ -392,166 +327,100 @@ export function AnaliziProduktiPage() {
   const totals = stranica?.totals;
 
   const statusBar = (
-    <div className="anl-gore">
-      <div className="anl-filtri">
-        <IzborNaPeriod
-          izbran={{ period: adres.period, ot: adres.ot, do: adres.do, sravnenie: adres.sravnenie }}
-          otSarvara={danni ? { today: danni.today, period: danni.period, comparison: danni.comparison } : null}
-          onObnovi={(izbor) => {
-            const nov = napishiAnalizite({
-              ...adres,
-              period: izbor.period as AnaliziAdres['period'],
-              ot: izbor.ot,
-              do: izbor.do,
-              sravnenie: izbor.sravnenie,
-              stranica: 1,
-            });
+    <GornaChastNaSpravka
+      spravka={spravka}
+      otSarvara={danni}
+      zayavka={obobshtenie}
+      greshki={{
+        nezaredeni: 'Картите и графиката не се заредиха.',
+        neobnoveni: 'Картите и графиката не се обновиха.',
+      }}
+      filtri={mozheProdukti && (
+        <div className="anl-pokazvane">
+          <label className="anl-pokazvane__etiket" htmlFor="anl-pokazvane">Показване</label>
+          <select
+            id="anl-pokazvane"
+            className="anl-pokazvane__izbor"
+            value={pokazvane}
+            onChange={(sabitie) => {
+              const nov = sabitie.target.value;
 
-            // С непроменен избор пак се чете наново: картите, графиката и
-            // таблицата наведнъж.
-            if (nov === napishiAnalizite(adres)) {
-              void kesh.invalidateQueries({ queryKey: ['analizi', 'produkti'] });
-            } else {
-              navigiray(nov);
-            }
-          }}
-        />
+              if (nov === 'vsichki') {
+                izberiProdukti([]);
+              } else if (nov === 'edin') {
+                setPopap('edin');
+              } else {
+                setChernova(adres.produkti);
+                setPopap('mnogo');
+              }
+            }}
+          >
+            <option value="vsichki">Всички продукти</option>
+            <option value="edin">Един продукт</option>
+            <option value="sravnenie">Сравнение</option>
+          </select>
 
-        {mozheProdukti && (
-          <div className="anl-pokazvane">
-            <label className="anl-pokazvane__etiket" htmlFor="anl-pokazvane">Показване</label>
-            <select
-              id="anl-pokazvane"
-              className="anl-pokazvane__izbor"
-              value={pokazvane}
-              onChange={(sabitie) => {
-                const nov = sabitie.target.value;
-
-                if (nov === 'vsichki') {
-                  izberiProdukti([]);
-                } else if (nov === 'edin') {
-                  setPopap('edin');
-                } else {
-                  setChernova(adres.produkti);
-                  setPopap('mnogo');
-                }
-              }}
-            >
-              <option value="vsichki">Всички продукти</option>
-              <option value="edin">Един продукт</option>
-              <option value="sravnenie">Сравнение</option>
-            </select>
-
-            {adres.produkti.length > 0 && (
-              <ul className="anl-chipove" aria-label="Избрани продукти">
-                {adres.produkti.map((id) => (
-                  <li key={id} className="anl-chip">
-                    {adres.produkti.length >= 2 && (
-                      <span
-                        className="grafika__znak"
-                        style={{ background: cvyatNa(cvetove.current.get(id)) }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>{izvestniImena[id] ?? 'Продукт'}</span>
-                    <button
-                      type="button"
-                      className="anl-chip__mahni"
-                      aria-label={`Махни „${izvestniImena[id] ?? 'продукта'}“`}
-                      onClick={() => mahniProdukt(id)}
-                    >
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-
-      {obobshtenie.isError && !danni ? (
-        <GreshkaNaSpravka
-          tekst={greshkaVTekst(obobshtenie.error, 'Картите и графиката не се заредиха.')}
-          onPak={() => void obobshtenie.refetch()}
-          // Отказ за самия избор (бъдещ ден в изпратена връзка, над 10 години):
-          // без отговор полето за период няма „днес“ и не се отваря, затова
-          // изходът е тук.
-          onPodrazbirane={
-            eOtkazZaIzbora(obobshtenie.error)
-              ? () => navigiray(napishiAnalizite({ ...adres, period: 'month', ot: '', do: '', stranica: 1 }))
-              : undefined
-          }
-        />
-      ) : (
-        <div className={obobshtenie.isFetching && danni ? 'anl-karti-i-grafika anl-prigusheno' : 'anl-karti-i-grafika'}>
-          {obobshtenie.isError && (
-            <GreshkaNaSpravka
-              tekst={greshkaVTekst(obobshtenie.error, 'Картите и графиката не се обновиха.')}
-              onPak={() => void obobshtenie.refetch()}
+          {adres.produkti.length > 0 && (
+            <ChipoveNaIzbora
+              etiket="Избрани продукти"
+              izbrani={adres.produkti}
+              imeNa={(id) => izvestniImena[id]}
+              rezervnoIme="Продукт"
+              rezervnoImeVMahni="продукта"
+              cvyatNa={cvyatNa}
+              onMahni={mahniProdukt}
             />
-          )}
-
-          <div className="anl-karti">
-            {(['items', 'net', 'orders'] as const).map((pokazatel) => (
-              <KartaNaSpravka
-                key={pokazatel}
-                ime={NADPISI_NA_POKAZATELITE[pokazatel]}
-                karta={danni?.cards[pokazatel]}
-                izbrana={adres.pokazatel === pokazatel}
-                formatirai={(stoynost) => formatirai(pokazatel, stoynost)}
-                pomosht={pokazatel === 'net' ? 'Без ДДС и доставка, след отстъпките.' : undefined}
-                bezSravnenie={danni?.comparison === null}
-                onIzberi={() =>
-                  // Картата сменя графиката И подредбата на таблицата.
-                  smeni({ pokazatel, podredba: pokazatel, posoka: 'desc', stranica: 1 }, false)}
-              />
-            ))}
-          </div>
-
-          {danni ? (
-            <GrafikaPoVreme
-              zaglavie={NADPISI_NA_POKAZATELITE[adres.pokazatel]}
-              linii={linii}
-              stoynost={(tochka) => tochka[adres.pokazatel]}
-              celi={adres.pokazatel !== 'net'}
-              formatirai={(stoynost) => formatirai(adres.pokazatel, stoynost)}
-              grupa={danni.group}
-              razresheni={danni.allowedGroups}
-              onGrupa={(grupa) => smeni({ grupa }, false)}
-              vid={adres.vid}
-              onVid={(vid) => smeni({ vid }, false)}
-            />
-          ) : (
-            <div className="anl-grafika-chaka" aria-busy="true" />
           )}
         </div>
       )}
-    </div>
+      karti={(['items', 'net', 'orders'] as const).map((pokazatel) => (
+        <KartaNaSpravka
+          key={pokazatel}
+          ime={NADPISI_NA_POKAZATELITE[pokazatel]}
+          karta={danni?.cards[pokazatel]}
+          izbrana={adres.pokazatel === pokazatel}
+          formatirai={(stoynost) => formatirai(pokazatel, stoynost)}
+          pomosht={pokazatel === 'net' ? 'Без ДДС и доставка, след отстъпките.' : undefined}
+          bezSravnenie={danni?.comparison === null}
+          onIzberi={() =>
+            // Картата сменя графиката И подредбата на таблицата.
+            smeni({ pokazatel, podredba: pokazatel, posoka: 'desc', stranica: 1 }, false)}
+        />
+      ))}
+      grafika={danni ? (
+        <GrafikaPoVreme
+          zaglavie={NADPISI_NA_POKAZATELITE[adres.pokazatel]}
+          linii={linii}
+          stoynost={(tochka) => tochka[adres.pokazatel]}
+          celi={adres.pokazatel !== 'net'}
+          formatirai={(stoynost) => formatirai(adres.pokazatel, stoynost)}
+          grupa={danni.group}
+          razresheni={danni.allowedGroups}
+          onGrupa={(grupa) => smeni({ grupa }, false)}
+          vid={adres.vid}
+          onVid={(vid) => smeni({ vid }, false)}
+        />
+      ) : null}
+    />
   );
 
   const filtri = (
-    <div className="anl-lenta">
-      <span className="anl-lenta__ime">Продукти</span>
-
-      <span className="anl-sravni">
-        <button
-          type="button"
-          className="forma__but"
-          disabled={!sravnenieAktivno}
-          aria-describedby={!sravnenieAktivno ? 'anl-sravni-zashto' : undefined}
-          onClick={() => izberiProdukti(zaSravnenie)}
-        >
-          Сравнение
-        </button>
-        <small id="anl-sravni-zashto" className="anl-sravni__zashto">
-          {zaSravnenie.length > MAKS_PRODUKTI
-            ? `Сравняват се до ${MAKS_PRODUKTI} продукта — отметнати са ${zaSravnenie.length}.`
-            : zaSravnenie.length === 1
-              ? 'Отметни поне още един продукт.'
-              : ''}
-        </small>
-      </span>
+    <LentaNaSpravka
+      spravka={spravka}
+      ime="Продукти"
+      // Докато новият избор пътува (която и да е от двете заявки), на екрана
+      // са старите данни: прозорецът би казал стария брой, а свалил новия.
+      izteglyaneNeaktivno={!stranica || !danni || obobshtenie.isPlaceholderData || tablica.isPlaceholderData}
+      koloni={SKRIVAEMI_KOLONI}
+    >
+      <ButonSravnenie
+        zaSravnenie={zaSravnenie}
+        maks={MAKS_PRODUKTI}
+        aktivno={sravnenieAktivno}
+        mnozhestveno="продукта"
+        oshteEdno="Отметни поне още един продукт."
+        onSravni={() => izberiProdukti(zaSravnenie)}
+      />
 
       {mozheProdukti && (
         <button
@@ -568,22 +437,7 @@ export function AnaliziProduktiPage() {
           <span>Търсене на продукт…</span>
         </button>
       )}
-
-      {/* Докато новият избор пътува (която и да е от двете заявки), на екрана
-          са старите данни: прозорецът би казал стария брой, а свалил новия. */}
-      <ButonIzteglyane
-        ref={izteglyaneRef}
-        disabled={!stranica || !danni || obobshtenie.isPlaceholderData || tablica.isPlaceholderData}
-        onClick={() => setProzorecOtvoren(true)}
-      />
-
-      <MenyuTriTochki
-        columns={SKRIVAEMI_KOLONI}
-        view={izgled}
-        onColumnToggle={smeniKolona}
-        onPageSizeChange={smeniRedovete}
-      />
-    </div>
+    </LentaNaSpravka>
   );
 
   const rezultati = (
@@ -600,67 +454,38 @@ export function AnaliziProduktiPage() {
           </button>
         </p>
       )}
-      {/* Отказ за самия избор вече е казан горе, с изхода към подразбирането. */}
-      {tablica.isError && !eOtkazZaIzbora(tablica.error) && (
-        <GreshkaNaSpravka
-          tekst={greshkaVTekst(tablica.error, 'Таблицата не се зареди.')}
-          onPak={() => void tablica.refetch()}
-        />
-      )}
+      {belezhkaZaTablicata(tablica)}
     </>
   );
 
   return (
-    <div className={tablica.isFetching && stranica ? 'anl anl--tablica-chaka' : 'anl'}>
-      <DataTablePage
-        title="Продукти"
-        statusBar={statusBar}
-        filters={filtri}
-        resultsNote={rezultati}
-        columns={koloni}
-        rows={stranica?.items ?? []}
-        rowId={klyuchNaRed}
-        rowLabel={(red) => red.name}
-        sortKey={adres.podredba}
-        sortAsc={adres.posoka === 'asc'}
-        onSort={(klyuch) => {
-          const pole = PODREDBA_NA_KOLONA[klyuch];
-
-          if (!pole) {
-            return;
-          }
-
-          // Подредена от заглавието таблица не сменя графиката.
-          smeni(
-            {
-              podredba: pole,
-              posoka: pole === adres.podredba && adres.posoka === 'desc' ? 'asc' : 'desc',
-              stranica: 1,
-            },
-            false,
-          );
-        }}
-        selected={otmetnati}
-        onSelectedChange={setOtmetnati}
-        page={adres.stranica}
-        pageSize={izgled.pageSize}
-        total={stranica?.total ?? 0}
-        onPageChange={(nova) => smeni({ stranica: nova }, false)}
-        redoveNaStranica={{ onSmyana: smeniRedovete }}
-        emptyTitle={
+    <TablicaNaSpravka
+      spravka={spravka}
+      chaka={tablica.isFetching && stranica !== undefined}
+      tablica={{
+        title: 'Продукти',
+        statusBar,
+        filters: filtri,
+        resultsNote: rezultati,
+        columns: koloni,
+        rows: stranica?.items ?? [],
+        rowId: klyuchNaRed,
+        rowLabel: (red) => red.name,
+        selected: otmetnati,
+        onSelectedChange: setOtmetnati,
+        page: adres.stranica,
+        total: stranica?.total ?? 0,
+        emptyTitle:
           stranica === undefined
             ? tablica.isError ? 'Таблицата не се зареди' : 'Зареждане…'
-            : prazno ? 'Няма продажби за този период.' : 'Няма продукти по този избор.'
-        }
-        emptyHint={
+            : prazno ? 'Няма продажби за този период.' : 'Няма продукти по този избор.',
+        emptyHint:
           stranica === undefined
             ? ''
             : prazno
               ? 'Избери друг период или друго сравнение.'
-              : 'Промени търсенето или избора на продукти.'
-        }
-        highlightKey={adres.podredba}
-        summaryRow={
+              : 'Промени търсенето или избора на продукти.',
+        summaryRow:
           totals && totals.products > 0 ? (
             <span className="anl-sbor">
               <strong>{broyS(totals.products, 'продукт', 'продукта')}</strong>
@@ -671,31 +496,22 @@ export function AnaliziProduktiPage() {
               {' · '}
               <strong>{broyS(totals.orders, 'поръчка', 'поръчки')}</strong>
             </span>
-          ) : undefined
-        }
-      />
-
-      {prozorecOtvoren && stranica && danni && (
-        <ProzorecZaIzteglyane
-          imeNaSpravkata="Продукти"
-          klyuchNaSpravkata="analizi-produkti"
-          potrebitel={user?.id}
-          periodTekst={obhvatVTekst(danni.period.from, danni.period.to)}
-          broyRedove={stranica.total}
-          koloni={vsichkiKoloni.map((kolona) => ({
-            klyuch: kolona.key,
-            ime: kolona.header,
-            zadalzhitelna: kolona.key === 'name',
-          }))}
-          vidimi={koloni.map((kolona) => kolona.key)}
-          onSvali={svali}
-          onZatvori={() => {
-            setProzorecOtvoren(false);
-            izteglyaneRef.current?.focus();
-          }}
-        />
-      )}
-
+          ) : undefined,
+      }}
+      izteglyane={stranica && danni ? {
+        imeNaSpravkata: 'Продукти',
+        klyuchNaSpravkata: 'analizi-produkti',
+        periodTekst: obhvatVTekst(danni.period.from, danni.period.to),
+        broyRedove: stranica.total,
+        koloni: vsichkiKoloni.map((kolona) => ({
+          klyuch: kolona.key,
+          ime: kolona.header,
+          zadalzhitelna: kolona.key === 'name',
+        })),
+        vidimi: koloni.map((kolona) => kolona.key),
+        onSvali: svali,
+      } : null}
+    >
       {popap === 'edin' && (
         <PopapZaAnaliza
           mnogo={false}
@@ -730,7 +546,7 @@ export function AnaliziProduktiPage() {
           }}
         />
       )}
-    </div>
+    </TablicaNaSpravka>
   );
 }
 
@@ -755,12 +571,13 @@ function KletkaKategorii({
     return <span className="anl-kategorii">—</span>;
   }
 
-  const pokazani = razgarnata ? red.categories : red.categories.slice(0, 1);
-  const oshte = red.categories.length - 1;
-
   return (
-    <div className="anl-kategorii">
-      {pokazani.map((kategoriya) => (
+    <KletkaSPoveche
+      elementi={red.categories}
+      klas="anl-kategorii"
+      razgarnata={razgarnata}
+      onRazgarni={onRazgarni}
+      pokazhi={(kategoriya) => (
         <span key={kategoriya.id} className="anl-kategorii__pat">
           {kategoriya.path.slice(0, -1).map((ime, index) => (
             <span key={`${ime}-${index}`}>{ime} › </span>
@@ -771,18 +588,7 @@ function KletkaKategorii({
             <span>{kategoriya.path[kategoriya.path.length - 1]}</span>
           )}
         </span>
-      ))}
-
-      {oshte > 0 && (
-        <button
-          type="button"
-          className="anl-oshte"
-          aria-expanded={razgarnata}
-          onClick={onRazgarni}
-        >
-          {razgarnata ? 'По-малко' : `+${oshte} повече`}
-        </button>
       )}
-    </div>
+    />
   );
 }

@@ -19,7 +19,7 @@ export interface TableColumn<T> {
   headerExtra?: ReactNode;
 }
 
-interface DataTablePageProps<T> {
+export interface DataTablePageProps<T> {
   /**
    * Редът с настройките на изгледа, над заглавието (Р172). Стои и при празен
    * списък: скритите колони и броят на страница не зависят от филтрите.
@@ -66,6 +66,11 @@ interface DataTablePageProps<T> {
    * под нея няма нищо за правене.
    */
   selectable?: boolean;
+  /**
+   * Редът има ли отметка — „Без категория“ в „Анализи“ няма. Без него всеки
+   * ред има, а таблицата е буква по буква както досега.
+   */
+  rowSelectable?: (row: T) => boolean;
   selected?: string[];
   onSelectedChange?: (ids: string[]) => void;
   /**
@@ -120,6 +125,7 @@ export function DataTablePage<T>({
   sortAsc,
   onSort,
   selectable = true,
+  rowSelectable,
   selected = [],
   onSelectedChange,
   bulkActions,
@@ -135,7 +141,7 @@ export function DataTablePage<T>({
 }: DataTablePageProps<T>) {
   const allRef = useRef<HTMLInputElement>(null);
 
-  const visibleIds = rows.map(rowId);
+  const visibleIds = (rowSelectable ? rows.filter(rowSelectable) : rows).map(rowId);
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
   const someSelected = visibleIds.some((id) => selected.includes(id));
 
@@ -322,12 +328,14 @@ export function DataTablePage<T>({
                   <tr key={id} className={checked ? 'tabl__red--izbran' : undefined}>
                     {selectable && (
                       <td className="tabl__otmetka">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleOne(id)}
-                          aria-label={rowLabel ? `Избери ${rowLabel(row)}` : `Избери ред ${id}`}
-                        />
+                        {(!rowSelectable || rowSelectable(row)) && (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleOne(id)}
+                            aria-label={rowLabel ? `Избери ${rowLabel(row)}` : `Избери ред ${id}`}
+                          />
+                        )}
                       </td>
                     )}
 
