@@ -138,6 +138,12 @@ public class ProductService : IProductService
                 .Any(StockAvailability.PodPragaSi));
         }
 
+        if (query.HasVariations == true)
+        {
+            produkti = produkti.Where(produkt =>
+                _context.VariantGroupMembers.Any(chlen => chlen.ProductId == produkt.Id));
+        }
+
         var obshto = await produkti.CountAsync(cancellationToken);
 
         var stranica = await Podredi(produkti, query)
@@ -351,9 +357,7 @@ public class ProductService : IProductService
     {
         // При няколко варианта се броят активните, както в списъка. Единственият
         // се брои и изключен: табът показва точно него.
-        var broeni = varianti.Count == 1
-            ? varianti
-            : varianti.Where(variant => variant.IsActive).ToList();
+        var broeni = StockAvailability.Broeni(varianti, variant => variant.IsActive);
         var idta = varianti.Select(variant => variant.Id).ToList();
         var broeniId = broeni.Select(variant => variant.Id).ToList();
 
@@ -379,7 +383,7 @@ public class ProductService : IProductService
 
         var nalichnost = new ProductStockSummary(
             sledi,
-            Sastoyanie(vKutiyata),
+            StockAvailability.SastoyanieNaProdukta(vKutiyata.Select(nivo => nivo.Facts).ToList()),
             varianti.Count,
             sledi ? sledeni.Sum(nivo => nivo.Stock) : null,
             sledi ? sledeni.Sum(nivo => nivo.Reserved) : null,
@@ -406,22 +410,6 @@ public class ProductService : IProductService
             edinstven.ExpectedOn);
 
         return (inventar, nalichnost);
-    }
-
-    /// <summary>
-    /// Състоянието на целия продукт. Изчерпан е, когато нищо не може да се купи;
-    /// на привършване, щом поне един вариант е под прага си.
-    /// </summary>
-    private static string Sastoyanie(IReadOnlyList<StockLevel> niva)
-    {
-        if (!niva.Any(nivo => StockAvailability.MozheDaSeKupi(nivo.Facts)))
-        {
-            return StockState.OutOfStock;
-        }
-
-        return niva.Any(nivo => StockAvailability.PodPraga(nivo.Facts))
-            ? StockState.Low
-            : StockState.InStock;
     }
 
     /// <summary>

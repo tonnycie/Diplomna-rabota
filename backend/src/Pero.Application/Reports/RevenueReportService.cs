@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
 using Pero.Domain.Common;
@@ -130,7 +129,7 @@ public class RevenueReportService : IRevenueReportService
     /// Кофите и сборът. Сборът е сборът на ТОЧКИТЕ, не отделна сметка: така
     /// картата, графиката, таблицата, сборният ред и файлът не могат да се разминат.
     /// </summary>
-    private static Smetka Smetni(Period period, string grupa, IEnumerable<Porachka> porachki)
+    private static Smetka Smetni(Period period, string grupa, IEnumerable<ReportRevenueOrder> porachki)
     {
         var tochki = RevenuePoints.Postroy(period, grupa, porachki.Select(porachka => porachka.Red));
         var sbor = RevenueSums.Sbor(tochki.Select(tochka => tochka.Sumi));
@@ -150,69 +149,15 @@ public class RevenueReportService : IRevenueReportService
                 sbor.Total));
     }
 
-    /// <summary>Разделена поръчка с двата си белега.</summary>
-    /// <param name="VPerioda">
-    /// Белезите са два, не „или-или“: „Персонален“ над 365 дни с „Предходна
-    /// година“ се застъпва с периода, и поръчка от застъпа е и в двете.
-    /// </param>
-    private sealed record Porachka(RevenueLine Red, bool VPerioda, bool VSravnenieto);
-
     /// <summary>
-    /// ЕДНА заявка: редовете на поръчките за „Приходи“ (без отказаните и без
-    /// кошчето, с върнатите — `RevenueOrders.ZaPrihodi`) в периода или в
-    /// сравнението. Разделянето е в паметта. Без сравнение условието чете само
-    /// периода и никоя поръчка не носи белег „в сравнението“.
+    /// Поръчките за периода и сравнението, вече разделени — общото четене с
+    /// „Кодове за отстъпка“ (`ReportRevenueOrders`): една заявка.
     /// </summary>
-    private async Task<List<Porachka>> PorachkiAsync(
+    private Task<List<ReportRevenueOrder>> PorachkiAsync(
         Period period,
         Period? sravnenie,
-        CancellationToken cancellationToken)
-    {
-        var (ot1, do1) = ReportSelection.UtcBounds(period);
-        var imaSravnenie = sravnenie is not null;
-        var (ot2, do2) = sravnenie is { } s ? ReportSelection.UtcBounds(s) : (ot1, do1);
-
-        var porachki = ReportSelection.VPeriodaIliSravnenieto(
-            _context.Orders.AsNoTracking().Where(RevenueOrders.ZaPrihodi),
-            period,
-            sravnenie);
-
-        var redove = await _context.OrderItems
-            .AsNoTracking()
-            .Where(red => porachki.Any(porachka => porachka.Id == red.OrderId))
-            .Select(red => new
-            {
-                red.Id,
-                red.OrderId,
-                Moment = red.Order!.CreatedAt,
-                red.Order.Status,
-                red.Order.Discount,
-                red.Order.ShippingCost,
-                StavkaNaPorachkata = red.Order.VatRate,
-                red.LineTotal,
-                red.VatRate,
-            })
-            .ToListAsync(cancellationToken);
-
-        return redove
-            .GroupBy(red => red.OrderId)
-            .Select(grupa =>
-            {
-                var parvi = grupa.First();
-                var sumi = RevenueSplit.Smetni(
-                    parvi.Discount,
-                    grupa.Select(red => new NetLineInput(red.Id, red.LineTotal, red.VatRate)).ToList(),
-                    parvi.ShippingCost,
-                    parvi.StavkaNaPorachkata,
-                    RevenueOrders.EVarnata(parvi.Status));
-
-                return new Porachka(
-                    new RevenueLine(parvi.Moment, sumi),
-                    parvi.Moment >= ot1 && parvi.Moment < do1,
-                    imaSravnenie && parvi.Moment >= ot2 && parvi.Moment < do2);
-            })
-            .ToList();
-    }
+        CancellationToken cancellationToken) =>
+        ReportRevenueOrders.ProchetiAsync(_context, period, sravnenie, porachkite: null, cancellationToken);
 
     private static RevenuePointDto Dto(RevenuePoint tochka) =>
         new(

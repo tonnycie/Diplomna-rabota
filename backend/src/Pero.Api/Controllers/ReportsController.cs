@@ -20,15 +20,27 @@ public class ReportsController : ApiControllerBase
     private readonly IProductReportService _produkti;
     private readonly IRevenueReportService _prihodi;
     private readonly IReportExportService _izteglyane;
+    private readonly IOrderReportService _porachki;
+    private readonly IVariationReportService _variacii;
+    private readonly ICategoryReportService _kategorii;
+    private readonly ICouponReportService _kodove;
 
     public ReportsController(
         IProductReportService produkti,
         IRevenueReportService prihodi,
-        IReportExportService izteglyane)
+        IReportExportService izteglyane,
+        IOrderReportService porachki,
+        IVariationReportService variacii,
+        ICategoryReportService kategorii,
+        ICouponReportService kodove)
     {
         _produkti = produkti;
         _prihodi = prihodi;
         _izteglyane = izteglyane;
+        _porachki = porachki;
+        _variacii = variacii;
+        _kategorii = kategorii;
+        _kodove = kodove;
     }
 
     /// <summary>„Приходи“: картите, графиката и таблицата от една заявка.</summary>
@@ -52,6 +64,62 @@ public class ReportsController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _produkti.ListAsync(query, cancellationToken));
 
+    /// <summary>„Поръчки“: периодите, четирите карти и точките на графиката.</summary>
+    [HttpGet("orders/summary")]
+    public async Task<IActionResult> OrdersSummary(
+        [FromQuery] OrderReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _porachki.SummaryAsync(query, cancellationToken));
+
+    /// <summary>„Поръчки“: редовете на таблицата и сборът за целия филтър.</summary>
+    [HttpGet("orders")]
+    public async Task<IActionResult> Orders(
+        [FromQuery] OrderReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _porachki.ListAsync(query, cancellationToken));
+
+    /// <summary>„Вариации“: картите, точките и линиите при „Сравнение“.</summary>
+    [HttpGet("variations/summary")]
+    public async Task<IActionResult> VariationsSummary(
+        [FromQuery] VariationReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _variacii.SummaryAsync(query, cancellationToken));
+
+    /// <summary>„Вариации“: редовете на таблицата и сборът.</summary>
+    [HttpGet("variations")]
+    public async Task<IActionResult> Variations(
+        [FromQuery] VariationReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _variacii.ListAsync(query, cancellationToken));
+
+    /// <summary>„Категории“: картите, точките и линиите при „Сравнение“.</summary>
+    [HttpGet("categories/summary")]
+    public async Task<IActionResult> CategoriesSummary(
+        [FromQuery] CategoryReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _kategorii.SummaryAsync(query, cancellationToken));
+
+    /// <summary>„Категории“: редовете на таблицата и сборът.</summary>
+    [HttpGet("categories")]
+    public async Task<IActionResult> Categories(
+        [FromQuery] CategoryReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _kategorii.ListAsync(query, cancellationToken));
+
+    /// <summary>„Кодове за отстъпка“: картите, точките и линиите при „Сравнение“.</summary>
+    [HttpGet("coupons/summary")]
+    public async Task<IActionResult> CouponsSummary(
+        [FromQuery] CouponReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _kodove.SummaryAsync(query, cancellationToken));
+
+    /// <summary>„Кодове за отстъпка“: редовете на таблицата и сборът.</summary>
+    [HttpGet("coupons")]
+    public async Task<IActionResult> Coupons(
+        [FromQuery] CouponReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _kodove.ListAsync(query, cancellationToken));
+
     /// <summary>
     /// Файлът на „Приходи“: Excel, CSV или PDF, с избраните колони и всички
     /// редове. POST, защото оставя ред в дневника.
@@ -68,6 +136,34 @@ public class ReportsController : ApiControllerBase
         ProductReportExportRequest request,
         CancellationToken cancellationToken) =>
         Fayl(await _izteglyane.ProductsAsync(request, cancellationToken));
+
+    /// <summary>Файлът на „Поръчки“ — Excel, CSV или PDF, всички редове; ред в дневника.</summary>
+    [HttpPost("orders/export")]
+    public async Task<IActionResult> OrdersExport(
+        OrderReportExportRequest request,
+        CancellationToken cancellationToken) =>
+        Fayl(await _izteglyane.OrdersAsync(request, cancellationToken));
+
+    /// <summary>Файлът на „Вариации“.</summary>
+    [HttpPost("variations/export")]
+    public async Task<IActionResult> VariationsExport(
+        VariationReportExportRequest request,
+        CancellationToken cancellationToken) =>
+        Fayl(await _izteglyane.VariationsAsync(request, cancellationToken));
+
+    /// <summary>Файлът на „Категории“.</summary>
+    [HttpPost("categories/export")]
+    public async Task<IActionResult> CategoriesExport(
+        CategoryReportExportRequest request,
+        CancellationToken cancellationToken) =>
+        Fayl(await _izteglyane.CategoriesAsync(request, cancellationToken));
+
+    /// <summary>Файлът на „Кодове за отстъпка“.</summary>
+    [HttpPost("coupons/export")]
+    public async Task<IActionResult> CouponsExport(
+        CouponReportExportRequest request,
+        CancellationToken cancellationToken) =>
+        Fayl(await _izteglyane.CouponsAsync(request, cancellationToken));
 
     private IActionResult Fayl(Result<ReportFile> rezultat)
     {

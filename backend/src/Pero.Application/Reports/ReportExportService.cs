@@ -20,26 +20,38 @@ namespace Pero.Application.Reports;
 /// **Винаги всички редове** за периода и филтъра, в подредбата на екрана, не
 /// само видимата страница.
 /// </summary>
-public class ReportExportService : IReportExportService
+public partial class ReportExportService : IReportExportService
 {
     private readonly IRevenueReportService _prihodi;
     private readonly IProductReportService _produkti;
     private readonly IAuditLog _dnevnik;
     private readonly IPeroDbContext _context;
     private readonly IDateTime _chasovnik;
+    private readonly IOrderReportService _porachki;
+    private readonly IVariationReportService _variacii;
+    private readonly ICategoryReportService _kategorii;
+    private readonly ICouponReportService _kodove;
 
     public ReportExportService(
         IRevenueReportService prihodi,
         IProductReportService produkti,
         IAuditLog dnevnik,
         IPeroDbContext context,
-        IDateTime chasovnik)
+        IDateTime chasovnik,
+        IOrderReportService porachki,
+        IVariationReportService variacii,
+        ICategoryReportService kategorii,
+        ICouponReportService kodove)
     {
         _prihodi = prihodi;
         _produkti = produkti;
         _dnevnik = dnevnik;
         _context = context;
         _chasovnik = chasovnik;
+        _porachki = porachki;
+        _variacii = variacii;
+        _kategorii = kategorii;
+        _kodove = kodove;
     }
 
     // --- Приходи ----------------------------------------------------------------
@@ -196,44 +208,28 @@ public class ReportExportService : IReportExportService
             _ => string.Empty),
     ];
 
-    public async Task<Result<ReportFile>> ProductsAsync(
+    /// <summary>„Продукти“ минава по общия път на справките със страници (`IzteglyaneAsync`).</summary>
+    public Task<Result<ReportFile>> ProductsAsync(
         ProductReportExportRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        if (ProveriFormata(request.Format) is { } greshkaVFormata)
-        {
-            return greshkaVFormata;
-        }
-
-        var spravka = await _produkti.AllAsync(
-            new ProductReportQuery
-            {
-                Preset = request.Preset,
-                From = request.From,
-                To = request.To,
-                Compare = request.Compare,
-                ProductIds = request.ProductIds,
-                Q = request.Q,
-                Sort = request.Sort,
-                Desc = request.Desc,
-            },
+        CancellationToken cancellationToken = default) =>
+        IzteglyaneAsync(
+            "produkti",
+            request.Format,
+            () => _produkti.AllAsync(
+                new ProductReportQuery
+                {
+                    Preset = request.Preset,
+                    From = request.From,
+                    To = request.To,
+                    Compare = request.Compare,
+                    ProductIds = request.ProductIds,
+                    Q = request.Q,
+                    Sort = request.Sort,
+                    Desc = request.Desc,
+                },
+                cancellationToken),
+            danni => (danni.Period, TablicaNaProduktite(danni, request.Columns)),
             cancellationToken);
-
-        if (!spravka.Succeeded)
-        {
-            return Result<ReportFile>.Failure(spravka.Code!, spravka.Error!);
-        }
-
-        var danni = spravka.Value!;
-        var (tablica, nepoznata) = TablicaNaProduktite(danni, request.Columns);
-
-        if (nepoznata is not null)
-        {
-            return NepoznataKolona(nepoznata);
-        }
-
-        return await ZapishiAsync("produkti", request.Format!, danni.Period, tablica!, grupa: null, cancellationToken);
-    }
 
     /// <summary>Таблицата на файла от вече прочетените редове — чиста функция, както при „Приходи“.</summary>
     public static (ReportTable? Tablica, string? Nepoznata) TablicaNaProduktite(

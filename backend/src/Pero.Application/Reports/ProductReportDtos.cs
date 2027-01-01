@@ -6,7 +6,7 @@ namespace Pero.Application.Reports;
 /// валидаторът пази страницата и дължината на търсенето. Кодовете
 /// `report.…` идват от услугата, защото `ValidationFilter` ги губи.
 /// </summary>
-public class ProductReportQuery
+public class ProductReportQuery : IReportSearchQuery
 {
     /// <summary>Код от <c>ReportPreset</c>; по подразбиране „Този месец“.</summary>
     public string? Preset { get; init; }

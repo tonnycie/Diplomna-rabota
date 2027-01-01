@@ -19,4 +19,20 @@ public interface IReportExportService
     Task<Result<ReportFile>> ProductsAsync(
         ProductReportExportRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<Result<ReportFile>> OrdersAsync(
+        OrderReportExportRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ReportFile>> VariationsAsync(
+        VariationReportExportRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ReportFile>> CategoriesAsync(
+        CategoryReportExportRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ReportFile>> CouponsAsync(
+        CouponReportExportRequest request,
+        CancellationToken cancellationToken = default);
 }
