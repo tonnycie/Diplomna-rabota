@@ -128,11 +128,14 @@ var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>
 
 builder.Services.AddCors(options =>
 {
+    // Изнесените заглавки: без тях браузърът не дава на панела името на
+    // свалания файл и броя редове, когато панелът и API-то са на различни адреси.
     options.AddDefaultPolicy(policy => policy
         .WithOrigins(corsOrigins)
         .AllowAnyHeader()
         .AllowAnyMethod()
-        .AllowCredentials());
+        .AllowCredentials()
+        .WithExposedHeaders("Content-Disposition", "X-Export-Rows", "X-Export-Products"));
 });
 
 builder.Services.AddProblemDetails(options =>

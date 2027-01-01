@@ -18,9 +18,16 @@ public class RevenueReportQuery
     /// <summary>`year` (по подразбиране) или `period`.</summary>
     public string? Compare { get; init; }
 
-    /// <summary>Поисканото групиране; непозволеното пада до подразбирането.</summary>
+    /// <summary>
+    /// Поисканото групиране. На екрана непозволеното пада до подразбирането; за
+    /// файла (`AllAsync`) е отказ `report.unknown_group`, а празното е както на екрана.
+    /// </summary>
     public string? Group { get; init; }
 }
+
+/// <summary>Един позволен вид ред за файла и колко реда ще има — прозорецът го казва, без да смята.</summary>
+/// <param name="Group">`hour`, `day`, `week` или `month`.</param>
+public record ReportFileGroup(string Group, int Rows);
 
 /// <summary>Седемте карти. „Поръчки“ няма карта: броят е в `Totals`.</summary>
 public record RevenueCards(
@@ -64,13 +71,26 @@ public record RevenueTotals(
 /// Целият отговор на страницата: картите, графиката и таблицата от една
 /// заявка (Р269). Таблицата е `Points`.
 /// </summary>
+/// <param name="Comparison">`null` при „От началото“: сравнение няма, а `ComparisonPoints` е празен.</param>
+/// <param name="FileGroups">Позволените видове ред за файла с броя им (Р276) — не следват графиката.</param>
 public record RevenueReportSummary(
     DateOnly Today,
     ReportRange Period,
-    ReportRange Comparison,
+    ReportRange? Comparison,
     string Group,
     IReadOnlyList<string> AllowedGroups,
     RevenueCards Cards,
     IReadOnlyList<RevenuePointDto> Points,
     IReadOnlyList<RevenuePointDto> ComparisonPoints,
+    RevenueTotals Totals,
+    IReadOnlyList<ReportFileGroup> FileGroups);
+
+/// <summary>
+/// Всички редове на „Приходи“ за периода по избрания вид ред и сборът — за
+/// изтеглянето, без сравнението.
+/// </summary>
+public record RevenueReportAll(
+    ReportRange Period,
+    string Group,
+    IReadOnlyList<RevenuePointDto> Points,
     RevenueTotals Totals);

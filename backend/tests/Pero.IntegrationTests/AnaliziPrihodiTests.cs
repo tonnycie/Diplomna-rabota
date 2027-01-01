@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Reports;
+using Pero.Domain.Common;
+using Pero.Domain.Orders;
 using Pero.Domain.Reports;
 using Pero.Infrastructure.Persistence;
 using Pero.IntegrationTests.Infrastructure;
@@ -220,6 +222,221 @@ public class AnaliziPrihodiTests
         Assert.Equal(spravka.Totals.Gross - spravka.Totals.Returns - spravka.Totals.Coupons, spravka.Totals.Net);
     }
 
+    // --- Две години и „От началото“ (задача „Анализи → От началото“, Етап 1) ---
+
+    /// <summary>731 дни: досега отказ, сега минава с новия таван от 10 години.</summary>
+    private const string DveGodini = "preset=custom&from=2020-01-01&to=2021-12-31";
+
+    private static RevenuePointDto Mesec(int godina, int mesec, int porachki, decimal brutni, decimal varnati, decimal otstapki, decimal chisti, decimal dds, decimal dostavka, decimal obshto)
+    {
+        var nachalo = new DateOnly(godina, mesec, 1);
+
+        return new RevenuePointDto(nachalo, nachalo.AddMonths(1).AddDays(-1), null, porachki, brutni, varnati, otstapki, chisti, dds, dostavka, obshto);
+    }
+
+    /// <summary>Контролната таблица от Етап 1 — до стотинка, месец по месец, и предходната година.</summary>
+    [Fact]
+    public async Task Dve_godini_po_meseci_sreshtu_predhodna_godina()
+    {
+        var admin = await AdminSScenaAsync();
+
+        var spravka = await SpravkaAsync(admin, DveGodini);
+
+        Assert.Equal(new ReportRange(new DateOnly(2020, 1, 1), new DateOnly(2021, 12, 31)), spravka.Period);
+        Assert.Equal(new ReportRange(new DateOnly(2019, 1, 1), new DateOnly(2020, 12, 31)), spravka.Comparison);
+        Assert.Equal(ReportGrouping.Mesec, spravka.Group);
+        Assert.Equal(["week", "month"], spravka.AllowedGroups);
+        Assert.Equal(24, spravka.Points.Count);
+
+        var poMesec = spravka.Points.ToDictionary(tochka => (tochka.Start.Year, tochka.Start.Month));
+
+        Assert.Equal(Mesec(2020, 12, 3, 183.33m, 0m, 0m, 183.33m, 37.49m, 4.08m, 224.90m), poMesec[(2020, 12)]);
+        Assert.Equal(Mesec(2021, 11, 1, 208.33m, 166.67m, 0m, 41.66m, 8.33m, 0m, 49.99m), poMesec[(2021, 11)]);
+        Assert.Equal(Mesec(2021, 12, 7, 725.02m, 37.50m, 20.82m, 666.70m, 126.73m, 18.61m, 812.04m), poMesec[(2021, 12)]);
+
+        var ostanalite = spravka.Points
+            .Where(tochka => (tochka.Start.Year, tochka.Start.Month) is not ((2020, 12) or (2021, 11) or (2021, 12)))
+            .ToList();
+
+        Assert.Equal(21, ostanalite.Count);
+        Assert.All(ostanalite, tochka => Assert.Equal(Mesec(tochka.Start.Year, tochka.Start.Month, 0, 0m, 0m, 0m, 0m, 0m, 0m, 0m), tochka));
+
+        Assert.Equal(new RevenueTotals(24, 11, 1116.68m, 204.17m, 20.82m, 891.69m, 172.55m, 22.69m, 1086.93m), spravka.Totals);
+
+        var k = spravka.Cards;
+
+        Assert.Equal((1116.68m, 183.33m), (k.Gross.Value, k.Gross.Previous));
+        Assert.Equal((204.17m, 0m), (k.Returns.Value, k.Returns.Previous));
+        Assert.Equal((20.82m, 0m), (k.Coupons.Value, k.Coupons.Previous));
+        Assert.Equal((891.69m, 183.33m), (k.Net.Value, k.Net.Previous));
+        Assert.Equal((172.55m, 37.49m), (k.Vat.Value, k.Vat.Previous));
+        Assert.Equal((22.69m, 4.08m), (k.Shipping.Value, k.Shipping.Previous));
+        Assert.Equal((1086.93m, 224.90m), (k.Total.Value, k.Total.Previous));
+        Assert.Equal(3, spravka.ComparisonPoints.Sum(tochka => tochka.Orders));
+
+        // Поискано „По ден“ над 366 дни: екранът тихо дава месеци (`ReportGroups.Izberi`).
+        var poDen = await SpravkaAsync(admin, $"{DveGodini}&group=day");
+
+        Assert.Equal(ReportGrouping.Mesec, poDen.Group);
+        Assert.Equal(spravka.Points, poDen.Points);
+    }
+
+    /// <summary>
+    /// „От началото“: от деня на първата поръчка по правилото на „Приходи“ до днес,
+    /// без сравнение — картите без процент, сравнението празно, а сборът е
+    /// сборът на точките.
+    /// </summary>
+    [Theory]
+    [InlineData("year")]
+    [InlineData("period")]
+    public async Task Ot_nachaloto_e_ot_parvata_porachka_do_dnes_bez_sravnenie(string sravnenie)
+    {
+        var admin = await AdminSScenaAsync();
+        var nachalo = await NachaloOtBazataAsync();
+
+        var spravka = await SpravkaAsync(admin, $"preset=all&compare={sravnenie}");
+
+        Assert.True(nachalo <= new DateOnly(2020, 12, 2), $"Началото е {nachalo}.");
+        Assert.Equal(new ReportRange(nachalo, ShopTime.DateOf(DateTimeOffset.UtcNow)), spravka.Period);
+        Assert.Equal(spravka.Period.To, spravka.Today);
+        Assert.Null(spravka.Comparison);
+        Assert.Empty(spravka.ComparisonPoints);
+
+        var k = spravka.Cards;
+
+        Assert.All(
+            new[] { k.Gross, k.Returns, k.Coupons, k.Net, k.Vat, k.Shipping, k.Total },
+            karta =>
+            {
+                Assert.Equal(0m, karta.Previous);
+                Assert.Equal(TrendKind.Nikakvo, karta.Trend);
+                Assert.Null(karta.Percent);
+            });
+
+        var t = spravka.Totals;
+        var tochki = spravka.Points;
+
+        Assert.Equal(tochki.Count, t.Rows);
+        Assert.Equal(tochki.Sum(tochka => tochka.Orders), t.Orders);
+        Assert.Equal(tochki.Sum(tochka => tochka.Gross), t.Gross);
+        Assert.Equal(tochki.Sum(tochka => tochka.Returns), t.Returns);
+        Assert.Equal(tochki.Sum(tochka => tochka.Coupons), t.Coupons);
+        Assert.Equal(tochki.Sum(tochka => tochka.Net), t.Net);
+        Assert.Equal(tochki.Sum(tochka => tochka.Vat), t.Vat);
+        Assert.Equal(tochki.Sum(tochka => tochka.Shipping), t.Shipping);
+        Assert.Equal(tochki.Sum(tochka => tochka.Total), t.Total);
+        Assert.Equal((t.Gross, t.Net, t.Total), (k.Gross.Value, k.Net.Value, k.Total.Value));
+    }
+
+    /// <summary>
+    /// Отказана поръчка, поръчка в кошчето и поръчка без редове преди всички
+    /// други не местят началото — нито в „Приходи“, нито в „Продукти“.
+    /// Тестът ги маха накрая: базата е обща.
+    /// </summary>
+    [Fact]
+    public async Task Otkazana_v_koshcheto_i_bez_redove_ne_mestyat_nachaloto()
+    {
+        var admin = await AdminSScenaAsync();
+        var scena = await PrihodiScenata.VzemiAsync(_fabrika);
+        var predi = (await SpravkaAsync(admin, "preset=all")).Period.From;
+
+        Assert.True(predi > new DateOnly(2019, 6, 17), $"Началото е {predi}: тестът не би хванал нищо.");
+
+        var variant = await _fabrika.VariantNaAsync(scena.A);
+        var pusk = Guid.NewGuid().ToString("N")[..8];
+        var idta = new List<Guid>();
+
+        async Task Dobavi(string ime, int den, string sastoyanie, bool vKoshcheto, bool sRed)
+        {
+            var id = Guid.CreateVersion7();
+            var moment = new DateTimeOffset(2019, 6, den, 10, 0, 0, TimeSpan.Zero);
+
+            idta.Add(id);
+
+            await _fabrika.VBazataAsync(async baza =>
+            {
+                baza.Orders.Add(new Order
+                {
+                    Id = id,
+                    Number = $"PR19-{pusk}-{ime}",
+                    AccessToken = Guid.NewGuid().ToString("N"),
+                    Status = sastoyanie,
+                    Email = "prihodi@pero.test",
+                    CustomerName = "Приходи Тестов",
+                    Phone = "0888000000",
+                    Subtotal = sRed ? 100.00m : 0m,
+                    Discount = 0m,
+                    ShippingCost = 0m,
+                    Total = sRed ? 100.00m : 0m,
+                    VatRate = 0.20m,
+                    Items = sRed
+                        ?
+                        [
+                            new OrderItem
+                            {
+                                Id = Guid.CreateVersion7(),
+                                ProductId = scena.A,
+                                ProductVariantId = variant,
+                                ProductName = "Приходна писалка А",
+                                Sku = "PR21-A",
+                                Quantity = 1,
+                                UnitPrice = 100.00m,
+                                LineTotal = 100.00m,
+                                VatRate = 0.20m,
+                            },
+                        ]
+                        : [],
+                });
+
+                await baza.SaveChangesAsync();
+
+                return await baza.Orders
+                    .Where(red => red.Id == id)
+                    .ExecuteUpdateAsync(red => red
+                        .SetProperty(pole => pole.CreatedAt, moment)
+                        .SetProperty(pole => pole.TrashedAt, vKoshcheto ? moment : null));
+            });
+        }
+
+        try
+        {
+            await Dobavi("O1", 15, OrderStatus.Otkazana, vKoshcheto: false, sRed: true);
+            await Dobavi("O2", 16, OrderStatus.Nova, vKoshcheto: true, sRed: true);
+            await Dobavi("O3", 17, OrderStatus.Nova, vKoshcheto: false, sRed: false);
+
+            var prihodi = await SpravkaAsync(admin, "preset=all");
+
+            using var otgovorProdukti = await admin.GetAsync("/api/reports/products/summary?preset=all");
+
+            Assert.Equal(HttpStatusCode.OK, otgovorProdukti.StatusCode);
+
+            var produkti = (await otgovorProdukti.Content.ReadFromJsonAsync<ProductReportSummary>())!;
+
+            Assert.Equal(predi, prihodi.Period.From);
+            Assert.Equal(predi, produkti.Period.From);
+            Assert.Equal(predi, await NachaloOtBazataAsync());
+        }
+        finally
+        {
+            await _fabrika.VBazataAsync(async baza =>
+            {
+                await baza.OrderItems.Where(red => idta.Contains(red.OrderId)).ExecuteDeleteAsync();
+
+                return await baza.Orders.Where(red => idta.Contains(red.Id)).ExecuteDeleteAsync();
+            });
+        }
+    }
+
+    /// <summary>
+    /// Първата поръчка по правилото от решение 1 — без отказаните и кошчето, с
+    /// върнатите, с поне един ред — като български ден. Тестът си я чете сам.
+    /// </summary>
+    private Task<DateOnly> NachaloOtBazataAsync() =>
+        _fabrika.VBazataAsync(async baza => ShopTime.DateOf(await baza.Orders
+            .Where(RevenueOrders.ZaPrihodi)
+            .Where(porachka => porachka.Items.Any())
+            .MinAsync(porachka => porachka.CreatedAt)));
+
     // --- Сверка с „Продукти“ (3.2) -------------------------------------------
 
     public static TheoryData<string, string> PeriodiISravneniya()
@@ -273,7 +490,7 @@ public class AnaliziPrihodiTests
     [InlineData("preset=custom", "report.invalid_period")]
     [InlineData("preset=custom&from=2021-12-01", "report.invalid_period")]
     [InlineData("preset=custom&from=2021-12-10&to=2021-12-01", "report.invalid_period")]
-    [InlineData("preset=custom&from=2020-01-01&to=2021-12-31", "report.period_too_long")]
+    [InlineData("preset=custom&from=2010-01-01&to=2021-12-31", "report.period_too_long")]
     [InlineData("compare=decade", "report.unknown_comparison")]
     public async Task Otkazite_na_perioda_i_sravnenieto(string zapitvane, string kod)
     {
@@ -317,6 +534,19 @@ public class AnaliziPrihodiTests
 
         Assert.Equal(1, den);
         Assert.Equal(den, godina);
+    }
+
+    /// <summary>„От началото“ пита базата и за първата поръчка: две заявки; другите — една.</summary>
+    [Fact]
+    public async Task Ot_nachaloto_prashta_dve_sql_zayavki()
+    {
+        await AdminSScenaAsync();
+
+        var otNachaloto = await BroyZayavkiAsync(new RevenueReportQuery { Preset = ReportPreset.OtNachaloto });
+        var mesec = await BroyZayavkiAsync(new RevenueReportQuery { Preset = ReportPreset.Mesec });
+
+        Assert.Equal(2, otNachaloto);
+        Assert.Equal(1, mesec);
     }
 
     private async Task<int> BroyZayavkiAsync(RevenueReportQuery zapitvane)

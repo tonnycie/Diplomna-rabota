@@ -334,7 +334,7 @@ public class AnaliziProduktiTests
     [InlineData("preset=custom", "report.invalid_period")]
     [InlineData("preset=custom&from=2026-12-01", "report.invalid_period")]
     [InlineData("preset=custom&from=2026-12-10&to=2026-12-01", "report.invalid_period")]
-    [InlineData("preset=custom&from=2024-01-01&to=2025-12-31", "report.period_too_long")]
+    [InlineData("preset=custom&from=2010-01-01&to=2025-12-31", "report.period_too_long")]
     [InlineData("compare=decade", "report.unknown_comparison")]
     public async Task Otkazite_na_perioda_i_sravnenieto(string zapitvane, string kod)
     {
@@ -512,7 +512,7 @@ public class AnaliziProduktiTests
 
         Assert.Equal(dnes, obobshtenie.Today);
         Assert.Equal(new ReportRange(new DateOnly(dnes.Year, dnes.Month, 1), dnes), obobshtenie.Period);
-        Assert.Equal(obobshtenie.Period.From.AddYears(-1), obobshtenie.Comparison.From);
+        Assert.Equal(obobshtenie.Period.From.AddYears(-1), obobshtenie.Comparison!.From);
     }
 
     // --- Броят SQL заявки -----------------------------------------------------

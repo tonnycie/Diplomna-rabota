@@ -76,6 +76,17 @@ public record ReportCard(decimal Value, decimal Previous, string Trend, int? Per
 
         return new ReportCard(value, previous, trend.Vid, trend.Procent);
     }
+
+    /// <summary>
+    /// Картата без сравнение („От началото“): без стрелка и процент. Не е
+    /// `Of(value, 0)` — тогава `Trend` би казал „ново“ срещу измислена нула.
+    /// </summary>
+    public static ReportCard BezSravnenie(decimal value) =>
+        new(value, 0m, Domain.Reports.TrendKind.Nikakvo, null);
+
+    /// <summary>`Of`, когато има сравнение, и `BezSravnenie`, когато няма.</summary>
+    public static ReportCard Of(decimal value, decimal? previous) =>
+        previous is { } predi ? Of(value, predi) : BezSravnenie(value);
 }
 
 public record ReportCards(ReportCard Items, ReportCard Net, ReportCard Orders);
@@ -91,10 +102,11 @@ public record ProductSeries(
     int Orders,
     IReadOnlyList<ReportPointDto> Points);
 
+/// <param name="Comparison">`null` при „От началото“: сравнение няма, а `ComparisonPoints` е празен.</param>
 public record ProductReportSummary(
     DateOnly Today,
     ReportRange Period,
-    ReportRange Comparison,
+    ReportRange? Comparison,
     string Group,
     IReadOnlyList<string> AllowedGroups,
     ReportCards Cards,

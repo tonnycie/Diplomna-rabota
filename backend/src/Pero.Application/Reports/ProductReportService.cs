@@ -39,7 +39,7 @@ public class ProductReportService : IProductReportService
         ProductReportQuery query,
         CancellationToken cancellationToken = default)
     {
-        var izbor = Razreshi(query);
+        var izbor = await RazreshiAsync(query, cancellationToken);
 
         if (izbor.Greshka is { } greshka)
         {
@@ -80,20 +80,26 @@ public class ProductReportService : IProductReportService
             }
         }
 
+        // Без сравнение („От началото“) картите са без процент, а точките му — празни.
+        var imaSravnenie = izbor.Sravnenie is not null;
+
+        decimal? Predi(Func<List<Red>, decimal> smetka) =>
+            imaSravnenie ? smetka(vSravnenieto) : null;
+
         return Result<ProductReportSummary>.Success(new ProductReportSummary(
             izbor.Dnes,
             new ReportRange(izbor.Period.Ot, izbor.Period.Do),
-            new ReportRange(izbor.Sravnenie.Ot, izbor.Sravnenie.Do),
+            izbor.Sravnenie is { } sravnenie ? new ReportRange(sravnenie.Ot, sravnenie.Do) : null,
             grupa,
             ReportGroups.Razresheni(dni),
             new ReportCards(
-                ReportCard.Of(vPerioda.Sum(red => red.Broyki), vSravnenieto.Sum(red => red.Broyki)),
-                ReportCard.Of(vPerioda.Sum(red => red.Chisto), vSravnenieto.Sum(red => red.Chisto)),
+                ReportCard.Of(vPerioda.Sum(red => red.Broyki), Predi(nyakoi => nyakoi.Sum(red => red.Broyki))),
+                ReportCard.Of(vPerioda.Sum(red => red.Chisto), Predi(nyakoi => nyakoi.Sum(red => red.Chisto))),
                 ReportCard.Of(
                     vPerioda.Select(red => red.OrderId).Distinct().Count(),
-                    vSravnenieto.Select(red => red.OrderId).Distinct().Count())),
+                    Predi(nyakoi => nyakoi.Select(red => red.OrderId).Distinct().Count()))),
             Tochki(izbor.Period, grupa, vPerioda),
-            Tochki(izbor.Sravnenie, grupa, vSravnenieto),
+            izbor.Sravnenie is { } zaTochki ? Tochki(zaTochki, grupa, vSravnenieto) : [],
             seriya));
     }
 
@@ -144,32 +150,36 @@ public class ProductReportService : IProductReportService
 
     private sealed record Greshka(string Kod, string Tekst);
 
+    /// <param name="Sravnenie">`null` при „От началото“.</param>
     private sealed record Izbor(
         DateOnly Dnes,
         string Preset,
         Period Period,
-        Period Sravnenie,
+        Period? Sravnenie,
         IReadOnlyList<Guid> ProduktiIdta,
         string? Tarsene,
         Greshka? Greshka);
 
     /// <summary>
     /// Параметрите към периоди и филтър. Периодът и сравнението са общият
-    /// <see cref="ReportSelection"/>; тук остава само броят продукти.
+    /// <see cref="ReportSelection"/> — и началото на „От началото“ е общото, с
+    /// филтър по продукт или без; тук остава само броят продукти.
     /// </summary>
-    private Izbor Razreshi(ProductReportQuery query)
+    private async Task<Izbor> RazreshiAsync(ProductReportQuery query, CancellationToken cancellationToken)
     {
-        var izbor = ReportSelection.Resolve(
+        var izbor = await ReportSelection.ResolveAsync(
+            _context,
             query.Preset,
             query.From,
             query.To,
             query.Compare,
-            ShopTime.DateOf(_chasovnik.Now));
+            ShopTime.DateOf(_chasovnik.Now),
+            cancellationToken);
         var idta = (query.ProductIds ?? []).Distinct().ToList();
         var tarsene = idta.Count == 0 && !string.IsNullOrWhiteSpace(query.Q) ? query.Q.Trim() : null;
 
         Izbor Otkaz(string kod, string tekst) =>
-            new(izbor.Today, izbor.Preset, default, default, idta, tarsene, new Greshka(kod, tekst));
+            new(izbor.Today, izbor.Preset, default, null, idta, tarsene, new Greshka(kod, tekst));
 
         if (izbor.Error is { } greshka)
         {
@@ -221,15 +231,17 @@ public class ProductReportService : IProductReportService
         bool sasSravnenie,
         CancellationToken cancellationToken)
     {
-        var (ot1, do1) = ReportSelection.UtcBounds(izbor.Period);
-        var (ot2, do2) = sasSravnenie ? ReportSelection.UtcBounds(izbor.Sravnenie) : (ot1, do1);
+        // Без сравнение (таблицата, файлът, „От началото“) условието чете само
+        // периода и никой ред не носи белег „в сравнението“.
+        sasSravnenie = sasSravnenie && izbor.Sravnenie is not null;
 
-        var porachki = _context.Orders
-            .AsNoTracking()
-            .Where(RevenueOrders.ZaZayavka)
-            .Where(porachka =>
-                (porachka.CreatedAt >= ot1 && porachka.CreatedAt < do1)
-                || (porachka.CreatedAt >= ot2 && porachka.CreatedAt < do2));
+        var (ot1, do1) = ReportSelection.UtcBounds(izbor.Period);
+        var (ot2, do2) = sasSravnenie ? ReportSelection.UtcBounds(izbor.Sravnenie!.Value) : (ot1, do1);
+
+        var porachki = ReportSelection.VPeriodaIliSravnenieto(
+            _context.Orders.AsNoTracking().Where(RevenueOrders.ZaZayavka),
+            izbor.Period,
+            sasSravnenie ? izbor.Sravnenie : null);
 
         var idta = izbor.ProduktiIdta.ToList();
         var tarseni = Tarseni(izbor.Tarsene);
@@ -339,7 +351,7 @@ public class ProductReportService : IProductReportService
 
     private async Task<Tablica> TablicaAsync(ProductReportQuery query, CancellationToken cancellationToken)
     {
-        var izbor = Razreshi(query);
+        var izbor = await RazreshiAsync(query, cancellationToken);
         var prazno = new ProductReportTotals(0, 0, 0m, 0);
 
         if (izbor.Greshka is { } greshka)

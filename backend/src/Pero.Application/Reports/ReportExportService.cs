@@ -83,7 +83,9 @@ public class ReportExportService : IReportExportService
                 "По това поле не се подрежда: " + string.Join(" · ", RevenueReportSortFields.Vsichki));
         }
 
-        var spravka = await _prihodi.SummaryAsync(
+        // Видът на реда е избраният в прозореца, не този на графиката (Р276);
+        // сравнението не се чете — във файла го няма.
+        var spravka = await _prihodi.AllAsync(
             new RevenueReportQuery
             {
                 Preset = request.Preset,
@@ -107,16 +109,28 @@ public class ReportExportService : IReportExportService
             return NepoznataKolona(nepoznata);
         }
 
-        return await ZapishiAsync("prihodi", request.Format!, danni.Period, tablica!, cancellationToken);
+        return await ZapishiAsync("prihodi", request.Format!, danni.Period, tablica!, danni.Group, cancellationToken);
     }
 
     /// <summary>
-    /// Таблицата на файла от вече прочетената справка — чиста функция: същата
+    /// Наставката на името по вида на реда (Р279): по дни името е старото, иначе
+    /// три файла за един период биха били с едно и също име.
+    /// </summary>
+    public static string NaslavkaNaImeto(string grupa) => grupa switch
+    {
+        ReportGroups.Chas => "-po-chasove",
+        ReportGrouping.Sedmica => "-po-sedmici",
+        ReportGrouping.Mesec => "-po-meseci",
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Таблицата на файла от вече прочетените редове — чиста функция: същата
     /// таблица дава и PDF-а, и изображенията, с които той се гледа на око.
     /// </summary>
     /// <returns>Таблицата или непознатия ключ на колона.</returns>
     public static (ReportTable? Tablica, string? Nepoznata) TablicaNaPrihodite(
-        RevenueReportSummary danni,
+        RevenueReportAll danni,
         IReadOnlyList<string>? kolonite,
         string pole,
         bool nizhodyashto)
@@ -218,7 +232,7 @@ public class ReportExportService : IReportExportService
             return NepoznataKolona(nepoznata);
         }
 
-        return await ZapishiAsync("produkti", request.Format!, danni.Period, tablica!, cancellationToken);
+        return await ZapishiAsync("produkti", request.Format!, danni.Period, tablica!, grupa: null, cancellationToken);
     }
 
     /// <summary>Таблицата на файла от вече прочетените редове — чиста функция, както при „Приходи“.</summary>
@@ -273,13 +287,16 @@ public class ReportExportService : IReportExportService
     /// Пише файла и реда в дневника. Редът се пише само при успех — дневникът не
     /// твърди неща, които не са станали.
     /// </summary>
+    /// <param name="grupa">Видът на реда — само за „Приходи“: в името и в дневника.</param>
     private async Task<Result<ReportFile>> ZapishiAsync(
         string spravka,
         string format,
         ReportRange period,
         ReportTable tablica,
+        string? grupa,
         CancellationToken cancellationToken)
     {
+        // Границата е по редовете на файла, тоест по избрания вид ред.
         if (format == ReportExportFormats.Pdf && !ReportPdfLimit.Pozvolen(tablica.Redove.Count))
         {
             return Result<ReportFile>.Failure(
@@ -287,7 +304,8 @@ public class ReportExportService : IReportExportService
                 $"PDF се прави до {ReportPdfLimit.MaksRedove} реда. Избери Excel или по-кратък период.");
         }
 
-        var ime = $"analizi-{spravka}-{CsvWriter.Data(period.From)}-{CsvWriter.Data(period.To)}.{format}";
+        var naslavka = grupa is null ? string.Empty : NaslavkaNaImeto(grupa);
+        var ime = $"analizi-{spravka}-{CsvWriter.Data(period.From)}-{CsvWriter.Data(period.To)}{naslavka}.{format}";
 
         var (sadarzhanie, vid) = format switch
         {
@@ -296,19 +314,19 @@ public class ReportExportService : IReportExportService
             _ => (Encoding.UTF8.GetBytes(CsvWriter.Sglobi(tablica)), CsvDialect.ExcelBg.ContentType),
         };
 
+        var koloni = tablica.Koloni.Select(kolona => kolona.Klyuch).ToList();
+        var obhvat = new { ot = CsvWriter.Data(period.From), @do = CsvWriter.Data(period.To) };
+
+        // „Продукти“ няма вид на реда: редът в дневника ѝ е както досега.
+        object promeni = grupa is null
+            ? new { spravka, format, koloni, period = obhvat, redove = tablica.Redove.Count, fayl = ime }
+            : new { spravka, format, grupa, koloni, period = obhvat, redove = tablica.Redove.Count, fayl = ime };
+
         _dnevnik.Add(
             AuditActions.ReportExported,
             entityType: "report",
             entityId: spravka,
-            changes: new
-            {
-                spravka,
-                format,
-                koloni = tablica.Koloni.Select(kolona => kolona.Klyuch).ToList(),
-                period = new { ot = CsvWriter.Data(period.From), @do = CsvWriter.Data(period.To) },
-                redove = tablica.Redove.Count,
-                fayl = ime,
-            });
+            changes: promeni);
 
         await _context.SaveChangesAsync(cancellationToken);
 

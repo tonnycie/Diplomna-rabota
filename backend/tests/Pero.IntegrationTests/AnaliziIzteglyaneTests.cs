@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.EntityFrameworkCore;
 using Pero.Domain.Audit;
 using Pero.Domain.Reports;
 using Pero.IntegrationTests.Infrastructure;
@@ -201,7 +202,7 @@ public class AnaliziIzteglyaneTests
     [InlineData("""{"format":"csv","columns":["date","price"]}""", "report.unknown_column")]
     [InlineData("""{"format":"csv","sort":"price"}""", "report.unknown_sort")]
     [InlineData("""{"format":"csv","preset":"decade"}""", "report.invalid_period")]
-    [InlineData("""{"format":"pdf","preset":"custom","from":"2020-01-01","to":"2021-12-31"}""", "report.period_too_long")]
+    [InlineData("""{"format":"pdf","preset":"custom","from":"2010-01-01","to":"2021-12-31"}""", "report.period_too_long")]
     [InlineData("""{"format":"csv","compare":"decade"}""", "report.unknown_comparison")]
     public async Task Otkazite(string tyalo, string kod)
     {
@@ -247,7 +248,230 @@ public class AnaliziIzteglyaneTests
         Assert.Contains("\"period\":{\"ot\":\"2021-12-01\",\"do\":\"2021-12-30\"}", red.Changes, StringComparison.Ordinal);
     }
 
+    // --- Видът на реда (задача „Анализи → От началото“, Етап 2) ------------------
+
+    private const string Ochakvan = ";11;1116,68;204,17;20,82;891,69;172,55;22,69;1086,93";
+
+    private static object DveGodini(string? grupa, string format = "csv") =>
+        new { preset = "custom", from = "2020-01-01", to = "2021-12-31", group = grupa, format };
+
+    /// <summary>
+    /// Две години по ден, седмица и месец: редовете са 731, 105 и 24, „Общо“ е
+    /// едно и също, а без вид ред е както на екрана — по месеци.
+    /// </summary>
+    [Theory]
+    [InlineData("day", "2021-12-31;1;58,33;0,00;0,00;58,33;12,49;4,08;74,90", "Общо: 731 дни", 731, "-po-dni")]
+    [InlineData("week", "27–31 дек. 2021;2;66,66;0,00;0,00;66,66;14,98;8,16;89,80", "Общо: 105 седмици", 105, "-po-sedmici")]
+    [InlineData("month", "декември 2021;7;725,02;37,50;20,82;666,70;126,73;18,61;812,04", "Общо: 24 месеца", 24, "-po-meseci")]
+    [InlineData(null, "декември 2021;7;725,02;37,50;20,82;666,70;126,73;18,61;812,04", "Общо: 24 месеца", 24, "-po-meseci")]
+    public async Task Vidat_na_reda_za_dve_godini(string? grupa, string parvi, string obshto, int broy, string naslavka)
+    {
+        var admin = await AdminAsync();
+
+        using var otgovor = await admin.PostAsJsonAsync(Adres, DveGodini(grupa));
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+
+        var redove = await RedoveAsync(otgovor);
+
+        Assert.Equal(parvi, redove[1]);
+        Assert.Equal(obshto + Ochakvan, redove[^1]);
+        Assert.Equal(broy, redove.Count - 2);
+        Assert.Equal(broy.ToString(), otgovor.Headers.GetValues("X-Export-Rows").Single());
+
+        // По дни името е старото; иначе казва вида на реда (Р279).
+        var ime = naslavka == "-po-dni" ? string.Empty : naslavka;
+
+        Assert.Equal($"analizi-prihodi-2020-01-01-2021-12-31{ime}.csv", ImeNaFayla(otgovor));
+    }
+
+    [Fact]
+    public async Task Edin_mesec_i_edin_den()
+    {
+        var admin = await AdminAsync();
+
+        var mesec = await CsvAsync(admin, new { preset = "custom", from = "2021-12-01", to = "2021-12-30", group = "month", format = "csv" });
+
+        Assert.Equal(3, mesec.Count);
+        Assert.Equal("1–30 дек. 2021;6;666,69;37,50;20,82;608,37;114,24;14,53;737,14", mesec[1]);
+        Assert.Equal("Общо: 1 месец;6;666,69;37,50;20,82;608,37;114,24;14,53;737,14", mesec[2]);
+
+        var den = await CsvAsync(admin, new { preset = "custom", from = "2021-12-10", to = "2021-12-10", group = "day", format = "csv" });
+
+        Assert.Equal(3, den.Count);
+        Assert.Equal("2021-12-10;1;149,99;0,00;16,65;133,34;27,47;4,08;164,89", den[1]);
+        Assert.Equal("Общо: 1 ден;1;149,99;0,00;16,65;133,34;27,47;4,08;164,89", den[2]);
+    }
+
+    /// <summary>Непозволен вид ред е отказ, не тиха замяна (Р277): човек, поискал часове, не получава дни.</summary>
+    [Theory]
+    [InlineData("2021-12-01", "2021-12-30", "hour", "Непознат вид ред. Възможните за този период са: ден · седмица · месец.")]
+    [InlineData("2021-12-01", "2021-12-30", "decade", "Непознат вид ред. Възможните за този период са: ден · седмица · месец.")]
+    [InlineData("2021-12-10", "2021-12-10", "week", "Непознат вид ред. Възможните за този период са: час · ден.")]
+    public async Task Nepozvolen_vid_red_e_otkaz(string ot, string doKoga, string grupa, string tekst)
+    {
+        var admin = await AdminAsync();
+
+        using var otgovor = await admin.PostAsJsonAsync(Adres, new { preset = "custom", from = ot, to = doKoga, group = grupa, format = "csv" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+
+        var problem = (await otgovor.Content.ReadFromJsonAsync<ProblemTyalo>())!;
+
+        Assert.Equal("report.unknown_group", problem.Code);
+        Assert.Equal(tekst, problem.Title);
+    }
+
+    /// <summary>Отговорът на страницата казва позволените видове с броя им — прозорецът не смята.</summary>
+    [Fact]
+    public async Task Spravkata_kazva_vidovete_s_broya_im()
+    {
+        var admin = await AdminAsync();
+
+        using var dveGodini = await admin.GetAsync("/api/reports/revenue?preset=custom&from=2020-01-01&to=2021-12-31");
+        using var edinDen = await admin.GetAsync("/api/reports/revenue?preset=custom&from=2021-12-10&to=2021-12-10");
+
+        var a = (await dveGodini.Content.ReadFromJsonAsync<Pero.Application.Reports.RevenueReportSummary>())!;
+        var b = (await edinDen.Content.ReadFromJsonAsync<Pero.Application.Reports.RevenueReportSummary>())!;
+
+        Assert.Equal(
+            new Pero.Application.Reports.ReportFileGroup[] { new("day", 731), new("week", 105), new("month", 24) },
+            a.FileGroups);
+        Assert.Equal(
+            new Pero.Application.Reports.ReportFileGroup[] { new("hour", 24), new("day", 1) },
+            b.FileGroups);
+    }
+
+    /// <summary>Панелът и API-то на различни адреси: трите заглавки се виждат от браузъра.</summary>
+    [Fact]
+    public async Task Zaglavkite_se_iznasyat_prez_cors()
+    {
+        var admin = await AdminAsync();
+
+        using var zayavka = new HttpRequestMessage(HttpMethod.Post, Adres)
+        {
+            Content = JsonContent.Create(Dekemvri("csv")),
+        };
+
+        zayavka.Headers.Add("Origin", "http://localhost:5174");
+
+        using var otgovor = await admin.SendAsync(zayavka);
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+
+        var iznoseni = otgovor.Headers.GetValues("Access-Control-Expose-Headers")
+            .SelectMany(stoynost => stoynost.Split(',', StringSplitOptions.TrimEntries))
+            .ToList();
+
+        Assert.Contains("Content-Disposition", iznoseni);
+        Assert.Contains("X-Export-Rows", iznoseni);
+        Assert.Contains("X-Export-Products", iznoseni);
+    }
+
+    /// <summary>Редът в дневника носи и вида на реда.</summary>
+    [Fact]
+    public async Task Dnevnikat_kazva_vida_na_reda()
+    {
+        var admin = await AdminAsync();
+
+        foreach (var grupa in new[] { "day", "week" })
+        {
+            using (var otgovor = await admin.PostAsJsonAsync(Adres, DveGodini(grupa)))
+            {
+                Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+            }
+
+            var stranica = await admin.GetFromJsonAsync<AuditStranicaTyalo>(
+                $"/api/audit?action={AuditActions.ReportExported}&entityType=report&entityId=prihodi&pageSize=1");
+
+            Assert.Contains($"\"grupa\":\"{grupa}\"", Assert.Single(stranica!.Items).Changes, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Границата от 5000 реда за PDF е по избрания вид ред: „От началото“ с
+    /// поръчка от 2012 г. е над 5000 дни, но под 200 месеца. Поръчката се маха накрая.
+    /// </summary>
+    [Fact]
+    public async Task Granicata_za_pdf_e_po_vida_na_reda()
+    {
+        var admin = await AdminAsync();
+        var scena = await PrihodiScenata.VzemiAsync(_fabrika);
+        var variant = await _fabrika.VariantNaAsync(scena.B);
+        var id = Guid.CreateVersion7();
+
+        await _fabrika.VBazataAsync(async baza =>
+        {
+            baza.Orders.Add(new Pero.Domain.Orders.Order
+            {
+                Id = id,
+                Number = $"PR12-{Guid.NewGuid():N}"[..21],
+                AccessToken = Guid.NewGuid().ToString("N"),
+                Status = Pero.Domain.Orders.OrderStatus.Dostavena,
+                Email = "prihodi@pero.test",
+                CustomerName = "Приходи Тестов",
+                Phone = "0888000000",
+                Subtotal = 10.00m,
+                Discount = 0m,
+                ShippingCost = 0m,
+                Total = 10.00m,
+                VatRate = 0.20m,
+                Items =
+                [
+                    new Pero.Domain.Orders.OrderItem
+                    {
+                        Id = Guid.CreateVersion7(),
+                        ProductId = scena.B,
+                        ProductVariantId = variant,
+                        ProductName = "Приходна писалка Б",
+                        Sku = "PR21-B",
+                        Quantity = 1,
+                        UnitPrice = 10.00m,
+                        LineTotal = 10.00m,
+                        VatRate = 0.20m,
+                    },
+                ],
+            });
+
+            await baza.SaveChangesAsync();
+
+            return await baza.Orders
+                .Where(red => red.Id == id)
+                .ExecuteUpdateAsync(red => red.SetProperty(pole => pole.CreatedAt, new DateTimeOffset(2012, 1, 2, 10, 0, 0, TimeSpan.Zero)));
+        });
+
+        try
+        {
+            using (var poDni = await admin.PostAsJsonAsync(Adres, new { preset = "all", group = "day", format = "pdf", columns = new[] { "total" } }))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, poDni.StatusCode);
+                Assert.Equal("report.pdf_too_long", (await poDni.Content.ReadFromJsonAsync<ProblemTyalo>())!.Code);
+            }
+
+            using var poMeseci = await admin.PostAsJsonAsync(Adres, new { preset = "all", group = "month", format = "pdf", columns = new[] { "total" } });
+
+            Assert.Equal(HttpStatusCode.OK, poMeseci.StatusCode);
+            Assert.True(int.Parse(poMeseci.Headers.GetValues("X-Export-Rows").Single()) is > 170 and < 5000);
+            Assert.EndsWith("-po-meseci.pdf", ImeNaFayla(poMeseci), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await _fabrika.VBazataAsync(async baza =>
+            {
+                await baza.OrderItems.Where(red => red.OrderId == id).ExecuteDeleteAsync();
+
+                return await baza.Orders.Where(red => red.Id == id).ExecuteDeleteAsync();
+            });
+        }
+    }
+
     // --- Помощни ----------------------------------------------------------------
+
+    private static async Task<List<string>> RedoveAsync(HttpResponseMessage otgovor) =>
+        Encoding.UTF8.GetString(await otgovor.Content.ReadAsByteArrayAsync())
+            .TrimStart('\uFEFF')
+            .Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+            .ToList();
 
     private async Task<HttpClient> AdminAsync()
     {
