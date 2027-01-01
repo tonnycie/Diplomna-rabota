@@ -17,8 +17,15 @@ import { MesechnaReshetka } from './MesechnaReshetka';
 import './templates/FormPage.css';
 import './IzborNaPeriod.css';
 
-/** Решетката започва от януари 2025: преди това магазинът няма поръчки за сравнение. */
-const PARVATA_GODINA = 2025;
+/**
+ * Колко години назад започва решетката на „Персонален“: таванът е 10 години
+ * (`MAKS_DNI`), а период от 10 години трябва да се избира и с мишката, и
+ * написана по-ранна дата да показва вярната година в менюто.
+ */
+const GODINI_NAZAD = 10;
+
+/** Текстът до бутоните за сравнение, когато е избрано „От началото“ (Р274). */
+const BEZ_SRAVNENIE = 'Преди първата поръчка няма с какво да се сравни.';
 
 export interface IzbranPeriod {
   period: string;
@@ -31,11 +38,11 @@ export interface IzbranPeriod {
 interface IzborNaPeriodProps {
   izbran: IzbranPeriod;
 
-  /** Датите идват от сървъра; докато ги няма, полето чака. */
+  /** Датите идват от сървъра; докато ги няма, полето чака. Без сравнение („От началото“) `comparison` е `null`. */
   otSarvara: {
     today: string;
     period: { from: string; to: string };
-    comparison: { from: string; to: string };
+    comparison: { from: string; to: string } | null;
   } | null;
 
   /** Само „Обновяване“ го вика — и с непроменен избор, за да се прочете наново. */
@@ -116,7 +123,12 @@ export function IzborNaPeriod({ izbran, otSarvara, onObnovi }: IzborNaPeriodProp
                 {nadpis} ({obhvatVTekst(otSarvara.period.from, otSarvara.period.to)})
               </span>
               <span className="izbor-period__red2">
-                срещу {sreshtu} ({obhvatVTekst(otSarvara.comparison.from, otSarvara.comparison.to)})
+                {/* Същите текстови възли като преди: друг строеж мести букви с части от пиксела. */}
+                {otSarvara.comparison === null ? (
+                  'без сравнение'
+                ) : (
+                  <>срещу {sreshtu} ({obhvatVTekst(otSarvara.comparison.from, otSarvara.comparison.to)})</>
+                )}
               </span>
             </>
           )}
@@ -183,6 +195,10 @@ function PanelNaPerioda({
   const kray = doKoga ?? '';
 
   const mozheDaSeObnovi = tab === 'gotovi' || (!prazno && greshka === null && ot !== null);
+
+  // „От началото“ няма сравнение: бутоните са неактивни, а изборът им се пази
+  // и важи отново при друг период.
+  const bezSravnenie = tab === 'gotovi' && gotov === 'all';
 
   function pishiOt(tekst: string) {
     setOtTekst(tekst);
@@ -293,7 +309,12 @@ function PanelNaPerioda({
               key={kod}
               ref={kod === gotov ? parviRef : undefined}
               type="button"
-              className={kod === gotov ? 'izbor-period__opciya izbor-period__opciya--izbrana' : 'izbor-period__opciya'}
+              className={[
+                'izbor-period__opciya',
+                kod === gotov ? 'izbor-period__opciya--izbrana' : '',
+                // „От началото“ стои под десетте, на цялата ширина.
+                kod === 'all' ? 'izbor-period__opciya--cyal-red' : '',
+              ].filter(Boolean).join(' ')}
               aria-pressed={kod === gotov}
               onClick={() => setGotov(kod)}
             >
@@ -342,7 +363,7 @@ function PanelNaPerioda({
             nachalo={nachalo}
             kray={kray}
             onIzberi={izberiDen}
-            parvaGodina={PARVATA_GODINA}
+            parvaGodina={Number(dnes.slice(0, 4)) - GODINI_NAZAD}
             poslednaGodina={Number(dnes.slice(0, 4)) + 2}
             ogranichi
             posledenIzbiraem={dnes}
@@ -361,11 +382,18 @@ function PanelNaPerioda({
             type="button"
             className={kod === sravnenie ? 'izbor-period__opciya izbor-period__opciya--izbrana' : 'izbor-period__opciya'}
             aria-pressed={kod === sravnenie}
+            aria-describedby={bezSravnenie ? `${id}-bez-sravnenie` : undefined}
+            disabled={bezSravnenie}
             onClick={() => setSravnenie(kod)}
           >
             {NADPISI_NA_SRAVNENIYATA[kod]}
           </button>
         ))}
+        {bezSravnenie && (
+          <p id={`${id}-bez-sravnenie`} className="izbor-period__bez-sravnenie">
+            {BEZ_SRAVNENIE}
+          </p>
+        )}
       </div>
 
       <div className="izbor-period__dolu">

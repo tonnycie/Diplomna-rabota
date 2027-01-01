@@ -23,6 +23,11 @@ interface KartaNaSpravkaProps {
   /** Подсказката до картата — не вътре в бутона: бутон в бутон е невалиден HTML. */
   pomosht?: string;
   cvyat?: CvyatNaKartata;
+  /**
+   * „От началото“: няма с какво да се сравни — без значка и без „преди: …“
+   * за екранния четец. Височината на картата е същата: числото държи реда.
+   */
+  bezSravnenie?: boolean;
 }
 
 function klasNaZnachkata(karta: ReportCard, cvyat: CvyatNaKartata): string {
@@ -83,8 +88,10 @@ export function KartaNaSpravka({
   formatirai,
   pomosht,
   cvyat = 'rastat-e-dobre',
+  bezSravnenie = false,
 }: KartaNaSpravkaProps) {
   const id = useId();
+  const sasSravnenie = karta !== undefined && !bezSravnenie;
   const promyana = karta === undefined
     ? ''
     : karta.trend === 'up'
@@ -103,7 +110,7 @@ export function KartaNaSpravka({
         type="button"
         className="anl-karta__but"
         aria-pressed={izbrana}
-        aria-describedby={karta ? `${id}-predi` : undefined}
+        aria-describedby={sasSravnenie ? `${id}-predi` : undefined}
         onClick={onIzberi}
       >
         <span className="anl-karta__ime">{ime}</span>
@@ -111,11 +118,11 @@ export function KartaNaSpravka({
           <span className="anl-karta__chislo">
             {karta ? formatirai(karta.value) : '…'}
           </span>
-          {karta && <Znachka karta={karta} formatirai={formatirai} cvyat={cvyat} />}
+          {karta && sasSravnenie && <Znachka karta={karta} formatirai={formatirai} cvyat={cvyat} />}
         </span>
       </button>
 
-      {karta && (
+      {karta && sasSravnenie && (
         <span id={`${id}-predi`} className="vizualno-skrito">
           {promyana}; преди: {formatirai(karta.previous)}
         </span>

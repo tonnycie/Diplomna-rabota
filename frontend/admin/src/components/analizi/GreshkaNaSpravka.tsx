@@ -8,7 +8,7 @@ export function greshkaVTekst(greshka: unknown, podrazbirane: string): string {
   return greshka instanceof ApiError ? greshka.message : podrazbirane;
 }
 
-/** Отказ за самия избор (`report.…`): бъдещ ден в изпратена връзка, над 400 дни. */
+/** Отказ за самия избор (`report.…`): бъдещ ден в изпратена връзка, над 10 години. */
 export function eOtkazZaIzbora(greshka: unknown): boolean {
   return greshka instanceof ApiError && (greshka.code?.startsWith('report.') ?? false);
 }

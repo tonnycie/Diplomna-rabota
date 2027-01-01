@@ -25,7 +25,7 @@ import type { CvyatNaKartata } from '../components/analizi/KartaNaSpravka';
 import { ButonIzteglyane, broyS, chisloBg } from '../components/analizi/ButonIzteglyane';
 import { MenyuTriTochki } from '../components/analizi/MenyuTriTochki';
 import { ProzorecZaIzteglyane } from '../components/analizi/ProzorecZaIzteglyane';
-import type { FormatZaIzteglyane } from '../components/analizi/izteglyaneIzbor';
+import type { FormatZaIzteglyane, VidRed } from '../components/analizi/izteglyaneIzbor';
 import { useIzgled } from '../hooks/useIzgled';
 import { podrazbiranIzgled } from '../izgledNaTablica';
 import {
@@ -105,6 +105,14 @@ const SKRIVAEMI_KOLONI = [
 ] as const;
 
 const PODRAZBIRAN_IZGLED = podrazbiranIzgled(SKRIVAEMI_KOLONI, 25);
+
+/** Видовете ред в прозореца „Изтегляне“: „Ден · 731 реда“. */
+const IMENA_NA_VIDOVETE: Record<VidRed['klyuch'], string> = {
+  hour: 'Час',
+  day: 'Ден',
+  week: 'Седмица',
+  month: 'Месец',
+};
 
 const chislo = chisloBg;
 
@@ -202,6 +210,12 @@ export function AnaliziPrihodiPage() {
     (kolona) => kolona.key === 'date' || izgled.columns[kolona.key] !== false,
   );
 
+  /** Редовете на страница — от трите точки и от долната лента: запомнят се и връщат на първа страница. */
+  function smeniRedovete(pageSize: number) {
+    setIzgled({ ...izgled, pageSize });
+    smeni({ stranica: 1 }, false);
+  }
+
   function smeniKolona(klyuch: string, vidima: boolean) {
     setIzgled({ ...izgled, columns: { ...izgled.columns, [klyuch]: vidima } });
 
@@ -213,38 +227,51 @@ export function AnaliziPrihodiPage() {
 
   // --- Графиката --------------------------------------------------------------
 
-  const linii: LiniyaNaGrafikata<RevenuePoint>[] = danni
-    ? [
-      {
-        klyuch: 'period',
-        ime: `${NADPISI_NA_PERIODITE[adres.period]} (${obhvatVTekst(danni.period.from, danni.period.to)})`,
-        obshto: evro(danni.cards[adres.pokazatel].value),
-        cvyat: 'var(--grafika-tekusht)',
-        tochki: danni.points,
-      },
-      {
+  // Втората линия е само при сравнение: „От началото“ го няма (Р274).
+  const bezSravnenie = danni?.comparison === null;
+  const linii: LiniyaNaGrafikata<RevenuePoint>[] = [];
+
+  if (danni) {
+    linii.push({
+      klyuch: 'period',
+      ime: `${NADPISI_NA_PERIODITE[adres.period]} (${obhvatVTekst(danni.period.from, danni.period.to)})`,
+      obshto: evro(danni.cards[adres.pokazatel].value),
+      cvyat: 'var(--grafika-tekusht)',
+      tochki: danni.points,
+    });
+
+    if (danni.comparison) {
+      linii.push({
         klyuch: 'sravnenie',
         ime: `${NADPISI_NA_SRAVNENIYATA[adres.sravnenie]} (${obhvatVTekst(danni.comparison.from, danni.comparison.to)})`,
         obshto: evro(danni.cards[adres.pokazatel].previous),
         cvyat: 'var(--grafika-sravnenie)',
         tochki: danni.comparisonPoints,
-      },
-    ]
-    : [];
+      });
+    }
+  }
 
   // --- Изтеглянето ------------------------------------------------------------
 
   const periodTekst = danni ? obhvatVTekst(danni.period.from, danni.period.to) : '';
 
-  async function svali(format: FormatZaIzteglyane, kolonite: string[]) {
-    // Сървърът сглобява файла от същата справка: всички редове за периода,
-    // с подредбата от страницата.
+  // Видовете ред за файла с броя им — от сървъра; прозорецът не смята (Р276).
+  const vidoveRed: VidRed[] = (danni?.fileGroups ?? []).map((vid) => ({
+    klyuch: vid.group,
+    ime: IMENA_NA_VIDOVETE[vid.group],
+    broy: vid.rows,
+    parvaKolona: zaglavieNaKofata(vid.group),
+  }));
+
+  async function svali(format: FormatZaIzteglyane, kolonite: string[], vidRed: VidRed['klyuch'] | null) {
+    // Сървърът сглобява файла от същата справка: всички редове за периода по
+    // избрания вид ред, с подредбата от страницата.
     predayNaBrauzara(await svaliFayl('/api/reports/revenue/export', {
       preset: adres.period,
       from: adres.period === 'custom' ? adres.ot : null,
       to: adres.period === 'custom' ? adres.do : null,
       compare: adres.sravnenie,
-      group: danni?.group ?? (adres.grupa || null),
+      group: vidRed ?? danni?.group ?? (adres.grupa || null),
       sort: adres.podredba,
       desc: adres.posoka === 'desc',
       format,
@@ -310,6 +337,7 @@ export function AnaliziPrihodiPage() {
                 formatirai={evro}
                 pomosht={karta.pomosht}
                 cvyat={karta.cvyat}
+                bezSravnenie={bezSravnenie}
                 onIzberi={() =>
                   // Картата сменя графиката И подредбата на таблицата, от първа страница.
                   smeni({ pokazatel: karta.pokazatel, podredba: karta.pokazatel, posoka: 'desc', stranica: 1 }, false)}
@@ -346,9 +374,11 @@ export function AnaliziPrihodiPage() {
 
       <span className="anl-lenta__razdel" />
 
+      {/* Докато новият период пътува, на екрана са старите данни: прозорец,
+          отворен тогава, би казал броя на стария период, а свалил новия. */}
       <ButonIzteglyane
         ref={izteglyaneRef}
-        disabled={!danni}
+        disabled={!danni || spravka.isPlaceholderData}
         onClick={() => setProzorecOtvoren(true)}
       />
 
@@ -356,10 +386,7 @@ export function AnaliziPrihodiPage() {
         columns={SKRIVAEMI_KOLONI}
         view={izgled}
         onColumnToggle={smeniKolona}
-        onPageSizeChange={(pageSize) => {
-          setIzgled({ ...izgled, pageSize });
-          smeni({ stranica: 1 }, false);
-        }}
+        onPageSizeChange={smeniRedovete}
       />
     </div>
   );
@@ -395,6 +422,7 @@ export function AnaliziPrihodiPage() {
         pageSize={izgled.pageSize}
         total={podredeni.length}
         onPageChange={(nova) => smeni({ stranica: nova }, false)}
+        redoveNaStranica={{ onSmyana: smeniRedovete }}
         emptyTitle={spravka.isError ? 'Таблицата не се зареди' : 'Зареждане…'}
         emptyHint=""
         highlightKey={adres.podredba}
@@ -436,6 +464,9 @@ export function AnaliziPrihodiPage() {
             zadalzhitelna: kolona.key === 'date',
           }))}
           vidimi={koloni.map((kolona) => kolona.key)}
+          vidoveRed={vidoveRed}
+          // „От началото“ е по ден: файлът е за смятане; иначе — както на екрана.
+          podrazbiranVidRed={adres.period === 'all' ? 'day' : danni.group}
           onSvali={svali}
           onZatvori={() => {
             setProzorecOtvoren(false);

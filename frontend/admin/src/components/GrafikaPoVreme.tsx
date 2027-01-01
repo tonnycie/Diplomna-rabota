@@ -4,7 +4,9 @@ import {
   TAVAN_NA_TOCHKITE,
   deleniya,
   myastoNaProzorcheto,
+  parvaIvicaSNadpis,
   shirinaNaIvicata,
+  shirinaNaNadpisa,
   stapkaNaNadpisite,
 } from '../grafikaMashtab';
 import { tochkaVTekst } from '../periodVTekst';
@@ -160,7 +162,17 @@ export function GrafikaPoVreme<T extends TochkaNaGrafikata>({
   const x = (index: number) => index * ivica + ivica / 2;
 
   const sTochki = broyIvici <= TAVAN_NA_TOCHKITE;
-  const stapka = stapkaNaNadpisite(broyIvici, ivica, grupa === 'hour' ? 40 : 30);
+  const shirinaNaNadpis = shirinaNaNadpisa(grupa);
+  const stapka = stapkaNaNadpisite(broyIvici, ivica, shirinaNaNadpis);
+
+  // По месец надписът е широк: при тесни ивици (много месеци) първият и
+  // последният биха излезли от рамката, затова се пишат само целите. При ден,
+  // седмица и час надписите са както досега.
+  const parviNadpis = grupa === 'month' ? parvaIvicaSNadpis(ivica, shirinaNaNadpis) : 0;
+  const imaNadpis = (index: number) =>
+    index >= parviNadpis
+    && (index - parviNadpis) % stapka === 0
+    && (grupa !== 'month' || index * ivica + ivica / 2 + shirinaNaNadpis / 2 <= shirina);
   const osnovna = linii[0]?.tochki ?? [];
 
   function premesti(posoka: number) {
@@ -370,7 +382,7 @@ export function GrafikaPoVreme<T extends TochkaNaGrafikata>({
 
             {/* Надписите по оста X: колкото се побират без застъпване. */}
             {osnovna.map((tochka, index) =>
-              index % stapka === 0 ? (
+              imaNadpis(index) ? (
                 <text
                   key={`x-${tochka.start}-${tochka.hour ?? ''}`}
                   x={x(index)}

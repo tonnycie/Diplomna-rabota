@@ -15,6 +15,7 @@ export const NADPISI_NA_PERIODITE: Record<string, string> = {
   'last-quarter': 'Миналото тримесечие',
   year: 'Тази година',
   'last-year': 'Миналата година',
+  all: 'От началото',
   custom: 'Персонален',
 };
 
@@ -23,7 +24,11 @@ export const NADPISI_NA_SRAVNENIYATA: Record<string, string> = {
   year: 'Предходна година',
 };
 
-/** Двете колони от скрийншота, ред по ред: „Днес | Вчера“, „Тази седмица | Миналата седмица“… */
+/**
+ * Двете колони от скрийншота, ред по ред: „Днес | Вчера“, „Тази седмица |
+ * Миналата седмица“… Единадесетият, „От началото“, стои под десетте на
+ * цялата ширина.
+ */
 export const PODREDBA_NA_PERIODITE = [
   'today',
   'yesterday',
@@ -35,6 +40,7 @@ export const PODREDBA_NA_PERIODITE = [
   'last-quarter',
   'year',
   'last-year',
+  'all',
 ] as const;
 
 const KRATKI_MESECI = [
@@ -178,7 +184,8 @@ export function broyDni(ot: string, doKoga: string): number {
   ) + 1;
 }
 
-export const MAKS_DNI = 400;
+/** 10 години, като `ReportPeriod.MaksimalniDni` на сървъра. „От началото“ е без таван. */
+export const MAKS_DNI = 3660;
 
 /**
  * Защо „Обновяване“ е спряно в „Персонален“ — или `null`, ако не е. Празното
@@ -205,7 +212,7 @@ export function greshkaVPerioda(otTekst: string, doTekst: string, dnes: string):
   }
 
   if (broyDni(ot, doKoga) > MAKS_DNI) {
-    return `Избери период до ${MAKS_DNI} дни.`;
+    return 'Избери период до 10 години.';
   }
 
   return null;

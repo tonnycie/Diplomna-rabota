@@ -51,6 +51,28 @@ export function stapkaNaNadpisite(broyIvici: number, shirinaNaIvica: number, shi
 }
 
 /**
+ * Колко широк е надписът по оста X според групирането — за стъпката между
+ * надписите. По месец е „февр. 21“ (около 45 px при 11,5 px шрифт): с 30 px,
+ * както при дните, надписите се застъпват щом месеците са над ~20 („От
+ * началото“, 10 години — задача „Анализи → От началото“).
+ */
+export function shirinaNaNadpisa(grupa: string): number {
+  return grupa === 'hour' ? 40 : grupa === 'month' ? 52 : 30;
+}
+
+/**
+ * Първата ивица, чийто надпис (центриран под нея) се побира целият в
+ * рамката: при тесни ивици надписът на първата би излязъл вляво.
+ */
+export function parvaIvicaSNadpis(shirinaNaIvica: number, shirinaNaNadpis: number): number {
+  if (shirinaNaIvica <= 0) {
+    return 0;
+  }
+
+  return Math.max(0, Math.ceil((shirinaNaNadpis / 2 - shirinaNaIvica / 2) / shirinaNaIvica));
+}
+
+/**
  * Ширината на ивицата: побират ли се всички в рамката — разпънати по нея; не
  * се ли побират — най-тясната и графиката се превърта вътре в рамката си.
  */

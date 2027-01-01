@@ -3,11 +3,18 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../../api/client';
 import {
   FORMATI_ZA_IZTEGLYANE,
-  MAKS_REDOVE_ZA_PDF,
+  broyZaVida,
+  formatSledSmyanaNaVida,
   izborSlediVchitane,
+  nachalenVidRed,
   obobshtenieNaIzbora,
+  pdfZabranenZa,
+  tekstNaVidRed,
+  tekstZaZabranenPdf,
 } from './izteglyaneIzbor';
-import type { FormatZaIzteglyane, KolonaZaIzteglyane } from './izteglyaneIzbor';
+import type { FormatZaIzteglyane, KolonaZaIzteglyane, VidRed } from './izteglyaneIzbor';
+
+export type { VidRed } from './izteglyaneIzbor';
 
 import '../templates/FormPage.css';
 import './Analizi.css';
@@ -27,14 +34,21 @@ interface ProzorecZaIzteglyaneProps {
   potrebitel: string | undefined;
   /** „1–30 дек. 2026“. */
   periodTekst: string;
-  /** Всички редове за периода и филтъра — толкова влизат във файла. */
+  /** Всички редове за периода и филтъра — толкова влизат във файла, когато видове ред няма. */
   broyRedove: number;
   /** Колоните в реда на таблицата и с имената от нея. */
   koloni: readonly KolonaZaIzteglyane[];
   /** Ключовете на видимите сега колони. */
   vidimi: readonly string[];
-  /** Сваля файла; хвърля `ApiError` при отказ. */
-  onSvali: (format: FormatZaIzteglyane, koloni: string[]) => Promise<void>;
+  /**
+   * Позволените видове ред с броя им (Р276). Без тях („Продукти“) прозорецът е
+   * без избор на вид ред и броят е `broyRedove`.
+   */
+  vidoveRed?: readonly VidRed[];
+  /** Видът при отваряне: на екрана, а при „От началото“ — ден. Не се помни. */
+  podrazbiranVidRed?: VidRed['klyuch'];
+  /** Сваля файла; хвърля `ApiError` при отказ. `vidRed` е `null` без видове ред. */
+  onSvali: (format: FormatZaIzteglyane, koloni: string[], vidRed: VidRed['klyuch'] | null) => Promise<void>;
   /** Затваряне без или след сваляне — страницата връща фокуса на „Изтегляне“. */
   onZatvori: () => void;
 }
@@ -59,6 +73,8 @@ export function ProzorecZaIzteglyane({
   broyRedove,
   koloni,
   vidimi,
+  vidoveRed,
+  podrazbiranVidRed,
   onSvali,
   onZatvori,
 }: ProzorecZaIzteglyaneProps) {
@@ -66,7 +82,12 @@ export function ProzorecZaIzteglyane({
   const zaglavieRef = useRef<HTMLHeadingElement>(null);
   const vZayavka = useRef(false);
   const id = useId();
-  const pdfZabranen = broyRedove > MAKS_REDOVE_ZA_PDF;
+
+  // Видът на реда не се помни: всяко отваряне тръгва от подразбирането.
+  const [vidRed, setVidRed] = useState(() => nachalenVidRed(vidoveRed, podrazbiranVidRed));
+  const izbranVid = vidoveRed?.find((vid) => vid.klyuch === vidRed);
+  const broy = broyZaVida(vidoveRed, vidRed, broyRedove);
+  const pdfZabranen = pdfZabranenZa(broy);
 
   const [nachalen] = useState(() => {
     let zapis: string | null = null;
@@ -82,6 +103,13 @@ export function ProzorecZaIzteglyane({
 
   const [stapka, setStapka] = useState<1 | 2>(1);
   const [format, setFormat] = useState<FormatZaIzteglyane>(nachalen.format);
+
+  function smeniVida(klyuch: VidRed['klyuch']) {
+    setVidRed(klyuch);
+
+    // PDF се проверява по новия вид: над границата изборът става Excel.
+    setFormat((predi) => formatSledSmyanaNaVida(predi, broyZaVida(vidoveRed, klyuch, broyRedove)));
+  }
   const [izbrani, setIzbrani] = useState<string[]>(nachalen.koloni);
   const [zaet, setZaet] = useState(false);
   const [greshka, setGreshka] = useState<string | null>(null);
@@ -118,7 +146,7 @@ export function ProzorecZaIzteglyane({
     setGreshka(null);
 
     try {
-      await onSvali(format, izbrani);
+      await onSvali(format, izbrani, vidRed);
 
       try {
         if (potrebitel) {
@@ -191,40 +219,63 @@ export function ProzorecZaIzteglyane({
 
       <div className="izt__tyalo">
         {stapka === 1 ? (
-          <fieldset className="izt__formati">
-            <legend className="vizualno-skrito">Формат на файла</legend>
+          <>
+            <fieldset className="izt__formati">
+              <legend className="vizualno-skrito">Формат на файла</legend>
 
-            {FORMATI_ZA_IZTEGLYANE.map((kod) => {
-              const zabranen = kod === 'pdf' && pdfZabranen;
+              {FORMATI_ZA_IZTEGLYANE.map((kod) => {
+                const zabranen = kod === 'pdf' && pdfZabranen;
 
-              return (
-                <label
-                  key={kod}
-                  className={[
-                    'izt__format',
-                    format === kod ? 'izt__format--izbran' : '',
-                    zabranen ? 'izt__format--zabranen' : '',
-                  ].filter(Boolean).join(' ')}
-                >
-                  <input
-                    type="radio"
-                    name={`${id}-format`}
-                    value={kod}
-                    checked={format === kod}
-                    disabled={zabranen}
-                    aria-describedby={`${id}-${kod}-opisanie`}
-                    onChange={() => setFormat(kod)}
-                  />
-                  <span className="izt__format-ime">{OPISANIYA[kod].ime}</span>
-                  <span className="izt__format-opisanie" id={`${id}-${kod}-opisanie`}>
-                    {zabranen
-                      ? `PDF се прави до ${MAKS_REDOVE_ZA_PDF} реда, а тук са ${broyRedove}. Избери Excel или по-кратък период.`
-                      : OPISANIYA[kod].tekst}
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
+                return (
+                  <label
+                    key={kod}
+                    className={[
+                      'izt__format',
+                      format === kod ? 'izt__format--izbran' : '',
+                      zabranen ? 'izt__format--zabranen' : '',
+                    ].filter(Boolean).join(' ')}
+                  >
+                    <input
+                      type="radio"
+                      name={`${id}-format`}
+                      value={kod}
+                      checked={format === kod}
+                      disabled={zabranen}
+                      aria-describedby={`${id}-${kod}-opisanie`}
+                      onChange={() => setFormat(kod)}
+                    />
+                    <span className="izt__format-ime">{OPISANIYA[kod].ime}</span>
+                    <span className="izt__format-opisanie" id={`${id}-${kod}-opisanie`}>
+                      {zabranen ? tekstZaZabranenPdf(broy, vidoveRed !== undefined) : OPISANIYA[kod].tekst}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+
+            {/* Видът на реда във файла не следва графиката (Р276). */}
+            {vidoveRed && vidoveRed.length > 0 && (
+              <fieldset className="izt__vidove">
+                <legend className="izt__vidove-ime">Един ред е</legend>
+
+                {vidoveRed.map((vid) => (
+                  <label
+                    key={vid.klyuch}
+                    className={vid.klyuch === vidRed ? 'izt__vid izt__vid--izbran' : 'izt__vid'}
+                  >
+                    <input
+                      type="radio"
+                      name={`${id}-vid`}
+                      value={vid.klyuch}
+                      checked={vid.klyuch === vidRed}
+                      onChange={() => smeniVida(vid.klyuch)}
+                    />
+                    <span>{tekstNaVidRed(vid)}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+          </>
         ) : (
           <>
             <div className="izt__brzi">
@@ -258,7 +309,8 @@ export function ProzorecZaIzteglyane({
                     aria-describedby={kolona.zadalzhitelna ? `${id}-vinagi` : undefined}
                     onChange={(sabitie) => smeniKolona(kolona.klyuch, sabitie.target.checked)}
                   />
-                  <span>{kolona.ime}</span>
+                  {/* Първата колона се казва според вида на реда: „Дата“, „Седмица“… */}
+                  <span>{kolona.zadalzhitelna && izbranVid ? izbranVid.parvaKolona : kolona.ime}</span>
                   {kolona.zadalzhitelna && (
                     <small className="izt__vinagi" id={`${id}-vinagi`}>Винаги е във файла</small>
                   )}
@@ -270,8 +322,8 @@ export function ProzorecZaIzteglyane({
 
         <p className="izt__obobshtenie" aria-live="polite">
           {stapka === 1
-            ? `Във файла влизат всички ${broyRedove} ${broyRedove === 1 ? 'ред' : 'реда'} за ${periodTekst}, не само видимата страница, и ред „Общо“.`
-            : obobshtenieNaIzbora(format, broyRedove, izbrani.length, periodTekst)}
+            ? `Във файла влизат всички ${broy} ${broy === 1 ? 'ред' : 'реда'} за ${periodTekst}, не само видимата страница, и ред „Общо“.`
+            : obobshtenieNaIzbora(format, broy, izbrani.length, periodTekst)}
         </p>
 
         {greshka && (

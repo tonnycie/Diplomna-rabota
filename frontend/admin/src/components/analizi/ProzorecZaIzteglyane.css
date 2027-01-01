@@ -145,6 +145,55 @@
   line-height: 1.4;
 }
 
+/* --- Стъпка 1: видът на реда (задача „Анализи → От началото“, Етап 4) -------- */
+
+.izt__vidove {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.izt__vidove-ime {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.izt__vid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--card2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.izt__vid input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.izt__vid:has(input:focus-visible) {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 2px;
+}
+
+.izt__vid--izbran {
+  border-color: var(--ink);
+  background: var(--white);
+}
+
 /* --- Стъпка 2: колоните ------------------------------------------------------- */
 
 .izt__brzi {
@@ -222,6 +271,11 @@
 @media (max-width: 640px) {
   .izt__formati {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Изборите са един под друг, както форматите. */
+  .izt__vidove {
+    flex-direction: column;
   }
 
   .izt__glava,

@@ -320,6 +320,12 @@ export function AnaliziProduktiPage() {
     (kolona) => kolona.key === 'name' || izgled.columns[kolona.key] !== false,
   );
 
+  /** Редовете на страница — от трите точки и от долната лента: запомнят се и връщат на първа страница. */
+  function smeniRedovete(pageSize: number) {
+    setIzgled({ ...izgled, pageSize });
+    smeni({ stranica: 1 }, false);
+  }
+
   function smeniKolona(klyuch: string, vidima: boolean) {
     setIzgled({ ...izgled, columns: { ...izgled.columns, [klyuch]: vidima } });
 
@@ -359,22 +365,24 @@ export function AnaliziProduktiPage() {
   } else if (danni) {
     const karta = danni.cards[adres.pokazatel];
 
-    linii.push(
-      {
-        klyuch: 'period',
-        ime: `${NADPISI_NA_PERIODITE[adres.period]} (${obhvatVTekst(danni.period.from, danni.period.to)})`,
-        obshto: formatirai(adres.pokazatel, karta.value),
-        cvyat: 'var(--grafika-tekusht)',
-        tochki: danni.points,
-      },
-      {
+    linii.push({
+      klyuch: 'period',
+      ime: `${NADPISI_NA_PERIODITE[adres.period]} (${obhvatVTekst(danni.period.from, danni.period.to)})`,
+      obshto: formatirai(adres.pokazatel, karta.value),
+      cvyat: 'var(--grafika-tekusht)',
+      tochki: danni.points,
+    });
+
+    // Втората линия е само при сравнение: „От началото“ го няма (Р274).
+    if (danni.comparison) {
+      linii.push({
         klyuch: 'sravnenie',
         ime: `${NADPISI_NA_SRAVNENIYATA[adres.sravnenie]} (${obhvatVTekst(danni.comparison.from, danni.comparison.to)})`,
         obshto: formatirai(adres.pokazatel, karta.previous),
         cvyat: 'var(--grafika-sravnenie)',
         tochki: danni.comparisonPoints,
-      },
-    );
+      });
+    }
   }
 
   // --- Състоянията ------------------------------------------------------------------
@@ -466,7 +474,7 @@ export function AnaliziProduktiPage() {
         <GreshkaNaSpravka
           tekst={greshkaVTekst(obobshtenie.error, 'Картите и графиката не се заредиха.')}
           onPak={() => void obobshtenie.refetch()}
-          // Отказ за самия избор (бъдещ ден в изпратена връзка, над 400 дни):
+          // Отказ за самия избор (бъдещ ден в изпратена връзка, над 10 години):
           // без отговор полето за период няма „днес“ и не се отваря, затова
           // изходът е тук.
           onPodrazbirane={
@@ -493,6 +501,7 @@ export function AnaliziProduktiPage() {
                 izbrana={adres.pokazatel === pokazatel}
                 formatirai={(stoynost) => formatirai(pokazatel, stoynost)}
                 pomosht={pokazatel === 'net' ? 'Без ДДС и доставка, след отстъпките.' : undefined}
+                bezSravnenie={danni?.comparison === null}
                 onIzberi={() =>
                   // Картата сменя графиката И подредбата на таблицата.
                   smeni({ pokazatel, podredba: pokazatel, posoka: 'desc', stranica: 1 }, false)}
@@ -560,9 +569,11 @@ export function AnaliziProduktiPage() {
         </button>
       )}
 
+      {/* Докато новият избор пътува (която и да е от двете заявки), на екрана
+          са старите данни: прозорецът би казал стария брой, а свалил новия. */}
       <ButonIzteglyane
         ref={izteglyaneRef}
-        disabled={!stranica || !danni}
+        disabled={!stranica || !danni || obobshtenie.isPlaceholderData || tablica.isPlaceholderData}
         onClick={() => setProzorecOtvoren(true)}
       />
 
@@ -570,10 +581,7 @@ export function AnaliziProduktiPage() {
         columns={SKRIVAEMI_KOLONI}
         view={izgled}
         onColumnToggle={smeniKolona}
-        onPageSizeChange={(pageSize) => {
-          setIzgled({ ...izgled, pageSize });
-          smeni({ stranica: 1 }, false);
-        }}
+        onPageSizeChange={smeniRedovete}
       />
     </div>
   );
@@ -638,6 +646,7 @@ export function AnaliziProduktiPage() {
         pageSize={izgled.pageSize}
         total={stranica?.total ?? 0}
         onPageChange={(nova) => smeni({ stranica: nova }, false)}
+        redoveNaStranica={{ onSmyana: smeniRedovete }}
         emptyTitle={
           stranica === undefined
             ? tablica.isError ? 'Таблицата не се зареди' : 'Зареждане…'

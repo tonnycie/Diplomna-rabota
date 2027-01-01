@@ -41,7 +41,8 @@ export interface ProductSeries {
 export interface ProductReportSummary {
   today: string;
   period: ReportRange;
-  comparison: ReportRange;
+  /** `null` при „От началото“: сравнение няма, `comparisonPoints` е празен. */
+  comparison: ReportRange | null;
   group: 'hour' | 'day' | 'week' | 'month';
   allowedGroups: ('hour' | 'day' | 'week' | 'month')[];
   cards: { items: ReportCard; net: ReportCard; orders: ReportCard };
@@ -128,10 +129,17 @@ export interface RevenueTotals {
   total: number;
 }
 
+/** Позволен вид ред за файла и колко реда ще има — прозорецът не смята. */
+export interface ReportFileGroup {
+  group: 'hour' | 'day' | 'week' | 'month';
+  rows: number;
+}
+
 export interface RevenueReportSummary {
   today: string;
   period: ReportRange;
-  comparison: ReportRange;
+  /** `null` при „От началото“: сравнение няма, `comparisonPoints` е празен. */
+  comparison: ReportRange | null;
   group: 'hour' | 'day' | 'week' | 'month';
   allowedGroups: ('hour' | 'day' | 'week' | 'month')[];
   cards: {
@@ -147,6 +155,8 @@ export interface RevenueReportSummary {
   points: RevenuePoint[];
   comparisonPoints: RevenuePoint[];
   totals: RevenueTotals;
+  /** Видовете ред за файла с броя им; не следват графиката (Р276). */
+  fileGroups: ReportFileGroup[];
 }
 
 /** Картите, графиката и таблицата наведнъж. */

@@ -26,6 +26,9 @@ export const PERIODI = [
   'last-quarter',
   'year',
   'last-year',
+  // „От началото“: без сравнение, но `sravnenie` остава в адреса и важи
+  // отново, щом се избере друг период.
+  'all',
   'custom',
 ] as const;
 

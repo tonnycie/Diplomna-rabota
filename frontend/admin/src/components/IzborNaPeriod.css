@@ -1,7 +1,8 @@
 /*
   „Избери дата“ в „Анализи“ (задача „Анализи“, Етап 4). Подредбата е по
   образеца: поле на два реда, панел под него с два таба, десет периода в две
-  колони, „Сравнение с“ и „Обновяване“. Цветовете са нашите токени.
+  колони и „От началото“ под тях, „Сравнение с“ и „Обновяване“. Цветовете са
+  нашите токени.
 */
 
 .izbor-period {
@@ -163,8 +164,29 @@
   border-right: 0;
 }
 
-.izbor-period__opciya:hover {
+/* „От началото“: единадесетият, под десетте, на цялата ширина на двете колони. */
+.izbor-period__opciya--cyal-red {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+
+.izbor-period__opciya:hover:not(:disabled) {
   color: var(--ink);
+}
+
+/* Сравнението при „От началото“: неактивно, изборът се вижда, но приглушен. */
+.izbor-period__opciya:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.izbor-period__bez-sravnenie {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line2);
+  color: var(--ink2);
+  font-size: 12.5px;
 }
 
 .izbor-period__opciya--izbrana {

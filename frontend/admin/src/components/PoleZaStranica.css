@@ -1,0 +1,21 @@
+/* Полето за номер на страница (Р174), общо за `Stranicirane` и долната лента
+   в „Анализи“. Класовете са старите, за да изглежда буква по буква същото. */
+
+.stran__forma {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stran__pole {
+  width: 48px;
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  text-align: center;
+}

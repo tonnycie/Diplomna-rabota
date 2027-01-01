@@ -239,6 +239,40 @@ a.tabl__butone {
   text-decoration: none;
 }
 
+/* --- Долната лента в „Анализи“ (Р278): поле за страница и „Редове на страница“.
+   На тесен екран частите се пренасят на нов ред; нищо не излиза встрани. */
+
+.tabl__butoni--s-pole {
+  flex-wrap: wrap;
+}
+
+.tabl__stranica,
+.tabl__redove {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tabl__redove select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.tabl__redove select:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
 .tabl__vrazka {
   color: inherit;
   text-decoration: underline;

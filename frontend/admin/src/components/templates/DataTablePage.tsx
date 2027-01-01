@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { opciiZaRedove } from '../../izgledNaTablica';
+import { PoleZaStranica } from '../PoleZaStranica';
 import { Stranicirane } from '../Stranicirane';
 import './DataTablePage.css';
 
@@ -88,6 +90,13 @@ interface DataTablePageProps<T> {
 
   /** Сборен ред под редовете, на цялата ширина. Без него таблицата е както досега. */
   summaryRow?: ReactNode;
+
+  /**
+   * Долната лента с поле за номер на страница и „Редове на страница“ (Р278,
+   * само в „Анализи“). Броят е `pageSize`, смяната го праща тук. Без него
+   * лентата е буква по буква както досега.
+   */
+  redoveNaStranica?: { onSmyana: (broy: number) => void };
 }
 
 export function DataTablePage<T>({
@@ -122,6 +131,7 @@ export function DataTablePage<T>({
   emptyHint = 'Промени филтрите или добави първия запис.',
   highlightKey,
   summaryRow,
+  redoveNaStranica,
 }: DataTablePageProps<T>) {
   const allRef = useRef<HTMLInputElement>(null);
 
@@ -143,6 +153,29 @@ export function DataTablePage<T>({
   function toggleAll() {
     onSelectedChange?.(allSelected ? [] : visibleIds);
   }
+
+  // Двата бутона са еднакви в старата и в новата долна лента.
+  const nazad = (
+    <button
+      type="button"
+      className="tabl__butone"
+      disabled={page <= 1}
+      onClick={() => onPageChange(page - 1)}
+    >
+      Назад
+    </button>
+  );
+
+  const napred = (
+    <button
+      type="button"
+      className="tabl__butone"
+      disabled={page >= pages}
+      onClick={() => onPageChange(page + 1)}
+    >
+      Напред
+    </button>
+  );
 
   function toggleOne(id: string) {
     onSelectedChange?.(
@@ -327,29 +360,43 @@ export function DataTablePage<T>({
           Показани {from}–{to} от {total}
         </span>
 
-        <div className="tabl__butoni">
-          <button
-            type="button"
-            className="tabl__butone"
-            disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
-          >
-            Назад
-          </button>
+        {redoveNaStranica ? (
+          <>
+            {/* „Назад“ · „Страница [1] от 2“ · „Напред“: номерът се пише (Р278). */}
+            <div className="tabl__butoni tabl__butoni--s-pole">
+              {nazad}
 
-          <span className="tabl__broyach">
-            Страница {page} от {pages}
-          </span>
+              <span className="tabl__stranica">
+                <span aria-hidden="true">Страница</span>
+                <PoleZaStranica page={page} pages={pages} onPageChange={onPageChange} />
+              </span>
 
-          <button
-            type="button"
-            className="tabl__butone"
-            disabled={page >= pages}
-            onClick={() => onPageChange(page + 1)}
-          >
-            Напред
-          </button>
-        </div>
+              {napred}
+            </div>
+
+            <label className="tabl__redove">
+              <span>Редове на страница</span>
+              <select
+                value={pageSize}
+                onChange={(event) => redoveNaStranica.onSmyana(Number(event.target.value))}
+              >
+                {opciiZaRedove(pageSize).map((broy) => (
+                  <option key={broy} value={broy}>{broy}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : (
+          <div className="tabl__butoni">
+            {nazad}
+
+            <span className="tabl__broyach">
+              Страница {page} от {pages}
+            </span>
+
+            {napred}
+          </div>
+        )}
       </footer>
     </section>
   );
