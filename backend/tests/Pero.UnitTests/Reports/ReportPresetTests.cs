@@ -115,12 +115,52 @@ public class ReportPresetTests
     {
         var dnes = D("30.12.2026");
 
-        foreach (var kod in ReportPreset.Vsichki.Where(kod => kod != ReportPreset.Personalen))
+        foreach (var kod in ReportPreset.Vsichki.Where(kod => kod is not (ReportPreset.Personalen or ReportPreset.OtNachaloto)))
         {
             var period = ReportPreset.Obhvat(kod, dnes)!.Value;
 
             Assert.True(period.Ot <= period.Do, kod);
             Assert.True(period.Do <= dnes, kod);
         }
+    }
+
+    // --- „От началото“ (задача „Анализи → От началото“, Етап 1) -----------------
+
+    /// <summary>
+    /// От деня на първата поръчка до днес. Без поръчки, или с първа поръчка след
+    /// днес (часовникът на сървъра е назад), периодът е само днешният ден.
+    /// </summary>
+    [Theory]
+    [InlineData("02.12.2020", "31.12.2026", "02.12.2020", "31.12.2026", 2221)]
+    [InlineData(null, "31.12.2026", "31.12.2026", "31.12.2026", 1)]
+    [InlineData("05.01.2027", "31.12.2026", "31.12.2026", "31.12.2026", 1)]
+    [InlineData("31.12.2026", "31.12.2026", "31.12.2026", "31.12.2026", 1)]
+    public void Ot_nachaloto_e_ot_parvata_porachka_do_dnes(
+        string? parva,
+        string dnes,
+        string ot,
+        string doKoga,
+        int dni)
+    {
+        var period = ReportPreset.NachaloDoDnes(parva is null ? null : D(parva), D(dnes));
+
+        Assert.Equal(new Period(D(ot), D(doKoga)), period);
+        Assert.Equal(dni, period.Dni);
+    }
+
+    /// <summary>
+    /// „От началото“ е познат код, стои преди „Персонален“ и няма готов период:
+    /// като при `custom`, отговорът иска данни.
+    /// </summary>
+    [Fact]
+    public void Ot_nachaloto_e_poznat_kod_bez_gotov_period()
+    {
+        Assert.Equal("all", ReportPreset.OtNachaloto);
+        Assert.True(ReportPreset.Poznat("all"));
+        Assert.Null(ReportPreset.Obhvat(ReportPreset.OtNachaloto, D("31.12.2026")));
+        Assert.Equal(
+            [ReportPreset.OtNachaloto, ReportPreset.Personalen],
+            ReportPreset.Vsichki.TakeLast(2));
+        Assert.Equal(12, ReportPreset.Vsichki.Length);
     }
 }

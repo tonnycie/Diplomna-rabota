@@ -182,4 +182,62 @@ public class ReportPointsTests
         Assert.Equal(0, tochki[3].Broyki);
         Assert.Equal(2, tochki[4].Broyki);
     }
+
+    // --- Видът на реда във файла (задача „Анализи → От началото“, Етап 2) ------
+
+    /// <summary>
+    /// За файла видът на реда не зависи от графиката: един ден е по час или по
+    /// ден, всичко друго — по ден, седмица или месец, и при 10 години.
+    /// </summary>
+    [Theory]
+    [InlineData(1, "hour,day")]
+    [InlineData(2, "day,week,month")]
+    [InlineData(30, "day,week,month")]
+    [InlineData(731, "day,week,month")]
+    [InlineData(3660, "day,week,month")]
+    public void Razreshenite_za_fayla(int dni, string razresheni)
+    {
+        Assert.Equal(razresheni.Split(','), ReportGroups.RazresheniZaFayl(dni));
+    }
+
+    [Theory]
+    [InlineData(2020, 1, 1, 2021, 12, 31, "day", 731)]
+    [InlineData(2020, 1, 1, 2021, 12, 31, "week", 105)]
+    [InlineData(2020, 1, 1, 2021, 12, 31, "month", 24)]
+    [InlineData(2021, 12, 1, 2021, 12, 30, "day", 30)]
+    [InlineData(2021, 12, 1, 2021, 12, 30, "week", 5)]
+    [InlineData(2021, 12, 1, 2021, 12, 30, "month", 1)]
+    [InlineData(2021, 12, 10, 2021, 12, 10, "hour", 24)]
+    [InlineData(2021, 12, 10, 2021, 12, 10, "day", 1)]
+    public void Kolko_kofi_bez_da_gi_stroi(int g1, int m1, int d1, int g2, int m2, int d2, string grupirane, int broy)
+    {
+        var period = new Period(new DateOnly(g1, m1, d1), new DateOnly(g2, m2, d2));
+
+        Assert.Equal(broy, ReportPoints.KolkoKofi(period, grupirane));
+        Assert.Equal(broy, ReportPoints.Postroy(period, grupirane, []).Count);
+    }
+
+    /// <summary>
+    /// Броят е броят на построените точки — за 1000 случайни периода до 10
+    /// години (фиксирано семе) и за всеки вид ред.
+    /// </summary>
+    [Fact]
+    public void Kolko_kofi_e_kolkoto_postroy_za_sluchayni_periodi()
+    {
+        var sluchaen = new Random(20261231);
+        var parvi = new DateOnly(2015, 1, 1).DayNumber;
+
+        for (var i = 0; i < 1000; i++)
+        {
+            var ot = DateOnly.FromDayNumber(parvi + sluchaen.Next(0, 4400));
+            var period = new Period(ot, ot.AddDays(sluchaen.Next(0, ReportPeriod.MaksimalniDni)));
+
+            foreach (var grupirane in ReportGroups.Vsichki)
+            {
+                Assert.True(
+                    ReportPoints.Postroy(period, grupirane, []).Count == ReportPoints.KolkoKofi(period, grupirane),
+                    $"{period.Ot}–{period.Do}, {grupirane}");
+            }
+        }
+    }
 }

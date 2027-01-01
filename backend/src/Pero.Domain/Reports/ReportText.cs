@@ -107,6 +107,15 @@ public static class ReportText
         _ => "Дата",
     };
 
+    /// <summary>Видът на реда с една дума: „час“, „ден“, „седмица“, „месец“ — за отказа на файла.</summary>
+    public static string VidRed(string grupirane) => grupirane switch
+    {
+        ReportGroups.Chas => "час",
+        ReportGrouping.Sedmica => "седмица",
+        ReportGrouping.Mesec => "месец",
+        _ => "ден",
+    };
+
     /// <summary>„1 ден“, „30 дни“ — броят и думата с правилното единствено число.</summary>
     public static string Broy(long broy, string edno, string mnogo) =>
         $"{Chislo(broy)} {(broy == 1 ? edno : mnogo)}";

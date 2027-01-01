@@ -56,6 +56,14 @@ public static class ReportPreset
 
     public const string MinalataGodina = "last-year";
 
+    /// <summary>
+    /// „От началото“ (задача „Анализи → От началото“, решение 1): от деня на
+    /// първата поръчка до днес. Готов период няма — началото е в базата, затова
+    /// го дава <see cref="NachaloDoDnes"/>. Сравнение няма: преди първата поръчка
+    /// няма нищо.
+    /// </summary>
+    public const string OtNachaloto = "all";
+
     /// <summary>Избраните дати. Единственият код, който иска „от“ и „до“.</summary>
     public const string Personalen = "custom";
 
@@ -73,6 +81,7 @@ public static class ReportPreset
         MinalotoTrimesechie,
         Godina,
         MinalataGodina,
+        OtNachaloto,
         Personalen,
     ];
 
@@ -80,8 +89,20 @@ public static class ReportPreset
         kod is not null && Vsichki.Contains(kod, StringComparer.Ordinal);
 
     /// <summary>
-    /// Готовият период към днешния ден. За `custom` и за непознат код няма
-    /// отговор: там датите идват от човека.
+    /// „От началото“: от деня на първата поръчка до днес. Без поръчки — само
+    /// днешният ден, за да има страницата период с нули, а не грешка. Първа
+    /// поръчка след днес (часовникът на сървъра е назад) също дава само днес:
+    /// период, който завършва преди да е започнал, не съществува.
+    /// </summary>
+    /// <param name="parvaPorachka">Българският ден на първата поръчка, ако има такава.</param>
+    public static Period NachaloDoDnes(DateOnly? parvaPorachka, DateOnly dnes) =>
+        parvaPorachka is { } den && den <= dnes
+            ? new Period(den, dnes)
+            : new Period(dnes, dnes);
+
+    /// <summary>
+    /// Готовият период към днешния ден. За `custom`, `all` и за непознат код
+    /// няма отговор: там датите идват от човека или от базата.
     /// </summary>
     public static Period? Obhvat(string kod, DateOnly dnes)
     {

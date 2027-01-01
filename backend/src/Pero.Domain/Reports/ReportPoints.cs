@@ -45,6 +45,16 @@ public static class ReportGroups
         poiskano is not null && Razresheni(dni).Contains(poiskano, StringComparer.Ordinal)
             ? poiskano
             : PoPodrazbirane(dni);
+
+    /// <summary>
+    /// Видовете ред за файла (задача „Анализи → От началото“, решение 4). Не
+    /// следват графиката: файлът е за смятане, не за гледане, и цялата история
+    /// по дни е нормално искане. Един ден е по час или по ден.
+    /// </summary>
+    public static IReadOnlyList<string> RazresheniZaFayl(int dni) =>
+        dni <= 1
+            ? [Chas, ReportGrouping.Den]
+            : [ReportGrouping.Den, ReportGrouping.Sedmica, ReportGrouping.Mesec];
 }
 
 /// <summary>Един ред от поръчка, сведен до онова, което графиката иска.</summary>
@@ -86,6 +96,31 @@ public static class ReportPoints
         string grupirane,
         IEnumerable<ReportLine> redove) =>
         Kofi(period, grupirane, redove, red => red.Moment, Tochka);
+
+    /// <summary>
+    /// Колко кофи (реда) ще има — без да се строят: прозорецът „Изтегляне“ казва
+    /// броя за всеки вид ред, а 10 години по дни са 3660 точки. Същото правило
+    /// като <see cref="Kofi{TRed, TTochka}"/>: по час винаги 24, непознатото е
+    /// по ден, краищата се изрязват, но кофата пак е една.
+    /// </summary>
+    public static int KolkoKofi(Period period, string grupirane)
+    {
+        if (grupirane == ReportGroups.Chas)
+        {
+            return 24;
+        }
+
+        var vid = ReportGrouping.Poznato(grupirane) ? grupirane : ReportGrouping.Den;
+        var parva = ReportPeriod.Kofa(period.Ot, vid);
+        var posledna = ReportPeriod.Kofa(period.Do, vid);
+
+        return vid switch
+        {
+            ReportGrouping.Sedmica => ((posledna.DayNumber - parva.DayNumber) / 7) + 1,
+            ReportGrouping.Mesec => ((posledna.Year - parva.Year) * 12) + posledna.Month - parva.Month + 1,
+            _ => period.Dni,
+        };
+    }
 
     /// <summary>
     /// Обхождането на кофите — едно за всички справки (задача „Анализи →

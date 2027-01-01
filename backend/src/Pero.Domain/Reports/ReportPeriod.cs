@@ -48,8 +48,13 @@ public static class ReportPeriod
 
     public const int PoPodrazbirane = 30;
 
-    /// <summary>Таван: по-дълъг период прави графиката нечетима, а заявката — бавна.</summary>
-    public const int MaksimalniDni = 400;
+    /// <summary>
+    /// Таван за „Персонален“: 10 години (10 × 366 дни, задача „Анализи → От
+    /// началото“, решение 3). Над година графиката е по седмица или месец, а
+    /// файлът — по избрания вид ред, затова дългият период вече не е шум.
+    /// „От началото“ е без таван: то е цялата история, колкото и да е дълга.
+    /// </summary>
+    public const int MaksimalniDni = 3660;
 
     public static bool PoznatBroyDni(int dni) => dni >= 1 && dni <= MaksimalniDni;
 
