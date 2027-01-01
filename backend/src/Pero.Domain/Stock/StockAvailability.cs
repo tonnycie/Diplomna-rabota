@@ -117,4 +117,40 @@ public static class StockAvailability
 
         return PodPraga(fakti) ? StockState.Low : StockState.InStock;
     }
+
+    /// <summary>
+    /// Състоянието на целия продукт по вариантите му — кутията „Наличност“ и
+    /// „Анализи → Вариации“. Изчерпан е, когато нищо не може да се купи; на
+    /// привършване, щом поне един вариант е под прага си. Без варианти —
+    /// изчерпан: нищо не може да се купи.
+    /// </summary>
+    public static string SastoyanieNaProdukta(IReadOnlyCollection<StockFacts> varianti)
+    {
+        if (!varianti.Any(MozheDaSeKupi))
+        {
+            return StockState.OutOfStock;
+        }
+
+        return varianti.Any(PodPraga) ? StockState.Low : StockState.InStock;
+    }
+
+    /// <summary>
+    /// Кои от вариантите в употреба се броят за целия продукт — в кутията
+    /// „Наличност“ и в „Анализи“: единственият се брои и изключен (табът
+    /// „Инвентар“ показва точно него), а от няколко — активните.
+    /// </summary>
+    public static IReadOnlyList<T> Broeni<T>(IReadOnlyList<T> vUpotreba, Func<T, bool> aktiven) =>
+        vUpotreba.Count == 1 ? vUpotreba : vUpotreba.Where(aktiven).ToList();
+
+    /// <summary>
+    /// Бройката на продукта за същите варианти като <see cref="SastoyanieNaProdukta"/>:
+    /// сборът на следените. Без следен вариант — „Не се следи“; без броени
+    /// варианти — „следи се“ с нула, както кутията „Наличност“.
+    /// </summary>
+    public static (bool Sledi, int Broy) BroykaNaProdukta(IReadOnlyCollection<StockFacts> broeni)
+    {
+        var sledeni = broeni.Where(variant => variant.TrackStock).ToList();
+
+        return (sledeni.Count > 0 || broeni.Count == 0, sledeni.Sum(variant => variant.Stock));
+    }
 }

@@ -72,8 +72,9 @@ public static class RevenueOrders
 
     /// <summary>
     /// Средната поръчка. Отделно от деленето на място, защото нула поръчки
-    /// е редовно състояние за тих ден, а не особен случай за гледане.
+    /// е редовно състояние за тих ден, а не особен случай за гледане. Правилото
+    /// е общото на средните в „Анализи“ (`ReportAverage`), с два знака.
     /// </summary>
     public static decimal Sredna(decimal oborot, int porachki) =>
-        porachki <= 0 ? 0m : Math.Round(oborot / porachki, 2, MidpointRounding.AwayFromZero);
+        ReportAverage.Smetni(oborot, porachki, ReportAverage.ZnaciZaPari).Pokazana;
 }
