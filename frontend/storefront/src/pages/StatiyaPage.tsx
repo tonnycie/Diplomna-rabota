@@ -76,9 +76,13 @@ function Stranica({ statiya, slug }: { statiya: Statiya; slug: string }) {
   const adres = `${window.location.origin}${statiya.url}`;
   const kategoriya = statiya.categories[0];
 
+  // „Широк“ шаблон: една колона, без лентата — `LentaNaBloga` не се рисува и
+  // заявка към `/api/blog/sidebar` не тръгва. Стандартният е както преди.
+  const shiroka = statiya.template === 'Wide';
+
   return (
     <>
-      <div className="wrap statiya-glava">
+      <div className={shiroka ? 'wrap statiya-glava statiya-glava--shiroka' : 'wrap statiya-glava'}>
         <nav aria-label="Навигационна пътека">
           <ol className="trohi">
             <li>
@@ -139,7 +143,10 @@ function Stranica({ statiya, slug }: { statiya: Statiya; slug: string }) {
         </div>
       </div>
 
-      <main className="wrap blog-izgled blog-izgled--statiya" id="sadarzhanie">
+      <main
+        className={shiroka ? 'wrap blog-izgled blog-izgled--statiya blog-izgled--shiroka' : 'wrap blog-izgled blog-izgled--statiya'}
+        id="sadarzhanie"
+      >
         <article className="blog-izgled__glavno statiya">
           {statiya.image && (
             <figure className="statiya__snimka">
@@ -208,13 +215,17 @@ function Stranica({ statiya, slug }: { statiya: Statiya; slug: string }) {
           )}
         </article>
 
-        <aside className="blog-izgled__gore" aria-label="Блогът">
-          <LentaNaBloga chast="gore" />
-        </aside>
+        {!shiroka && (
+          <>
+            <aside className="blog-izgled__gore" aria-label="Блогът">
+              <LentaNaBloga chast="gore" />
+            </aside>
 
-        <aside className="blog-izgled__dolu" aria-label="Най-нови статии">
-          <LentaNaBloga chast="dolu" />
-        </aside>
+            <aside className="blog-izgled__dolu" aria-label="Най-нови статии">
+              <LentaNaBloga chast="dolu" />
+            </aside>
+          </>
+        )}
       </main>
     </>
   );

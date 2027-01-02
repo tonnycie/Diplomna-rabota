@@ -79,6 +79,8 @@ export interface Statiya {
   commentsEnabled: boolean;
   commentsCount: number;
   related: KartaNaStatiya[];
+  /** „Wide“ — без лентата на блога и без заявката за нея (довършване, Етап 3). */
+  template: 'Standard' | 'Wide';
 }
 
 /** Броят на страница: 6, 12 или 24 (`BlogLimits.ListPageSizes`); по подразбиране 6. */
