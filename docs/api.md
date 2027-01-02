@@ -3270,21 +3270,30 @@ totals  { coupons, orders, returned, amount }
 | Заявка | |
 | --- | --- |
 | `GET /api/blog/posts?status=&search=&page=&pageSize=` | `PagedResult<BlogPostRow>`: `id · title · slug · status · authorName · categories[] · tags[] · approvedComments · pendingComments · totalComments · publishedAt? · scheduledFor? · updatedAt` (`totalComments` — всички, и в спама и кошчето: толкова падат при „Изтриване завинаги“). Кошчето — само при `status=Trashed`; най-новите отгоре по `publishedAt ?? createdAt`; търсене по заглавие |
-| `GET /api/blog/posts/counts` | `all` (без кошчето) · `published` · `drafts` · `pendingReview` · `scheduled` · `trashed` |
-| `GET /api/blog/posts/{id}` | `BlogPostDetail`: + `contentHtml · authorId · featuredImage { id, alt }? · categoryIds · tagIds · commentsEnabled · createdAt · serverNow` |
-| `POST /api/blog/posts` | 201. `title · slug? · contentHtml? · categoryIds[] · tagIds[] · featuredImageMediaAssetId? · authorId? · commentsEnabled · publish` |
-| `PUT /api/blog/posts/{id}` | същото без `publish` |
-| `POST /api/blog/posts/{id}/status` | `{ status, scheduledFor? }` — `Draft`, `PendingReview`, `Published`, `Scheduled` |
+| `GET /api/blog/posts/counts` | `all` (без кошчето, с личните) · `published` · `drafts` · `pendingReview` · `scheduled` · `trashed` · `private` |
+| `GET /api/blog/posts/{id}` | `BlogPostDetail`: + `contentHtml · authorId · featuredImage { id, alt }? · categoryIds · tagIds · commentsEnabled · createdAt · serverNow · template` |
+| `POST /api/blog/posts` | 201. `title · slug? · contentHtml? · categoryIds[] · tagIds[] · featuredImageMediaAssetId? · authorId? · commentsEnabled · publish · template?` — `template` е `Standard` или `Wide`; липсващ е `Standard`, непознат — 400 по поле `Template` |
+| `PUT /api/blog/posts/{id}` | същото без `publish`; липсващ `template` не сменя записания |
+| `POST /api/blog/posts/{id}/status` | `{ status, scheduledFor? }` — `Draft`, `PendingReview`, `Published`, `Scheduled`, `Private` |
 | `POST /api/blog/posts/trash` · `restore` · `delete` | `{ ids }` → `{ succeeded, skipped[{ id, name, reason }] }`; `delete` само от кошчето |
 | `GET /api/blog/authors` | активните с `policy.content`, `{ id, name }` |
 | `GET /api/blog/product-cards?ids=` | `{ id, name, imageMediaAssetId, price, visible }` — картичката в редактора |
 
 Правила: съдържанието минава през `HtmlSanitizer.CleanBlog` (договорът в
-`Claude outputs/blog/` и `HtmlSanitizerBlogDogovorTests`). Празно кратко име —
+`Claude outputs/blog/` и `HtmlSanitizerBlogDogovorTests`; новите блокове на
+довършването — снимка с размер и място `figure.snimka.snimka--50.snimka--sreda`,
+таблица `table.tablitsa`, „Въпрос с отговор“ `details.razgavane` — в
+`HtmlSanitizerBlogNoviBlokoveTests`). Празно кратко име —
 от заглавието, заето — `-2`, `-3`; написано на ръка и заето — 409. Смяна на
 краткото име при статия с `publishedAt` записва 301 (`blog_post.slug_changed`).
 `publishedAt` се слага при първото публикуване и не се мести; всяка смяна на
 статус освен насрочването чисти `scheduledFor`; върнатата от кошчето е чернова.
+„Лична“ (`Private`, довършването, Р306) се вижда само в панела: приема се от
+всеки статус освен кошчето, чисти `scheduledFor`, не пипа `publishedAt`; към
+„Публична“ и „Насрочена“ се минава както от чернова. В магазина я няма никъде —
+адресът ѝ е 404, а ако някога е била публикувана — 410, и за влязъл служител.
+Шаблонът (`template`, Р307): „Стандартен“ (с лентата на блога) и „Широк“ (без
+нея); старите статии са „Стандартен“ (миграция M0038).
 `PublishScheduledBlogPostsJob` (Hangfire, всяка минута) публикува узрелите.
 Списъкът — 2 заявки при всеки брой редове.
 
@@ -3305,13 +3314,15 @@ description? · parentId?` (родител — само категориите, 
 | --- | --- |
 | `GET /api/blog/articles?search=&kategoriya=&etiket=&page=&pageSize=` | `PagedResult`: `title · url · excerpt · readingMinutes · image { id, alt }? · authorName · publishedAt · category { name, slug }? · commentsCount`. Само публикуваните, най-новите отгоре; `pageSize` 6 (подразбиране), 12 или 24 — друго е 400; търсене по заглавие и имената на категориите и етикетите; категорията хваща и подкатегориите; непознат филтър — празен списък |
 | `GET /api/blog/sidebar` | `categories[{ name, slug, depth, postsCount }]` (само с публикувани в тях или под тях; броят — всяка статия веднъж) · `latest[5] { title, url, publishedAt }` |
-| `GET /api/blog/articles/{slug}` | `title · url · contentHtml · contents[{ id, text, level }] · readingMinutes · image { id, alt, caption }? · authorName · publishedAt? · updatedAt? · isPublished · categories[] · tags[] · commentsEnabled · commentsCount · related[до 3]`. Публикувана и чернова се отварят; свалената — 410 `blog.article_withdrawn`; останалото — 404 `blog.article_not_found` |
+| `GET /api/blog/articles/{slug}` | `title · url · contentHtml · contents[{ id, text, level }] · readingMinutes · image { id, alt, caption }? · authorName · publishedAt? · updatedAt? · isPublished · categories[] · tags[] · commentsEnabled · commentsCount · related[до 3] · template`. Публикувана и чернова се отварят; свалената (и личната, някога публикувана) — 410 `blog.article_withdrawn`; останалото — 404 `blog.article_not_found`. При `template: "Wide"` витрината не пита `/api/blog/sidebar`, а сървърната страница не чете и не рисува лентата |
 | `GET /api/blog/articles/{slug}/comments?page=` | одобрените, по 20 горни от най-новия: `id · authorName · isShop · body · createdAt · replies[]` (одобрените, от най-стария) |
 | `POST /api/blog/articles/{slug}/comments` | с вход и с лимит `ratelimit.comment` (5 на 10 минути по адрес). `{ body, parentId?, name? }` → 201 `{ status: "Pending" }` |
 
 `contentHtml` е готов (`BlogContent.ZaMagazina`): без „Прочети повече“, с
 картичките на продуктите (текущата цена; непубликуваният продукт изчезва), с
-връзка към видеото, която работи и без JavaScript, и с `id` на `h2`/`h3`
+връзка към видеото, която работи и без JavaScript, с всяка таблица в обвивка
+`<div class="tablitsa-obvivka" role="region" aria-label="Таблица" tabindex="0">`
+(в базата я няма) и с `id` на `h2`/`h3`
 (`r-` + краткото име на текста, при повторение `-2`, `-3`). `authorName` е
 пълното име, а без него името на магазина. `updatedAt` е `null`, когато денят
 (по София) е същият като публикуването. `commentsCount` е едно число навсякъде:

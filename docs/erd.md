@@ -808,13 +808,17 @@ SEO; групата е симетрична и се показва като ре
 | `Title` | `nvarchar(200)` | |
 | `Slug` | `nvarchar(200)` | **уникален**; адресът е `/blog/{slug}` |
 | `ContentHtml` | `nvarchar(max)` | минал през `HtmlSanitizer.CleanBlog` (до 200 000 знака) |
-| `Status` | `nvarchar(16)` | `Draft`, `PendingReview`, `Scheduled`, `Published`, `Trashed` |
+| `Status` | `nvarchar(16)` | `Draft`, `PendingReview`, `Scheduled`, `Published`, `Trashed`, `Private` („Лична“ — само в панела, Р306; без миграция: колоната е низ) |
 | `PublishedAt` | `datetimeoffset?` | при първото публикуване; не се мести (Р294) |
 | `ScheduledFor` | `datetimeoffset?` | само при `Scheduled` |
 | `AuthorId` | `uniqueidentifier` | към `Users`, `Restrict` — автор с публикации не се трие (Р300) |
 | `FeaturedImageMediaAssetId` | `uniqueidentifier?` | картинката на публикацията; файлът в употреба не се трие (`MediaUsageLookup`) |
 | `CommentsEnabled` | `bit` | „Разреши коментари“ |
+| `Template` | `nvarchar(16)` | `Standard` или `Wide` (Р307); `NOT NULL`, подразбиране `'Standard'` — така старите статии са „Стандартен“ (M0038) |
 | `CreatedAt`, `UpdatedAt` | `datetimeoffset`, `datetimeoffset?` | |
+
+Миграция `M0038_BlogShablon` (довършването): само колоната `Template`; таблици,
+индекси и ключове — същите.
 
 Индекси: `Slug` (уникален), `(Status, PublishedAt)` — списъкът в магазина,
 `(Status, ScheduledFor)` — задачата за насрочените, `FeaturedImageMediaAssetId`.
