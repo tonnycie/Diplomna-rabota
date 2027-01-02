@@ -22,6 +22,9 @@ public class UrlRedirect
     public const string ReasonTagSlug = "tag.slug_changed";
     public const string ReasonProductSlug = "product.slug_changed";
 
+    /// <summary>Сменено кратко име на публикация, която някога е била навън (задача „Блог“).</summary>
+    public const string ReasonBlogPostSlug = "blog_post.slug_changed";
+
     /// <summary>
     /// Ред, въведен от човек (Етап 6.5). Различава се от останалите,
     /// защото само той не може да бъде възстановен от другаде: случайно

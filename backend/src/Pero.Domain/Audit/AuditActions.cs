@@ -181,6 +181,22 @@ public static class AuditActions
     /// </summary>
     public const string ReportExported = "report.exported";
 
+    /// <summary>
+    /// Коментарите на блога (задача „Блог“, 6.1): всяка смяна на състояние,
+    /// всяко изтриване и всеки отговор от панела е изричен ред — ид, публикация,
+    /// преди и след. Без текста и без името: дневникът не пази чужди думи.
+    ///
+    /// Не са в <see cref="Explicit"/>: пространството е на ентитито
+    /// („blog_comment“, като „role.*“ при ролите), а `Explicit` е за
+    /// пространствата без ентити. Панелът ги показва по имената си
+    /// (`api/audit.ts`).
+    /// </summary>
+    public const string BlogCommentStatusChanged = "blog_comment.status_changed";
+
+    public const string BlogCommentDeleted = "blog_comment.deleted";
+
+    public const string BlogCommentReplied = "blog_comment.replied";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
