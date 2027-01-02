@@ -1,0 +1,111 @@
+/* Блогът в панела (задача „Блог“, Етап 4). Страниците ползват класовете на
+   продуктите; тук е само своето. */
+
+/* Дребният надпис в клетка: „Публикувана“ над датата, статусът до заглавието. */
+.blog-drebno {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+/* Картинката на публикацията в страничната колона: цялата е бутон „смени“. */
+.blog-kartinka {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--cream);
+  cursor: pointer;
+}
+
+.blog-kartinka img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+}
+
+.blog-kartinka:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* „+ Добави нова категория“ и „+ Добави нов етикет“: малка форма под отметките. */
+.blog-nov-termin {
+  display: grid;
+  gap: 6px;
+}
+
+.blog-nov-termin .forma__etiket {
+  margin: 0;
+}
+
+/* Колоната „Име“ в „Категории“ и „Етикети“: описанието е кратко, на един ред. */
+.blog-termin-opisanie {
+  color: var(--ink2);
+}
+
+/* Прозорецът за категория и етикет: четири полета, без празно място отдолу. */
+.blog-termin-prozorec {
+  height: auto;
+  max-height: 92vh;
+}
+
+/* Редът със състоянията и търсенето: на тесен екран търсенето минава под табовете. */
+.blog-red {
+  flex-wrap: wrap;
+}
+
+.blog-red__tarsene {
+  flex: 0 1 280px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .blog-red__tarsene {
+    flex-basis: 100%;
+  }
+}
+
+/* --- „Коментари“ (Етап 6) -------------------------------------------------- */
+
+.blog-avtor {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Знакът на магазина: тъмен, отделен от името (6.2). */
+.blog-znak-magazin {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Чист текст: новите редове остават. */
+.blog-komentar-tekst {
+  display: block;
+  max-width: 60ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.blog-otgovor {
+  display: grid;
+  gap: 6px;
+  max-width: 560px;
+  margin-top: 10px;
+}
+
+.blog-otgovor__butoni {
+  display: flex;
+  gap: 8px;
+}

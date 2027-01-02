@@ -70,7 +70,7 @@ export function MenyuGrupa({ group, items, onSelect, pod = false }: MenyuGrupaPr
           aria-current={vatre && !otvorena ? 'true' : undefined}
           onClick={() => setOtvorena(true)}
         >
-          <EtiketVMenyuto item={group} />
+          <EtiketVMenyuto item={group} sgnata={!otvorena} />
         </Link>
 
         <button

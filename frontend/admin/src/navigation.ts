@@ -24,6 +24,12 @@ export interface NavItem {
 
   /** Иконка вляво от името (Р185). */
   icon?: NavIcon;
+
+  /**
+   * Брой до името (задача „Блог“, 6.3): чакащите коментари. При сгъната група
+   * броят на детето стои до името на групата. Нула не се показва.
+   */
+  broyach?: 'komentari';
   /** Подменю (Р171). Самият запис остава връзка. */
   children?: NavItem[];
 }
@@ -37,6 +43,20 @@ export interface NavItem {
  */
 export const NAVIGATION: NavItem[] = [
   { path: '/', label: 'Табло', policy: POLICIES.staff },
+  // Блогът (задача „Блог“, решение 1): веднага под „Табло“. Само „съдържание“
+  // (решение 2) — управителят не вижда групата и получава 403 от сървъра.
+  {
+    path: '/publikacii',
+    label: 'Блог публикации',
+    policy: POLICIES.content,
+    children: [
+      { path: '/publikacii', label: 'Всички', policy: POLICIES.content },
+      { path: '/publikacii/nova', label: 'Добавяне на публикация', policy: POLICIES.content },
+      { path: '/publikacii/kategorii', label: 'Категории', policy: POLICIES.content },
+      { path: '/publikacii/etiketi', label: 'Етикети', policy: POLICIES.content },
+      { path: '/publikacii/komentari', label: 'Коментари', policy: POLICIES.content, broyach: 'komentari' },
+    ],
+  },
   // Всичко, което описва продукта, е под него (Р171): категориите, свойствата,
   // етикетите и марките нямат смисъл без предмета, към който сочат.
   {
@@ -131,7 +151,6 @@ export const NAVIGATION: NavItem[] = [
   },
 
   { path: '/klienti', label: 'Клиенти', policy: POLICIES.orders },
-  { path: '/sadarzhanie', label: 'Съдържание', policy: POLICIES.content },
 
   // Групата „Потребители“ (решение 1): като в WordPress — всички профили,
   // добавянето, ролите и собственият профил на едно място.

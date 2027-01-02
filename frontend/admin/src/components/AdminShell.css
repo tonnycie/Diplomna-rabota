@@ -60,6 +60,22 @@
   gap: 10px;
 }
 
+/* Броят на чакащите коментари до записа (задача „Блог“, 6.3). */
+.shell__broy {
+  flex: none;
+  min-width: 20px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  /* Тъмното злато: бялото върху --gold е под 4,5:1 за дребен текст. */
+  background: var(--gold-dark);
+  color: var(--white);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
 .shell__etiket svg {
   flex: none;
 

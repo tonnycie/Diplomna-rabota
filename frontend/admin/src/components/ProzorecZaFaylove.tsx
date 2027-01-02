@@ -40,16 +40,27 @@ import './ProzorecZaFaylove.css';
  * `spin360` е секцията „360° изглед“: множествен избор като галерията, но
  * качванията оттук отиват във физическата папка за 360 (отделна опашка).
  */
-export type KontekstNaProzoreca = 'glavna' | 'galeriya' | 'redaktor' | 'spin360';
+export type KontekstNaProzoreca =
+  | 'glavna'
+  | 'galeriya'
+  | 'redaktor'
+  | 'spin360'
+  // Задача „Блог“: картинката на публикацията и блокът „Галерия“ в статията —
+  // без продуктовите подробности (роля, alt за продукта).
+  | 'statiya'
+  | 'galeriyaStatiya';
 
 const ZAGLAVIYA: Record<KontekstNaProzoreca, string> = {
   glavna: 'Изображение за продукт',
   galeriya: 'Добавяне на изображение към галерията на продукта',
   redaktor: 'Избери файл',
   spin360: 'Добави продукти за 360 градусов изглед',
+  statiya: 'Картинка на публикацията',
+  galeriyaStatiya: 'Снимки за галерията',
 };
 
 const DOKUMENT_NE_E_SNIMKA = 'Документ не може да бъде изображение на продукт.';
+const DOKUMENT_NE_E_KARTINKA = 'Документ не може да бъде картинка на публикацията.';
 
 const PAGE_SIZE = 24;
 
@@ -119,7 +130,7 @@ export function ProzorecZaFaylove({
   /** Плочката, чиито подробности се виждат: последно избраната. */
   const [poslednata, setPoslednata] = useState<string | null>(null);
 
-  const mnozhestven = kontekst === 'galeriya' || kontekst === 'spin360';
+  const mnozhestven = kontekst === 'galeriya' || kontekst === 'spin360' || kontekst === 'galeriyaStatiya';
 
   // Качванията от 360 поп-ъпа са в отделна опашка: тя носи флага `spin` към
   // сървъра и не бива да се смесва с качванията от другите контексти.
@@ -513,6 +524,32 @@ export function ProzorecZaFaylove({
             onClick={() => izbranRed && onVmakni?.(izbranRed)}
           >
             Вмъкни в текста
+          </button>
+        )}
+
+        {kontekst === 'statiya' && izbranRed && eDokument(izbranRed) && (
+          <p className="pz-faylove__belezhka">{DOKUMENT_NE_E_KARTINKA}</p>
+        )}
+
+        {kontekst === 'statiya' && (
+          <button
+            type="button"
+            className="forma__but forma__but--glaven"
+            disabled={!izbranRed || eDokument(izbranRed)}
+            onClick={() => izbranRed && onGlavna?.(izbranRed.id)}
+          >
+            Задаване на картинка
+          </button>
+        )}
+
+        {kontekst === 'galeriyaStatiya' && (
+          <button
+            type="button"
+            className="forma__but forma__but--glaven"
+            disabled={izbrani.length === 0}
+            onClick={() => onDobavi?.(izbrani)}
+          >
+            Добави избраните ({izbrani.length})
           </button>
         )}
       </footer>

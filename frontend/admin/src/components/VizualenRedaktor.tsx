@@ -20,14 +20,24 @@ import {
   vidNaIzbranoto,
   vTsitat,
 } from './redaktor/dokument';
-import { chistoPostavyane, naRedove, otRedaktora, vRedaktora } from './redaktor/html';
+import { BlokoveVStatiyata } from './redaktor/BlokoveVStatiyata';
+import {
+  chistoPostavyane,
+  chistoPostavyaneZaStatiya,
+  naRedove,
+  otRedaktora,
+  vRedaktora,
+} from './redaktor/html';
 import { KutiyaVrazka } from './redaktor/KutiyaVrazka';
 import { KutiyaZnatsi } from './redaktor/KutiyaZnatsi';
 import { Palitra } from './redaktor/Palitra';
 import { ProzorcheVrazka, useVrazkaPodMishkata } from './redaktor/ProzorcheVrazka';
 import { RAZSHIRENIYA } from './redaktor/razshireniya';
+import { RAZSHIRENIYA_STATIYA } from './redaktor/statiya';
+import '@shared/styles/statiya.css';
 import './templates/FormPage.css';
 import './VizualenRedaktor.css';
+import './redaktor/Statiya.css';
 
 interface ToolbarButton {
   key: string;
@@ -174,6 +184,9 @@ const CYAL_EKRAN: ToolbarButton = {
 
 const VIDOVE = ['Параграф', ...[1, 2, 3, 4, 5, 6].map((nivo) => `Заглавие ${nivo}`)];
 
+/** В статията „Заглавие 1“ го няма: заглавие 1 е заглавието на самата статия. */
+const VIDOVE_NA_STATIYATA = VIDOVE.map((ime, nivo) => ({ ime, nivo })).filter(({ nivo }) => nivo !== 1);
+
 /** Какво показват лентата и редовете под полето за сегашния избор. */
 function sastoyanieNa(editor: Editor) {
   const { state } = editor;
@@ -233,6 +246,11 @@ interface VizualenRedaktorProps {
   tall?: boolean;
   /** Чете се при отварянето. */
   editable?: boolean;
+  /**
+   * `statiya` е редакторът на блога (задача „Блог“): същият, надграден с блокове.
+   * Подразбирането е описанията на продукта — без нов бутон, възел и изход.
+   */
+  rezhim?: 'produkt' | 'statiya';
 }
 
 /**
@@ -246,7 +264,9 @@ export function VizualenRedaktor({
   onChange,
   tall = false,
   editable = true,
+  rezhim = 'produkt',
 }: VizualenRedaktorProps) {
+  const statiya = rezhim === 'statiya';
   /** Написаното в „Код“; `null`, докато е отворен визуалният. */
   const [kod, setKod] = useState<string | null>(null);
   const [tsyalEkran, setTsyalEkran] = useState(false);
@@ -257,7 +277,7 @@ export function VizualenRedaktor({
   // Веднъж, при отварянето: оттам нататък текстът е у TipTap, а нов обект при
   // всяко рисуване би го настройвал наново на всеки знак.
   const [nachalo] = useState(() => ({
-    content: vRedaktora(value),
+    content: vRedaktora(value, statiya),
     parseOptions: { preserveWhitespace: true } as const,
     editable,
     editorProps: {
@@ -267,7 +287,7 @@ export function VizualenRedaktor({
         'aria-label': label,
         class: 'viz-redaktor__pole tekst-html',
       },
-      transformPastedHTML: chistoPostavyane,
+      transformPastedHTML: statiya ? chistoPostavyaneZaStatiya : chistoPostavyane,
 
       // Лентата е залепена отгоре: без това редът, в който се пише, остава под нея.
       scrollThreshold: { top: 56, right: 0, bottom: 0, left: 0 },
@@ -278,7 +298,7 @@ export function VizualenRedaktor({
 
   const editor = useEditor({
     ...nachalo,
-    extensions: RAZSHIRENIYA,
+    extensions: statiya ? RAZSHIRENIYA_STATIYA : RAZSHIRENIYA,
     shouldRerenderOnTransaction: false,
 
     // Върнатото към записаното е непипнато: низът от сървъра се различава, макар
@@ -287,7 +307,7 @@ export function VizualenRedaktor({
       onChange(ednakvi(state.doc, zapisan) ? saved : otRedaktora(editor.getHTML())),
   });
 
-  const zapisan = useMemo(() => razcheti(saved, editor.schema), [saved, editor]);
+  const zapisan = useMemo(() => razcheti(saved, editor.schema, statiya), [saved, editor, statiya]);
   const { vid, cvyat, pat, dumi, pressed, idle } = useEditorState({
     editor,
     selector: ({ editor: sega }) => sastoyanieNa(sega),
@@ -373,7 +393,7 @@ export function VizualenRedaktor({
 
   /** Написаното в „Код“ минава през редактора: оттам не излиза нищо непознато. */
   function otKoda(tekst: string) {
-    const novo = razcheti(tekst, editor.schema);
+    const novo = razcheti(tekst, editor.schema, statiya);
 
     setKod(tekst);
 
@@ -463,6 +483,7 @@ export function VizualenRedaktor({
   const klasove = [
     'viz-redaktor',
     tall && 'viz-redaktor--visok',
+    statiya && 'viz-redaktor--statiya',
     tsyalEkran && 'viz-redaktor--tsyal',
   ];
 
@@ -511,11 +532,17 @@ export function VizualenRedaktor({
                 {/* Избрани са различни видове. Без този ред менюто показва
                     първия и същият не може да се избере за всички. */}
                 <option value="" hidden />
-                {VIDOVE.map((ime, nivo) => (
-                  <option key={ime} value={nivo}>
-                    {ime}
-                  </option>
-                ))}
+                {statiya
+                  ? VIDOVE_NA_STATIYATA.map(({ ime, nivo }) => (
+                      <option key={ime} value={nivo}>
+                        {ime}
+                      </option>
+                    ))
+                  : VIDOVE.map((ime, nivo) => (
+                      <option key={ime} value={nivo}>
+                        {ime}
+                      </option>
+                    ))}
               </select>
               {butoni(PREDI_CVETA)}
               <Palitra
@@ -547,6 +574,10 @@ export function VizualenRedaktor({
           onMouseOver={vrazka.nadTeksta}
           onMouseLeave={vrazka.izvan}
         />
+        {/* Само в статията (3.3): „+“ и лентичките до текущия блок. */}
+        {statiya && kod === null && (
+          <BlokoveVStatiyata editor={editor} editable={editable} onSnimka={() => setFaylove(true)} />
+        )}
         {vrazka.posochena && (
           <ProzorcheVrazka
             link={vrazka.posochena}

@@ -271,6 +271,39 @@ export function PopapZaAnaliza({ mnogo, izbrani, maks, onPick, onLoadAll, onClos
   );
 }
 
+interface PopapZaVmakvaneProps {
+  onPick: (produkt: ProductListItem) => void;
+  onClose: () => void;
+}
+
+/**
+ * Блокът „Продукт“ в статията (задача „Блог“, 3.2): търсене по име, клик избира
+ * един продукт и затваря. Цената и видимостта после се четат от продукта.
+ */
+export function PopapZaVmakvane({ onPick, onClose }: PopapZaVmakvaneProps) {
+  return (
+    <Popap
+      title="Вмъкни продукт"
+      showTitle
+      sort="name"
+      desc={false}
+      onClose={onClose}
+      renderRow={(red) => (
+        <button
+          type="button"
+          className="tars-prod__red"
+          onClick={(sabitie) => {
+            onPick(red);
+            sabitie.currentTarget.closest('dialog')?.close();
+          }}
+        >
+          <Red red={red} />
+        </button>
+      )}
+    />
+  );
+}
+
 interface PopapProps {
   title: string;
   /** Заглавието се и вижда: при избор трябва да се знае към кой от списъците. */

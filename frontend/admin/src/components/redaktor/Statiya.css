@@ -1,0 +1,282 @@
+/* Редакторът на статията (задача „Блог“, Етап 3): само в панела. Видът на
+   самите блокове е в `@shared/styles/statiya.css`, общ с магазина. */
+
+/* Полето расте със статията, вместо да се превърта вътре в себе си: лентичките
+   стоят до блоковете, а лентата с бутоните остава залепена горе. */
+.viz-redaktor--statiya .viz-redaktor__ramka {
+  position: relative;
+}
+
+.viz-redaktor--statiya .viz-redaktor__pole {
+  min-height: 480px;
+  max-height: none;
+  padding-top: 40px;
+  overflow: visible;
+}
+
+/* Под реда с колони е неговата лентичка. */
+.viz-redaktor--statiya .viz-redaktor__pole .koloni {
+  margin-bottom: 48px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+
+.viz-redaktor--statiya .viz-redaktor__pole .kolona {
+  min-height: 2lh;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--card2);
+}
+
+.viz-redaktor--statiya .viz-redaktor__pole .blok--izbran,
+.viz-redaktor--statiya .viz-redaktor__pole .ProseMirror-selectednode {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
+/* --- Слоят с лентичките --- */
+
+.blokove {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.blokove__lenta {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: 0 2px 8px rgb(20 20 19 / 12%);
+  pointer-events: auto;
+  transform: translateY(-100%);
+}
+
+.blokove__lenta--red {
+  transform: none;
+}
+
+.blokove__but {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.blokove__but:hover:not(:disabled),
+.blokove__but[aria-expanded='true'] {
+  background: var(--cream);
+}
+
+.blokove__but:focus-visible,
+.blokove__tochka:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.blokove__but:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+.blokove__but--shirok {
+  padding: 0 6px;
+}
+
+.blokove__belezhka {
+  position: absolute;
+  right: 12px;
+  bottom: 44px;
+  margin: 0;
+  color: var(--error);
+  font-size: 13px;
+}
+
+.blokove__belezhka:empty {
+  display: none;
+}
+
+/* --- Менюто „+“ --- */
+
+/* Менюто и прозорците са в горния слой, но `pointer-events` на слоя се наследява:
+   без това кликът минава през тях към текста отдолу. */
+.blokove__menyu,
+.blokove dialog {
+  pointer-events: auto;
+}
+
+.blokove__menyu {
+  position: fixed;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  width: 220px;
+  max-height: min(440px, calc(100vh - 12px));
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: 0 6px 20px rgb(20 20 19 / 16%);
+}
+
+.blokove__tochka {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.blokove__tochka:hover,
+.blokove__tochka:focus {
+  background: var(--cream);
+}
+
+/* --- Блоковете в полето --- */
+
+.viz-redaktor__pole .blok-nadpis {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 13px;
+}
+
+.viz-redaktor__pole .blok-nadpis:focus {
+  border-bottom-color: var(--ink);
+  outline: none;
+}
+
+.viz-redaktor__pole .blok-vrazka {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.viz-redaktor__pole .blok-vrazka:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+.viz-redaktor__pole p.buton .blok-vrazka {
+  margin-left: 12px;
+}
+
+.blok-galeriya__kadar {
+  position: relative;
+  display: block;
+}
+
+.blok-galeriya__mahni {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.blok-galeriya__mahni:disabled {
+  background: var(--line);
+  cursor: default;
+}
+
+.viz-redaktor__pole .produkt-blok__karta {
+  position: relative;
+}
+
+.blok-produkt__bez-snimka {
+  grid-row: span 3;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  background: var(--cream);
+}
+
+.blok-produkt__belezhka {
+  grid-column: 2;
+  color: var(--error);
+  font-size: 13px;
+}
+
+.blok-produkt__sastoyanie {
+  display: block;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.blok-produkt__sastoyanie--greshka {
+  color: var(--error);
+}
+
+/* --- Изборът на колони --- */
+
+.blok-koloni__izbor {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.blok-koloni__vid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.blok-koloni__vid:hover,
+.blok-koloni__vid[aria-pressed='true'] {
+  border-color: var(--ink);
+}

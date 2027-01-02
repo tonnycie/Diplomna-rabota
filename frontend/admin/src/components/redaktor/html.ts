@@ -62,9 +62,14 @@ export function kamHex(cvyat: string): string | null {
 
 const MARKER = '<div data-poveche=""></div>';
 
-/** ProseMirror не вижда коментари, затова маркерът влиза в редактора като елемент. */
-export function vRedaktora(html: string): string {
-  return html.replace(/<!--\s*more\s*-->/g, MARKER);
+/**
+ * ProseMirror не вижда коментари, затова маркерът влиза в редактора като елемент.
+ * В статията заглавие 1 е самото заглавие на статията: `h1` от „Код“ се чете като `h2`.
+ */
+export function vRedaktora(html: string, statiya = false): string {
+  const sMarker = html.replace(/<!--\s*more\s*-->/g, MARKER);
+
+  return statiya ? sMarker.replace(/<(\/?)h1(?=[\s>/])/gi, '<$1h2') : sMarker;
 }
 
 /**
@@ -102,6 +107,47 @@ export function chistoPostavyane(html: string): string {
 
   const { body } = new DOMParser().parseFromString(html, 'text/html');
 
+  chistiStilovete(body);
+
+  return body.innerHTML;
+}
+
+/**
+ * Поставянето в статията: като в описанието, а отгоре — без чужди `class` и
+ * `data-*`, от които редакторът би познал блок (колони, видео, продукт), и с
+ * `h1` като `h2`. Копираното от наш редактор си пази блоковете.
+ */
+export function chistoPostavyaneZaStatiya(html: string): string {
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+
+  for (const zaglavie of body.querySelectorAll('h1')) {
+    const h2 = body.ownerDocument.createElement('h2');
+
+    h2.append(...zaglavie.childNodes);
+
+    for (const { name, value } of zaglavie.attributes) {
+      h2.setAttribute(name, value);
+    }
+
+    zaglavie.replaceWith(h2);
+  }
+
+  if (!html.includes('data-pm-slice')) {
+    chistiStilovete(body);
+
+    for (const element of body.querySelectorAll('*')) {
+      for (const { name } of [...element.attributes]) {
+        if (name === 'class' || name.startsWith('data-')) {
+          element.removeAttribute(name);
+        }
+      }
+    }
+  }
+
+  return body.innerHTML;
+}
+
+function chistiStilovete(body: HTMLElement) {
   // Таблицата не се пази. Без интервала „Тегло“ и „20 г“ от съседни клетки се слепват.
   for (const kletka of body.querySelectorAll('td, th')) {
     kletka.append(' ');
@@ -124,13 +170,12 @@ export function chistoPostavyane(html: string): string {
       element.style.setProperty(ime, stoynost);
     }
   }
-
-  return body.innerHTML;
 }
 
 /**
  * Само за таба „Код“: всеки блок е на свой ред. Точката губи своя `<p>`, но само
- * когато в нея няма друго: точка с вложен списък остава цяла.
+ * когато в нея няма друго: точка с вложен списък остава цяла. Блоковете на
+ * статията (`div`, `figure`) също са на свой ред; в описанията на продукта ги няма.
  */
 export function naRedove(html: string): string {
   return html
@@ -139,5 +184,6 @@ export function naRedove(html: string): string {
       /(<\/(?:p|h[1-6]|ul|ol|li|blockquote)>|<hr ?\/?>|<img[^>]*>|<!--more-->|<(?:ul|ol|blockquote)>)(?!\n|<\/li>)/g,
       '$1\n',
     )
+    .replace(/(<div[^>]*>(?!<\/div>)|<\/div>|<\/figure>)(?!\n)/g, '$1\n')
     .trim();
 }

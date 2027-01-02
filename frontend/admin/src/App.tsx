@@ -144,6 +144,21 @@ const AnaliziKategoriiPage = lazy(() =>
 const AnaliziKodovePage = lazy(() =>
   import('./pages/AnaliziKodovePage').then((modul) => ({ default: modul.AnaliziKodovePage })),
 );
+const BlogPublikaciiPage = lazy(() =>
+  import('./pages/BlogPublikaciiPage').then((modul) => ({ default: modul.BlogPublikaciiPage })),
+);
+const BlogPublikaciya = lazy(() =>
+  import('./pages/BlogPublikaciya').then((modul) => ({ default: modul.BlogPublikaciya })),
+);
+const BlogKategoriiPage = lazy(() =>
+  import('./pages/BlogTerminiPage').then((modul) => ({ default: modul.BlogKategoriiPage })),
+);
+const BlogKomentariPage = lazy(() =>
+  import('./pages/BlogKomentariPage').then((modul) => ({ default: modul.BlogKomentariPage })),
+);
+const BlogEtiketiPage = lazy(() =>
+  import('./pages/BlogTerminiPage').then((modul) => ({ default: modul.BlogEtiketiPage })),
+);
 
 /** Временни страници — пълнят се в следващите етапи. */
 function Placeholder({ title }: { title: string }) {
@@ -178,6 +193,60 @@ const router = createBrowserRouter([
     element: <AdminShell />,
     children: [
       { index: true, element: <Placeholder title="Табло" /> },
+
+      // Блогът (задача „Блог“, Етап 4). Всичко е под „съдържание“ (решение 2).
+      // Четирите постоянни адреса стоят ПРЕДИ publikacii/:id, иначе „nova“ и
+      // „kategorii“ се четат като ид на публикация.
+      {
+        path: 'publikacii',
+        element: (
+          <ProtectedRoute policy={POLICIES.content}>
+            <BlogPublikaciiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // Ключът: този маршрут и publikacii/:id рисуват един компонент на едно
+        // място (Р171) — различният ключ започва страницата наново.
+        path: 'publikacii/nova',
+        element: (
+          <ProtectedRoute policy={POLICIES.content}>
+            <BlogPublikaciya key="nova" isNew />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'publikacii/kategorii',
+        element: (
+          <ProtectedRoute policy={POLICIES.content}>
+            <BlogKategoriiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'publikacii/etiketi',
+        element: (
+          <ProtectedRoute policy={POLICIES.content}>
+            <BlogEtiketiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'publikacii/komentari',
+        element: (
+          <ProtectedRoute policy={POLICIES.content}>
+            <BlogKomentariPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'publikacii/:id',
+        element: (
+          <ProtectedRoute policy={POLICIES.content}>
+            <BlogPublikaciya />
+          </ProtectedRoute>
+        ),
+      },
 
       {
         path: 'produkti',
@@ -556,14 +625,6 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute policy={POLICIES.orders}>
             <Placeholder title="Клиенти" />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'sadarzhanie',
-        element: (
-          <ProtectedRoute policy={POLICIES.content}>
-            <Placeholder title="Съдържание" />
           </ProtectedRoute>
         ),
       },
