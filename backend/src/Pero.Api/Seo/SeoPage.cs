@@ -72,4 +72,19 @@ public class SeoPage
     /// и тогава страницата води само към каталога.
     /// </summary>
     public IReadOnlyList<CatalogCard> Alternatives { get; init; } = [];
+
+    /// <summary>
+    /// `/blog` (5.2): статиите, лентата и филтрите. Същото правило като при
+    /// <see cref="Catalog"/>: Razor и React четат от една услуга.
+    /// </summary>
+    public BlogListView? BlogList { get; init; }
+
+    /// <summary>Статията (5.2): готовият HTML е същият, който получава React.</summary>
+    public BlogArticleView? BlogArticle { get; init; }
+
+    /// <summary>
+    /// Пътят напред под заглавието, когато страницата няма съдържание —
+    /// свалената статия (410) води към блога, не към празно тяло.
+    /// </summary>
+    public PageBreadcrumb? ReturnLink { get; init; }
 }

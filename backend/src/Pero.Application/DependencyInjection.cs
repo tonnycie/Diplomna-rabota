@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Audit;
 using Pero.Application.Auth;
+using Pero.Application.Blog;
 using Pero.Application.Catalog;
 using Pero.Application.Media;
 using Pero.Application.Seo;
@@ -107,6 +108,13 @@ public static class DependencyInjection
         // Писмата от екрана „Маркетинг“ и PDF товарителницата (задача „Поръчки“).
         services.AddScoped<IMarketingEmailService, MarketingEmailService>();
         services.AddScoped<IWaybillService, WaybillService>();
+
+        // Блогът (задача „Блог“): панелът, магазинът и коментарите.
+        services.AddScoped<IBlogPostService, BlogPostService>();
+        services.AddScoped<IBlogArticleService, BlogArticleService>();
+        services.AddScoped<IBlogCommentService, BlogCommentService>();
+        services.AddScoped<IBlogCategoryService, BlogCategoryService>();
+        services.AddScoped<IBlogTagService, BlogTagService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

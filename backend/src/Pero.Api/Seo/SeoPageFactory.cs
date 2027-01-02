@@ -43,6 +43,7 @@ public class SeoPageFactory
         string? intro = null,
         CatalogListPage? katalog = null,
         ProductPage? produkt = null,
+        BlogArticleView? statiya = null,
         CancellationToken cancellationToken = default)
     {
         var adres = new PageAddress(Proizhod(request), request.Path, Parametri(request));
@@ -69,6 +70,77 @@ public class SeoPageFactory
             JsonLd = Razmetka(nastroyki, meta, Proizhod(request), katalog, produkt),
             Catalog = katalog,
             Product = produkt,
+            BlogArticle = statiya,
+        };
+    }
+
+    /// <summary>
+    /// `/blog` (5.2). Няма шаблон в SEO настройките: заглавието е „Блог — {име на
+    /// магазина}“, `robots` е по общото правило (филтрираният списък е
+    /// `noindex, follow`), каноничният адрес задържа само страницата.
+    /// </summary>
+    public async Task<SeoPage> BlogAsync(
+        HttpRequest request,
+        BlogListView blog,
+        CancellationToken cancellationToken = default)
+    {
+        var nastroyki = await _seo.GetAsync(cancellationToken);
+        var proizhod = Proizhod(request);
+        var parametri = Parametri(request);
+        var kanonichen = string.IsNullOrWhiteSpace(nastroyki.Site.CanonicalOrigin)
+            ? proizhod
+            : nastroyki.Site.CanonicalOrigin;
+
+        var meta = new PageMeta(
+            "Blog",
+            null,
+            "Блог",
+            $"Блог — {nastroyki.Site.Name}",
+            blog.Intro,
+            CanonicalUrl.Palen(kanonichen, request.Path, parametri),
+            MetaRobots.Reshi(new SeoRobotsFacts(
+                true,
+                CanonicalUrl.Filtriran(parametri),
+                nastroyki.IndexDrafts,
+                nastroyki.IndexFiltered)),
+            true,
+            [new PageBreadcrumb("Начало", "/"), new PageBreadcrumb("Блог", PublicPaths.Blog)]);
+
+        return new SeoPage
+        {
+            Title = meta.Title,
+            Description = meta.Description,
+            CanonicalUrl = meta.CanonicalUrl,
+            SiteName = nastroyki.Site.Name,
+            Heading = meta.Name,
+            Intro = blog.Intro,
+            Robots = meta.Robots,
+            Breadcrumbs = meta.Breadcrumbs,
+            JsonLd = Razmetka(nastroyki, meta, proizhod),
+            BlogList = blog,
+        };
+    }
+
+    /// <summary>
+    /// Свалената статия (5.2): придружава 410 като при продукта (Р79) — статусът
+    /// е за търсачката, връзката към блога е за човека.
+    /// </summary>
+    public async Task<SeoPage> SvalenaStatiyaAsync(
+        HttpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var nastroyki = await _seo.GetAsync(cancellationToken);
+
+        return new SeoPage
+        {
+            Title = $"Статията вече я няма — {nastroyki.Site.Name}",
+            Description = "Тази статия е свалена от блога.",
+            CanonicalUrl = CanonicalUrl.Palen(Proizhod(request), request.Path, []),
+            SiteName = nastroyki.Site.Name,
+            Heading = "Тази статия вече я няма",
+            Intro = "Свалихме я от блога. Другите статии са на мястото си.",
+            Robots = MetaRobots.NoIndexFollow,
+            ReturnLink = new PageBreadcrumb("Към блога", PublicPaths.Blog),
         };
     }
 

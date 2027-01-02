@@ -286,15 +286,133 @@ public class SeoPagesTests
         Assert.Equal(MetaRobots.NoIndexNoFollow, Robots(sled));
     }
 
-    [Fact]
-    public async Task Blogat_ostava_zaglushka_s_noindex()
-    {
-        var klient = await _fabrika.KlientAsync();
+    // Блогът (задача „Блог“, 5.2): заглушката е сменена нарочно с истинските
+    // страници — единственият стар тест, който заданието позволява да се пипне.
 
-        var (kod, html) = await VzemiAsync(klient, "/blog/koe-pero");
+    [Fact]
+    public async Task Publikuvanata_statiya_e_200_i_se_indeksira()
+    {
+        var (klient, token) = await BlogPomoshtnitsi.RedaktorAsync(_fabrika);
+        var statiya = await BlogPomoshtnitsi.SazdayAsync(klient, token, "Статия sp " + BlogPomoshtnitsi.Duma(), publikuvay: true);
+
+        var (kod, html) = await VzemiAsync(klient, PublicPaths.BlogPost(statiya.Slug));
+
+        Assert.Equal(HttpStatusCode.OK, kod);
+        Assert.Equal(MetaRobots.IndexFollow, Robots(html));
+        Assert.Contains(statiya.Title, Mezhdu(html, "<title>", "</title>"));
+        Assert.EndsWith(PublicPaths.BlogPost(statiya.Slug), Kanonichen(html));
+    }
+
+    [Fact]
+    public async Task Chernovata_statiya_se_otvarya_s_noindex()
+    {
+        var (klient, token) = await BlogPomoshtnitsi.RedaktorAsync(_fabrika);
+        var statiya = await BlogPomoshtnitsi.SazdayAsync(klient, token, "Чернова sp " + BlogPomoshtnitsi.Duma());
+
+        var (kod, html) = await VzemiAsync(klient, PublicPaths.BlogPost(statiya.Slug));
 
         Assert.Equal(HttpStatusCode.OK, kod);
         Assert.Equal(MetaRobots.NoIndexNoFollow, Robots(html));
+    }
+
+    [Fact]
+    public async Task Nepoznata_statiya_e_404()
+    {
+        var klient = await _fabrika.KlientAsync();
+
+        var (kod, _) = await VzemiAsync(klient, PublicPaths.BlogPost("nyama-takava-" + BlogPomoshtnitsi.Duma()));
+
+        Assert.Equal(HttpStatusCode.NotFound, kod);
+    }
+
+    [Fact]
+    public async Task Svalenata_statiya_e_410_s_noindex()
+    {
+        var (klient, token) = await BlogPomoshtnitsi.RedaktorAsync(_fabrika);
+        var statiya = await BlogPomoshtnitsi.SazdayAsync(klient, token, "Свалена sp " + BlogPomoshtnitsi.Duma(), publikuvay: true);
+
+        await BlogPomoshtnitsi.StatusAsync(klient, token, statiya.Id, "PendingReview");
+
+        var (kod, html) = await VzemiAsync(klient, PublicPaths.BlogPost(statiya.Slug));
+
+        Assert.Equal(HttpStatusCode.Gone, kod);
+        Assert.Equal(MetaRobots.NoIndexFollow, Robots(html));
+    }
+
+    [Fact]
+    public async Task Blogat_e_s_glava_a_filtriraniyat_s_noindex()
+    {
+        var klient = await _fabrika.KlientAsync();
+
+        var (kod, html) = await VzemiAsync(klient, PublicPaths.Blog);
+        var (_, filtriran) = await VzemiAsync(klient, "/blog?search=" + BlogPomoshtnitsi.Duma());
+        var (_, vtora) = await VzemiAsync(klient, "/blog?page=2");
+
+        Assert.Equal(HttpStatusCode.OK, kod);
+        Assert.StartsWith("Блог — ", WebUtility.HtmlDecode(Mezhdu(html, "<title>", "</title>")));
+        Assert.Equal(MetaRobots.IndexFollow, Robots(html));
+        Assert.Equal(MetaRobots.NoIndexFollow, Robots(filtriran));
+        Assert.EndsWith("/blog?page=2", Kanonichen(vtora));
+    }
+
+    [Fact]
+    public async Task Adresat_za_spodelyane_e_ot_kanonichniya_proizhod()
+    {
+        var (klient, token) = await BlogPomoshtnitsi.RedaktorAsync(_fabrika);
+        var statiya = await BlogPomoshtnitsi.SazdayAsync(klient, token, "Споделяне sp " + BlogPomoshtnitsi.Duma(), publikuvay: true);
+
+        try
+        {
+            await NastroykaAsync(SeoSettingKeys.KanonichenProizhod, "https://pero.bg");
+
+            var (_, html) = await VzemiAsync(klient, PublicPaths.BlogPost(statiya.Slug));
+
+            // Не от заглавката `Host` на заявката: подменен хост не влиза в страницата.
+            Assert.Contains("sharer.php?u=" + Uri.EscapeDataString("https://pero.bg" + PublicPaths.BlogPost(statiya.Slug)), html);
+            Assert.DoesNotContain(Uri.EscapeDataString("http://localhost"), html);
+        }
+        finally
+        {
+            await NastroykaAsync(SeoSettingKeys.KanonichenProizhod, null);
+        }
+    }
+
+    [Fact]
+    public async Task Pod_chernovata_nyama_pokana_za_komentar()
+    {
+        var (klient, token) = await BlogPomoshtnitsi.RedaktorAsync(_fabrika);
+        var statiya = await BlogPomoshtnitsi.SazdayAsync(klient, token, "Чернова без коментари sp " + BlogPomoshtnitsi.Duma());
+
+        var (kod, html) = await VzemiAsync(klient, PublicPaths.BlogPost(statiya.Slug));
+
+        // Черновата се отваря за преглед (5.2), но под нея никой не пише (6.1).
+        Assert.Equal(HttpStatusCode.OK, kod);
+        Assert.DoesNotContain("id=\"komentari\"", html);
+        Assert.DoesNotContain("Задай първия въпрос", WebUtility.HtmlDecode(html));
+    }
+
+    [Fact]
+    public async Task Filtrite_na_bloga_rabotyat_zaedno()
+    {
+        var (klient, token) = await BlogPomoshtnitsi.RedaktorAsync(_fabrika);
+        var duma = BlogPomoshtnitsi.Duma();
+        var kategoriya = await BlogPomoshtnitsi.KategoriyaAsync(klient, token, "Филтри " + duma);
+        var etiket = await BlogPomoshtnitsi.EtiketAsync(klient, token, "Етикет " + duma);
+
+        await BlogPomoshtnitsi.SazdayAsync(
+            klient, token, "Филтри sp " + duma, publikuvay: true, kategorii: [kategoriya.Id], etiketi: [etiket.Id]);
+
+        var (_, html) = await VzemiAsync(klient, $"/blog?search={duma}&etiket={etiket.Slug}&pageSize=24");
+        var tekst = WebUtility.HtmlDecode(html);
+
+        // Категорията пази търсенето, етикета и броя (5.3) и почва от първа страница.
+        Assert.Contains(
+            $"href=\"/blog?search={duma}&kategoriya={kategoriya.Slug}&etiket={etiket.Slug}&pageSize=24\"",
+            tekst);
+
+        // Търсенето пази етикета и броя.
+        Assert.Contains($"<input type=\"hidden\" name=\"etiket\" value=\"{etiket.Slug}\" />", tekst);
+        Assert.Contains("<input type=\"hidden\" name=\"pageSize\" value=\"24\" />", tekst);
     }
 
     // --- Помощници ------------------------------------------------------

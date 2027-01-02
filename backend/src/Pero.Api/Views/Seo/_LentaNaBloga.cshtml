@@ -1,0 +1,97 @@
+@using Pero.Application.Blog
+@using Pero.Domain.Seo
+@using Pero.Domain.Blog
+@model (BlogSidebar Lenta, BlogArticleQuery? Zayavka, bool Gore)
+@{
+    // Филтрите на списъка работят заедно (5.3): търсенето пази категорията,
+    // етикета и броя на страница, категорията — търсенето и останалите.
+    var z = Model.Zayavka;
+
+    string KamKategoriya(string slug)
+    {
+        if (z is null)
+        {
+            return PublicPaths.BlogCategory(slug);
+        }
+
+        var parametri = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(z.Search))
+        {
+            parametri.Add($"search={Uri.EscapeDataString(z.Search.Trim())}");
+        }
+
+        parametri.Add($"kategoriya={Uri.EscapeDataString(slug)}");
+
+        if (!string.IsNullOrWhiteSpace(z.Etiket))
+        {
+            parametri.Add($"etiket={Uri.EscapeDataString(z.Etiket.Trim())}");
+        }
+
+        if (z.PageSize != BlogLimits.ListPageSizeDefault)
+        {
+            parametri.Add($"pageSize={z.PageSize}");
+        }
+
+        return PublicPaths.Blog + "?" + string.Join("&", parametri);
+    }
+}
+@*
+    Лентата на блога (5.3): една за двете страници. Горната част — търсенето и
+    категориите, долната — „Най-нови“; на тесен екран React ги слага над и под
+    статиите. Тук е семантичен HTML: търсенето е форма с GET, категориите са
+    връзки с броя си.
+*@
+@if (Model.Gore)
+{
+    <aside aria-label="Търсене и категории">
+        <form method="get" action="@PublicPaths.Blog" role="search">
+            <label for="tarsene-v-bloga">Търсене в блога</label>
+            <input id="tarsene-v-bloga" type="search" name="search" value="@z?.Search" placeholder="Търси статия…" />
+            @if (!string.IsNullOrWhiteSpace(z?.Kategoriya))
+            {
+                <input type="hidden" name="kategoriya" value="@z.Kategoriya" />
+            }
+            @if (!string.IsNullOrWhiteSpace(z?.Etiket))
+            {
+                <input type="hidden" name="etiket" value="@z.Etiket" />
+            }
+            @if (z is not null && z.PageSize != BlogLimits.ListPageSizeDefault)
+            {
+                <input type="hidden" name="pageSize" value="@z.PageSize" />
+            }
+            <button type="submit">Търси</button>
+        </form>
+
+        @if (Model.Lenta.Categories.Count > 0)
+        {
+            <nav aria-label="Категории">
+                <h2>Категории</h2>
+                <ul>
+                    @foreach (var kategoriya in Model.Lenta.Categories)
+                    {
+                        <li data-nivo="@kategoriya.Depth">
+                            <a href="@KamKategoriya(kategoriya.Slug)" aria-current="@(kategoriya.Slug == z?.Kategoriya ? "page" : null)">@kategoriya.Name</a>
+                            <span>(@kategoriya.PostsCount)</span>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    </aside>
+}
+else if (Model.Lenta.Latest.Count > 0)
+{
+    <aside aria-label="Най-нови статии">
+        <h2>Най-нови</h2>
+        <ol>
+            @foreach (var statiya in Model.Lenta.Latest)
+            {
+                <li>
+                    <a href="@statiya.Url">@statiya.Title</a>
+                    <time datetime="@statiya.PublishedAt.ToString("O")">@BlogText.Kratka(statiya.PublishedAt)</time>
+                </li>
+            }
+        </ol>
+    </aside>
+}

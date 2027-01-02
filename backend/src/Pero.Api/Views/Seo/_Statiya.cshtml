@@ -1,0 +1,190 @@
+@using Pero.Application.Blog
+@using Pero.Domain.Seo
+@model BlogArticleView
+@{
+    var statiya = Model.Article;
+    var adres = Uri.EscapeDataString(Model.ShareUrl);
+    var zaglavie = Uri.EscapeDataString(statiya.Title);
+}
+@*
+    Статията, рендирана от сървъра (5.2). Текстът е ГОТОВИЯТ HTML от услугата —
+    същият, който React показва: картичките на продуктите с текущата цена и
+    връзката към видеото, която работи и без JavaScript.
+*@
+<article>
+    <header>
+        @if (statiya.Categories.Count > 0)
+        {
+            <p><a href="@PublicPaths.BlogCategory(statiya.Categories[0].Slug)">@statiya.Categories[0].Name</a></p>
+        }
+
+        <h1>@statiya.Title</h1>
+
+        <p>
+            <span>От @statiya.AuthorName</span>
+            @if (statiya.PublishedAt is { } publikuvana)
+            {
+                <span> · <time datetime="@publikuvana.ToString("O")">@BlogText.Dalga(publikuvana)</time></span>
+            }
+            <span> · @BlogText.Minuti(statiya.ReadingMinutes)</span>
+            <span> · <a href="#komentari">@BlogText.Komentari(statiya.CommentsCount)</a></span>
+        </p>
+    </header>
+
+    @if (statiya.Image is { } snimka)
+    {
+        <figure>
+            <img src="/media/@snimka.Id/gallery" alt="@(snimka.Alt ?? string.Empty)" />
+            @if (snimka.Caption is { } nadpis)
+            {
+                <figcaption>@nadpis</figcaption>
+            }
+        </figure>
+    }
+
+    @if (statiya.Contents.Count >= 3)
+    {
+        <details open>
+            <summary>Съдържание на статията</summary>
+            <ol>
+                @foreach (var red in statiya.Contents)
+                {
+                    <li data-nivo="@red.Level"><a href="#@red.Id">@red.Text</a></li>
+                }
+            </ol>
+        </details>
+    }
+
+    <div class="tekst-html">@Html.Raw(statiya.ContentHtml)</div>
+
+    <footer>
+        <p>
+            @if (statiya.PublishedAt is { } publikuvanaNa)
+            {
+                <span>Публикувана <time datetime="@publikuvanaNa.ToString("O")">@BlogText.Kratka(publikuvanaNa)</time></span>
+            }
+            @if (statiya.UpdatedAt is { } obnovena)
+            {
+                <span> · Обновена <time datetime="@obnovena.ToString("O")">@BlogText.Kratka(obnovena)</time></span>
+            }
+            <span> · От @statiya.AuthorName</span>
+        </p>
+
+        @if (statiya.Categories.Count > 0)
+        {
+            <p>
+                @(statiya.Categories.Count == 1 ? "Категория:" : "Категории:")
+                @foreach (var kategoriya in statiya.Categories)
+                {
+                    <a href="@PublicPaths.BlogCategory(kategoriya.Slug)">@kategoriya.Name</a>
+                }
+            </p>
+        }
+
+        @if (statiya.Tags.Count > 0)
+        {
+            <p>
+                Теми:
+                @foreach (var etiket in statiya.Tags)
+                {
+                    <a href="@PublicPaths.BlogTag(etiket.Slug)"># @etiket.Name</a>
+                }
+            </p>
+        }
+
+        @* Обикновени връзки, без чужд скрипт (5.3): до чуждия сайт не тръгва нищо, докато човекът не цъкне. *@
+        <section aria-label="Сподели статията">
+            <h2>Сподели статията</h2>
+            <ul>
+                <li><a href="https://www.facebook.com/sharer/sharer.php?u=@adres" rel="nofollow noopener" target="_blank">Facebook</a></li>
+                <li><a href="https://www.linkedin.com/sharing/share-offsite/?url=@adres" rel="nofollow noopener" target="_blank">LinkedIn</a></li>
+                <li><a href="viber://forward?text=@zaglavie%20@adres" rel="nofollow">Viber</a></li>
+                <li><a href="mailto:?subject=@zaglavie&amp;body=@adres">Имейл</a></li>
+            </ul>
+        </section>
+    </footer>
+</article>
+
+@* Коментарите (6.2): само одобрените, текстът е екраниран (Razor), новите редове
+   остават; знакът на магазина е отделен елемент по `IsShop`, не част от името. *@
+@{
+    // Пише се само под публикувана (6.1): черновата се отваря за преглед.
+    var otvoreni = statiya.CommentsEnabled && statiya.IsPublished;
+}
+@if (otvoreni || Model.Comments.Total > 0)
+{
+    <section id="komentari" aria-label="Коментари">
+        <h2>Коментари (@statiya.CommentsCount)</h2>
+        <p>Коментарите се показват, след като ги прегледаме.</p>
+
+        @if (!otvoreni)
+        {
+            <p>Коментарите към тази статия са затворени.</p>
+        }
+        else if (Model.Comments.Total == 0)
+        {
+            <p>Още няма коментари. Задай първия въпрос.</p>
+        }
+
+        @if (Model.Comments.Items.Count > 0)
+        {
+            <ol>
+                @foreach (var komentar in Model.Comments.Items)
+                {
+                    <li>
+                        <article>
+                            <p>
+                                <strong>@komentar.AuthorName</strong>
+                                @if (komentar.IsShop)
+                                {
+                                    <span>@Model.ShopName</span>
+                                }
+                                <time datetime="@komentar.CreatedAt.ToString("O")">@BlogText.Kratka(komentar.CreatedAt)</time>
+                            </p>
+                            <partial name="_TekstNaKomentar" model="komentar.Body" />
+
+                            @if (komentar.Replies.Count > 0)
+                            {
+                                <ol>
+                                    @foreach (var otgovor in komentar.Replies)
+                                    {
+                                        <li>
+                                            <p>
+                                                <strong>@otgovor.AuthorName</strong>
+                                                @if (otgovor.IsShop)
+                                                {
+                                                    <span>@Model.ShopName</span>
+                                                }
+                                                <time datetime="@otgovor.CreatedAt.ToString("O")">@BlogText.Kratka(otgovor.CreatedAt)</time>
+                                            </p>
+                                            <partial name="_TekstNaKomentar" model="otgovor.Body" />
+                                        </li>
+                                    }
+                                </ol>
+                            }
+                        </article>
+                    </li>
+                }
+            </ol>
+        }
+
+        @if (Model.Comments.Pages > 1)
+        {
+            <p>Показани са последните @Model.Comments.Items.Count от @Model.Comments.Total. Останалите се зареждат със „Покажи още“ на страницата.</p>
+        }
+    </section>
+}
+
+@if (statiya.Related.Count > 0)
+{
+    <section aria-label="Свързани статии">
+        <h2>Свързани статии</h2>
+        @foreach (var karta in statiya.Related)
+        {
+            <partial name="_StatiyaKarta" model="karta" />
+        }
+    </section>
+}
+
+<partial name="_LentaNaBloga" model="@((Model.Sidebar, (BlogArticleQuery?)null, true))" />
+<partial name="_LentaNaBloga" model="@((Model.Sidebar, (BlogArticleQuery?)null, false))" />

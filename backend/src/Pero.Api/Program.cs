@@ -271,6 +271,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(
         RateLimits.Register,
         context => Dyal(context, ogranicheniya, ogranicheniya.Register));
+
+    options.AddPolicy(
+        RateLimits.Comment,
+        context => Dyal(context, ogranicheniya, ogranicheniya.Comment));
 });
 
 var app = builder.Build();
@@ -468,6 +472,13 @@ if (hangfireVklyuchen)
     // (Р225). Самата логика е в ProductService и тестовете я викат направо.
     zadachi.AddOrUpdate<PublishScheduledProductsJob>(
         "publikuvane-na-nasrocheni",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Minutely);
+
+    // И статиите от блога, по същата причина (задача „Блог“). Логиката е в
+    // BlogPostService — тестовете я викат направо.
+    zadachi.AddOrUpdate<PublishScheduledBlogPostsJob>(
+        "publikuvane-na-nasrocheni-statii",
         job => job.RunAsync(CancellationToken.None),
         Cron.Minutely);
 

@@ -99,7 +99,7 @@ public class UsersController : ApiControllerBase
         // подчертае поле, а тук няма грешно поле.
         "users.self_deactivate" or "users.self_role_change" or "users.last_admin"
             or "users.already_active"
-            or "users.self_delete" or "users.has_orders" or "users.no_password"
+            or "users.self_delete" or "users.has_orders" or "users.has_posts" or "users.no_password"
             => StatusCodes.Status409Conflict,
 
         _ => StatusCodes.Status400BadRequest,

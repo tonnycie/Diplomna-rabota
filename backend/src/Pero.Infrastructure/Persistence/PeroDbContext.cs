@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Audit;
+using Pero.Domain.Blog;
 using Pero.Domain.Common;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
@@ -202,6 +203,19 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<FeedFetchLog> FeedFetchLogs => Set<FeedFetchLog>();
 
+    /// <summary>Блогът (задача „Блог“): шестте таблици от M0037.</summary>
+    public DbSet<BlogPost> BlogPosts => Set<BlogPost>();
+
+    public DbSet<BlogCategory> BlogCategories => Set<BlogCategory>();
+
+    public DbSet<BlogTag> BlogTags => Set<BlogTag>();
+
+    public DbSet<BlogPostCategory> BlogPostCategories => Set<BlogPostCategory>();
+
+    public DbSet<BlogPostTag> BlogPostTags => Set<BlogPostTag>();
+
+    public DbSet<BlogComment> BlogComments => Set<BlogComment>();
+
     public IDbContextTransaction? CurrentTransaction => Database.CurrentTransaction;
 
     public Task<IDbContextTransaction> BeginTransactionAsync(
@@ -246,12 +260,29 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
         // Дневникът се събира ПРЕДИ записа — докато ChangeTracker-ът още пази
         // старите стойности — и влиза в същия `SaveChanges`, тоест в същата
         // транзакция като промяната, която описва.
-        foreach (var red in SabiraDnevnika(sega))
+        var dnevnik = SabiraDnevnika(sega);
+
+        foreach (var red in dnevnik)
         {
             AuditLogs.Add(red);
         }
 
-        return await base.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Неуспешният запис не бива да остави редовете си в паметта: услуга,
+            // която опитва пак (следващата наставка на зает адрес), иначе би
+            // записала дневника два пъти — веднъж за опита, който не е станал.
+            foreach (var red in dnevnik)
+            {
+                Entry(red).State = EntityState.Detached;
+            }
+
+            throw;
+        }
     }
 
     private List<AuditLog> SabiraDnevnika(DateTimeOffset sega)

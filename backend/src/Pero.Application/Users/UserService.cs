@@ -563,6 +563,28 @@ public class UserService : IUserService
                 "Профилът има поръчки и не може да се изтрие. Изключи профила вместо това.");
         }
 
+        // Авторът на публикации не се трие (задача „Блог“, решение 10): и тези в
+        // кошчето се броят, защото се връщат с автора си.
+        if (await _context.BlogPosts.AnyAsync(publikaciya => publikaciya.AuthorId == id, cancellationToken))
+        {
+            return Result<bool>.Failure(
+                "users.has_posts",
+                "Потребителят е автор на публикации. Първо ги прехвърли на друг автор или ги изтрий.");
+        }
+
+        // Коментарите остават, подписани „Изтрит потребител“: името в тях е
+        // лично, а профилът вече го няма. Ключът пада и по `SetNull`, но името
+        // — само тук.
+        var komentari = await _context.BlogComments
+            .Where(komentar => komentar.UserId == id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var komentar in komentari)
+        {
+            komentar.AuthorName = "Изтрит потребител";
+            komentar.UserId = null;
+        }
+
         // Отказани или върнати поръчки може да останат: те са документи и не
         // спират изтриването, но не бива да сочат към несъществуващ профил.
         // FK няма (поръчката е снимка) — зануляването е изрично.
@@ -578,7 +600,25 @@ public class UserService : IUserService
         // Адресите, количката и сесиите падат по каскадите в базата;
         // дневникът нарочно няма чужд ключ и остава. Автоматичният запис
         // добавя реда `user.deleted` в същата транзакция.
-        var iztrit = await _userManager.DeleteAsync(user);
+        IdentityResult iztrit;
+
+        try
+        {
+            iztrit = await _userManager.DeleteAsync(user);
+        }
+        catch (DbUpdateException)
+        {
+            // Публикация, записана между проверката и изтриването: ключът е
+            // `Restrict` и базата отказва. Отговорът е същият като по-горе, не 500.
+            if (await _context.BlogPosts.AnyAsync(publikaciya => publikaciya.AuthorId == id, cancellationToken))
+            {
+                return Result<bool>.Failure(
+                    "users.has_posts",
+                    "Потребителят е автор на публикации. Първо ги прехвърли на друг автор или ги изтрий.");
+            }
+
+            throw;
+        }
 
         return iztrit.Succeeded
             ? Result<bool>.Success(true)

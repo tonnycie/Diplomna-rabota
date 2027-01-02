@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Common.Models;
+using Pero.Domain.Blog;
 using Pero.Domain.Catalog;
 using Pero.Domain.Seo;
 
@@ -627,31 +628,88 @@ public class SeoSettingsService : ISeoSettingsService
                     null);
             }
 
-            default:
-                // Статиите идват в Етап 15. Прегледът показва шаблона с
-                // примерно име, вместо да отказва: човекът пише шаблона днес.
-                // По адрес обаче няма какво да се върне.
-                if (izbor.Slug is not null)
+            case SeoPageKind.Article when izbor is { Id: null, Slug: null }:
+                // Прегледът в настройките без избран запис остава с примера
+                // (5.2): човекът пише шаблона и преди първата статия.
+                return PrimernaStatiya(ime);
+
+            case SeoPageKind.Article:
+            {
+                var zapitvane = _context.BlogPosts.AsNoTracking();
+
+                zapitvane = izbor.Id is { } id
+                    ? zapitvane.Where(red => red.Id == id)
+                    : zapitvane.Where(red => red.Slug == izbor.Slug);
+
+                var statiya = await zapitvane
+                    .Select(red => new
+                    {
+                        red.Id,
+                        red.Title,
+                        red.Slug,
+                        red.Status,
+                        Kategorii = red.Categories.Select(vrazka => vrazka.BlogCategoryId).ToList(),
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (statiya is null)
                 {
                     return null;
                 }
 
+                // Категорията в трохите е първата по реда на дървото (5.1) —
+                // същата като над заглавието и на картата.
+                var kategorii = await _context.BlogCategories
+                    .AsNoTracking()
+                    .Select(red => new { red.Id, red.ParentId, red.Name, red.Slug })
+                    .ToListAsync(cancellationToken);
+
+                var parva = BlogCategoryTree.Parva(
+                    BlogCategoryTree.Podredi(kategorii.Select(red => new BlogTermNode(red.Id, red.ParentId, red.Name))),
+                    statiya.Kategorii);
+
+                var kategoriya = kategorii.FirstOrDefault(red => red.Id == parva);
+
                 return new StranicaDanni(
-                    null,
-                    "Статия",
-                    "/blog/primer",
+                    statiya.Id,
+                    statiya.Title,
+                    PublicPaths.BlogPost(statiya.Slug),
                     new Dictionary<string, string?>(StringComparer.Ordinal)
                     {
-                        ["name"] = "Как се избира перо",
+                        ["name"] = statiya.Title,
                         ["site"] = ime,
                     },
                     null,
                     null,
-                    true,
+
+                    // Черновата се отваря с `noindex` — като продукта.
+                    statiya.Status == BlogPostStatus.Published,
                     null,
-                    null);
+                    kategoriya is null
+                        ? null
+                        : new PageBreadcrumb(kategoriya.Name, PublicPaths.BlogCategory(kategoriya.Slug)));
+            }
+
+            default:
+                return null;
         }
     }
+
+    private static StranicaDanni PrimernaStatiya(string ime) =>
+        new(
+            null,
+            "Статия",
+            "/blog/primer",
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["name"] = "Как се избира перо",
+                ["site"] = ime,
+            },
+            null,
+            null,
+            true,
+            null,
+            null);
 
     /// <summary>
     /// Заглавието и описанието: своето поле бие шаблона, шаблонът бие
@@ -688,6 +746,14 @@ public class SeoSettingsService : ISeoSettingsService
         }
 
         var trohi = new List<PageBreadcrumb>();
+
+        // Статията е под блога (5.3): „Начало › Блог › категория › заглавие“, както в
+        // макета. Продуктовите трохи са каталожна пътека и не почват от началото.
+        if (kind == SeoPageKind.Article)
+        {
+            trohi.Add(new PageBreadcrumb("Начало", "/"));
+            trohi.Add(new PageBreadcrumb("Блог", PublicPaths.Blog));
+        }
 
         if (danni.KategoriyaId is { } kategoriya)
         {

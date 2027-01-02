@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pero.Domain.Audit;
+using Pero.Domain.Blog;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
 using Pero.Domain.Carts;
@@ -225,6 +226,21 @@ public interface IPeroDbContext
     DbSet<Feed> Feeds { get; }
 
     DbSet<FeedFetchLog> FeedFetchLogs { get; }
+
+    /// <summary>Публикациите в блога (задача „Блог“).</summary>
+    DbSet<BlogPost> BlogPosts { get; }
+
+    /// <summary>Категориите на блога — отделни от продуктовите (решение 3).</summary>
+    DbSet<BlogCategory> BlogCategories { get; }
+
+    DbSet<BlogTag> BlogTags { get; }
+
+    DbSet<BlogPostCategory> BlogPostCategories { get; }
+
+    DbSet<BlogPostTag> BlogPostTags { get; }
+
+    /// <summary>Коментарите под статиите. Не са в автоматичния дневник (1.1).</summary>
+    DbSet<BlogComment> BlogComments { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

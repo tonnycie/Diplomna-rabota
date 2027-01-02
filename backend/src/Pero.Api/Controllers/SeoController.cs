@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Mvc;
 using Pero.Api.Catalog;
 using Pero.Api.Seo;
+using Pero.Application.Blog;
+using Pero.Application.Common.Models;
 using Pero.Application.Catalog;
 using Pero.Application.Seo;
+using Pero.Domain.Blog;
 using Pero.Domain.Seo;
 
 namespace Pero.Api.Controllers;
@@ -24,15 +27,24 @@ public class SeoController : Controller
     private readonly SeoPageFactory _pages;
     private readonly ICatalogService _katalog;
     private readonly IProductPageService _stranica;
+    private readonly IBlogArticleService _blog;
+    private readonly IBlogCommentService _komentari;
+    private readonly ISeoSettingsService _seo;
 
     public SeoController(
         SeoPageFactory pages,
         ICatalogService katalog,
-        IProductPageService stranica)
+        IProductPageService stranica,
+        IBlogArticleService blog,
+        IBlogCommentService komentari,
+        ISeoSettingsService seo)
     {
         _pages = pages;
         _katalog = katalog;
         _stranica = stranica;
+        _blog = blog;
+        _komentari = komentari;
+        _seo = seo;
     }
 
     [HttpGet("/")]
@@ -188,21 +200,78 @@ public class SeoController : Controller
     }
 
     /// <summary>
-    /// Блогът идва в Етап 15. Дотогава адресът дава заглушка с `noindex`:
-    /// празна страница в индекса на Google е по-лошо от липсваща.
+    /// Списъкът на блога (задача „Блог“, 5.2), от същата услуга като
+    /// `/api/blog/articles` (Р67). Непознат брой на страница не прекъсва
+    /// страницата: излиза главата с обяснението, както при каталога.
+    /// </summary>
+    [HttpGet("/blog")]
+    public async Task<IActionResult> Blog(
+        [FromQuery] BlogArticleQuery zayavka,
+        CancellationToken cancellationToken)
+    {
+        var spisak = await _blog.ListAsync(zayavka, cancellationToken);
+        var lenta = await _blog.SidebarAsync(cancellationToken);
+
+        var page = await _pages.BlogAsync(
+            Request,
+            new BlogListView(
+                spisak.Value,
+                lenta,
+                zayavka,
+                BlogText.Intro,
+                spisak.Succeeded ? null : spisak.Error),
+            cancellationToken);
+
+        return View("Shell", page);
+    }
+
+    /// <summary>
+    /// Статията (5.2). Като продукта: публикувана и чернова се отварят
+    /// (черновата с `noindex` от SEO настройките), свалената е 410 със страница
+    /// с връзка към блога, останалото е 404.
     /// </summary>
     [HttpGet("/blog/{slug}")]
     public async Task<IActionResult> Article(string slug, CancellationToken cancellationToken)
     {
-        var page = await _pages.ZaglushkaAsync(
-            Request,
-            title: "Статия",
-            description: "Статия от блога.",
-            heading: "Статия",
-            intro: $"Съдържанието за „{slug}“ идва в Етап 15.",
-            cancellationToken: cancellationToken);
+        var rezultat = await _blog.PageAsync(slug, cancellationToken);
 
-        return View("Shell", page);
+        if (rezultat.Code == "blog.article_withdrawn")
+        {
+            Response.StatusCode = StatusCodes.Status410Gone;
+
+            return View("Shell", await _pages.SvalenaStatiyaAsync(Request, cancellationToken));
+        }
+
+        if (!rezultat.Succeeded || rezultat.Value is not { } statiya)
+        {
+            return NotFound();
+        }
+
+        var lenta = await _blog.SidebarAsync(cancellationToken);
+        var nastroyki = await _seo.GetAsync(cancellationToken);
+
+        // Адресът за споделяне — от каноничния произход, не от заглавката `Host`:
+        // подменен хост не бива да влиза в страницата (и в кеша пред нея).
+        var proizhod = string.IsNullOrWhiteSpace(nastroyki.Site.CanonicalOrigin)
+            ? $"{Request.Scheme}://{Request.Host}"
+            : nastroyki.Site.CanonicalOrigin.TrimEnd('/');
+        var spodelyane = proizhod + statiya.Url;
+
+        // Първите 20 коментара (6.2): и без JavaScript статията се чете с тях.
+        var komentari = await _komentari.ListAsync(slug, 1, cancellationToken);
+        var magazin = nastroyki.Site.Name;
+
+        return Stranica(await _pages.BuildAsync(
+            Request,
+            SeoPageKind.Article,
+            PageSelector.PoAdres(slug),
+            statiya: new BlogArticleView(
+                statiya,
+                lenta,
+                spodelyane,
+                komentari.Value ?? new PagedResult<BlogCommentView>([], 1, BlogLimits.CommentsPageSize, 0),
+                magazin),
+            cancellationToken: cancellationToken));
     }
 
     /// <summary>

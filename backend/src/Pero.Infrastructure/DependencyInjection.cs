@@ -162,6 +162,9 @@ public static class DependencyInjection
         // Публикуването на насрочените продукти (Р225).
         services.AddScoped<PublishScheduledProductsJob>();
 
+        // И на насрочените статии (задача „Блог“).
+        services.AddScoped<PublishScheduledBlogPostsJob>();
+
         // Импортът (задача „Експорт/импорт“): тегличът на снимки със свой
         // HttpClient с кратък таймаут — едно бавно чуждо CDN не бива да държи
         // импорта с часове. Опашката зависи от Hangfire и се избира долу.

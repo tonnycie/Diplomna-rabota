@@ -1,0 +1,19 @@
+@using Pero.Application.Blog
+@model BlogArticleCard
+@* Карта на статия — в списъка и в „Свързани статии“. Една връзка, на заглавието. *@
+<article>
+    @if (Model.Image is { } snimka)
+    {
+        <img src="/media/@snimka.Id/card" alt="@(snimka.Alt ?? string.Empty)" loading="lazy" />
+    }
+    @if (Model.Category is { } kategoriya)
+    {
+        <p>@kategoriya.Name</p>
+    }
+    <p>
+        <time datetime="@Model.PublishedAt.ToString("O")">@BlogText.Kratka(Model.PublishedAt)</time>
+        · @BlogText.Minuti(Model.ReadingMinutes)
+    </p>
+    <h3><a href="@Model.Url">@Model.Title</a></h3>
+    <p>@Model.Excerpt</p>
+</article>
