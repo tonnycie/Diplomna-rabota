@@ -561,7 +561,15 @@ public class InventorySaveTests
         {
             var tyalo = await redaktor.GetStringAsync(pat);
 
-            Assert.DoesNotContain("7413", tyalo, StringComparison.Ordinal);
+            // С десетичния знак: голото „7413“ се среща и в случаен GUID
+            // („…37ed85741349“) и тестът падаше от време на време (Д53).
+            // Изписванията са на JSON и на българската страница (с обикновен и
+            // с твърд интервал); в GUID няма точка, запетая или интервал.
+            foreach (var cena in new[] { "7413.29", "7413,29", "7 413,29", "7\u00A0413,29" })
+            {
+                Assert.DoesNotContain(cena, tyalo, StringComparison.Ordinal);
+            }
+
             Assert.DoesNotContain("unitCost", tyalo, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(dostavchik, tyalo, StringComparison.Ordinal);
         }
@@ -571,7 +579,7 @@ public class InventorySaveTests
             $"/api/audit?action=order.stock_received&entityId={produkt.Variant}");
 
         Assert.Contains("order.stock_received", dnevnik, StringComparison.Ordinal);
-        Assert.DoesNotContain("7413", dnevnik, StringComparison.Ordinal);
+        Assert.DoesNotContain("7413.29", dnevnik, StringComparison.Ordinal);
     }
 
     // --- Помощници -------------------------------------------------------------------------------

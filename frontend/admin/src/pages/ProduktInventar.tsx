@@ -2,14 +2,24 @@ import { useId, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { evro } from '@shared/pari';
 
 import { kamDvizheniyata, kamSklada } from '../adresNaSklada';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { opishiGreshka } from '../api/greshki';
 import { kogaTochno } from '../api/porachki';
 import type { ProductDetail, ProductInventory } from '../api/produkti';
-import { IMENA_NA_DVIZHENIYA, sasZnak, vzemiDvizheniya } from '../api/sklad';
+import {
+  IMENA_NA_DVIZHENIYA,
+  PODSKAZKA_BEZ_DDS,
+  TEKST_DOSTAVNA_CENA,
+  dostavnaCenaOtPole,
+  sasZnak,
+  vzemiDostavnaCena,
+  vzemiDvizheniya,
+  zapishiDostavnaCena,
+} from '../api/sklad';
 import type { StockMovementRow } from '../api/sklad';
 import { PoluchenaStoka } from '../components/PoluchenaStoka';
 import { Pomosht } from '../components/Pomosht';
@@ -97,6 +107,8 @@ function Poleta({
 }: PoletaProps) {
   const kolichestvo = useRef<HTMLInputElement>(null);
   const [poluchavane, setPoluchavane] = useState(false);
+  const { hasPolicy } = useAuth();
+  const opashka = useQueryClient();
 
   /** Фокусът отива в празното количество в същия миг: следващото, което се иска, е то. */
   function sledi(trackStock: boolean) {
@@ -214,6 +226,12 @@ function Poleta({
         </div>
       </div>
 
+      {/* Доставната цена — само с политика `Orders` (Р330), записва се веднага (Р327)
+          през склада, затова не иска и правото да се редактира продуктът. */}
+      {product && inventory && hasPolicy(POLICIES.orders) && (
+        <DostavnaCena variantId={inventory.variantId} />
+      )}
+
       {editable && product && inventory && (
         <>
           <hr className="prod-danni__liniya" />
@@ -227,10 +245,121 @@ function Poleta({
           variantId={inventory.variantId}
           title={product.name}
           onShelf={inventory.onShelf ?? 0}
-          onClose={() => setPoluchavane(false)}
+          onClose={() => {
+            setPoluchavane(false);
+
+            // Получената стока с цена сменя средната доставна цена (Р327).
+            void opashka.invalidateQueries({ queryKey: ['dostavna-cena', inventory.variantId] });
+          }}
         />
       )}
     </>
+  );
+}
+
+/**
+ * „Доставна цена“: „42,00 € за брой, без ДДС“ и „Промени“. Записва се веднага, без
+ * „Обновяване“ — като „Получена стока“: цената е на склада, не на формата.
+ */
+function DostavnaCena({ variantId }: { variantId: string }) {
+  const opashka = useQueryClient();
+  const klyuch = ['dostavna-cena', variantId];
+  const cena = useQuery({ queryKey: klyuch, queryFn: () => vzemiDostavnaCena(variantId) });
+  const [promyana, setPromyana] = useState<string | null>(null);
+  const [greshka, setGreshka] = useState<string | null>(null);
+
+  const zapisana = cena.data?.costPrice ?? null;
+
+  // Полето показва две цифри със запетая, а средната от доставките е с четири:
+  // Enter без промяна затваря, без да презапише 10,0057 с 10,01.
+  const nachalna = zapisana === null ? '' : zapisana.toFixed(2).replace('.', ',');
+
+  const zapis = useMutation({
+    mutationFn: (nova: number | null) => zapishiDostavnaCena(variantId, nova),
+    onSuccess: (sled) => {
+      opashka.setQueryData(klyuch, sled);
+      void opashka.invalidateQueries({ queryKey: ['sklad'] });
+      setPromyana(null);
+      setGreshka(null);
+    },
+    onError: (problem) => setGreshka(opishiGreshka(problem)),
+  });
+
+  function zapazi() {
+    if ((promyana ?? '').trim() === nachalna) {
+      setPromyana(null);
+      setGreshka(null);
+      return;
+    }
+
+    const nova = dostavnaCenaOtPole(promyana ?? '');
+
+    if (nova === undefined) {
+      setGreshka(TEKST_DOSTAVNA_CENA);
+      return;
+    }
+
+    zapis.mutate(nova);
+  }
+
+  return (
+    <div className="prod-danni__pole">
+      <span className="prod-danni__nadpis" id={`dc-${variantId}`}>Доставна цена</span>
+      <div>
+        {promyana === null ? (
+          <p className="prod-dostavna">
+            {cena.isPending
+              ? 'Зарежда се…'
+              : cena.isError
+                ? 'Доставната цена не се зареди.'
+                : zapisana === null
+                  ? 'Няма доставна цена — продажбите не влизат в „Печалба“.'
+                  : `${evro(zapisana)} за брой, без ДДС`}{' '}
+            <button
+              type="button"
+              className="prod-strana__vrazka"
+              disabled={cena.isPending}
+              onClick={() => setPromyana(nachalna)}
+            >
+              Промени
+            </button>
+          </p>
+        ) : (
+          <div className="prod-dostavna__red">
+            <input
+              className="forma__vhod"
+              type="text"
+              inputMode="decimal"
+              autoFocus
+              aria-labelledby={`dc-${variantId}`}
+              aria-invalid={greshka ? true : undefined}
+              value={promyana}
+              onChange={(event) => setPromyana(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  zapazi();
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setPromyana(null);
+                  setGreshka(null);
+                }
+              }}
+            />
+            <button type="button" className="prod-strana__vrazka" disabled={zapis.isPending} onClick={zapazi}>
+              {zapis.isPending ? 'Записва…' : 'Запази'}
+            </button>
+            <button type="button" className="prod-strana__vrazka" onClick={() => {
+              setPromyana(null);
+              setGreshka(null);
+            }}>
+              Откажи
+            </button>
+          </div>
+        )}
+        {greshka ? <p className="forma__greshka" role="alert">{greshka}</p> : <p className="forma__podskazka">{PODSKAZKA_BEZ_DDS}</p>}
+      </div>
+    </div>
   );
 }
 

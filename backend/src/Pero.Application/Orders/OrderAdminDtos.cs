@@ -158,7 +158,15 @@ public record OrderAdminDostavka(
     DateTimeOffset? DeliveredAt,
     DateTimeOffset? CancelledAt,
     string? CancelReason,
-    DateTimeOffset? ReturnedAt);
+    DateTimeOffset? ReturnedAt,
+
+    // Надбавката на класа, вътре в `ShippingCost` (Р319): „вкл. 1,50 € за
+    // „Чупливо““. НАЙ-ОТЗАД, с подразбиране — записът се чете по позиция.
+    decimal ShippingSurcharge = 0m,
+    string? ShippingClassName = null,
+
+    // Платеното на куриера без ДДС (Р325) — детайлът е с политика `Orders` (Р330).
+    decimal? CourierCost = null);
 
 public record OrderAdminPlashtane(
     string PaymentCode,
@@ -227,5 +235,8 @@ public record ChangePaymentStateRequest(string PaymentState, string? Note);
 
 /// <param name="TrackingNumber">Празно значи „махни го“ — куриерът понякога дава нов.</param>
 public record SetTrackingRequest(string? TrackingNumber, string? Carrier);
+
+/// <param name="CourierCost">От 0 до 999,99 €, без ДДС; празното го чисти.</param>
+public record SetCourierCostRequest(decimal? CourierCost);
 
 public record AddOrderNoteRequest(string Text);

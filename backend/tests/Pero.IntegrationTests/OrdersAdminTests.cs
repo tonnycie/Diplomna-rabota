@@ -704,8 +704,12 @@ public class OrdersAdminTests
 
         var stranica = await otgovor.Content.ReadAsStringAsync();
 
-        // Номерът на фактурата е номерът на поръчката без представката (Р149).
-        Assert.Contains("2026", stranica, StringComparison.Ordinal);
+        // Номерът на фактурата е номерът на поръчката без представката (Р149):
+        // годината и поредният номер. Годината е тази на ПОРЪЧКАТА, не буквално
+        // „2026“ — така тестът падаше при всяко пускане от 01.01.2027 (Д55).
+        var godinaNaPorachkata = napravena.Number.Split('-')[1];
+
+        Assert.Contains(godinaNaPorachkata + napravena.Number[^6..], stranica, StringComparison.Ordinal);
         Assert.Contains(napravena.Number, stranica, StringComparison.Ordinal);
         Assert.Contains("Проба Обработкова", stranica, StringComparison.Ordinal);
 

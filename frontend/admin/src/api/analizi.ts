@@ -376,3 +376,99 @@ export function obobshtenieNaKodovete(zapitvane: string) {
 export function tablicaNaKodovete(zapitvane: string) {
   return api.get<CouponReportPage>(`/api/reports/coupons?${zapitvane}`);
 }
+
+// --- „Анализи → Печалба“ (задача „Доставка с карта, данъци и печалба“, Етап 8) ---
+
+/**
+ * Една кофа на „Печалба“. Всичко е без ДДС и идва готово: печалбата на реда
+ * е `net − netWithoutCost + shipping − cost − courier`, сметната на сървъра.
+ */
+export interface ProfitPoint {
+  start: string;
+  end: string;
+  /** 0–23 по българско време; само при групиране по час. */
+  hour: number | null;
+  orders: number;
+  net: number;
+  /** Чистото на продадените без доставна цена: не влиза в печалбата. */
+  netWithoutCost: number;
+  shipping: number;
+  cost: number;
+  courier: number;
+  profit: number;
+}
+
+export interface ProfitTotals {
+  rows: number;
+  orders: number;
+  net: number;
+  netWithoutCost: number;
+  shipping: number;
+  cost: number;
+  courier: number;
+  profit: number;
+}
+
+/** Данъците на една календарна година в периода. Ставките са дроби (`0.1`). */
+export interface ProfitTaxYear {
+  year: number;
+  legalForm: 'Company' | 'SoleTrader';
+  profit: number;
+  profitRate: number;
+  profitTax: number;
+  dividendRate: number;
+  dividendTax: number;
+  /** Годината няма запис в „Данъци“: важи подразбирането. */
+  isDefault: boolean;
+}
+
+export interface ProfitTaxes {
+  years: ProfitTaxYear[];
+  profitTax: number;
+  dividendTax: number;
+  left: number;
+}
+
+export interface ProfitMissing {
+  lines: number;
+  net: number;
+  productCount: number;
+  /** До 20, по име; изтрит продукт е без `productId`. */
+  products: { productId: string | null; name: string }[];
+  ordersWithoutCourier: number;
+}
+
+export interface ProfitReportSummary {
+  today: string;
+  period: ReportRange;
+  /** `null` при „От началото“: сравнение няма, `comparisonPoints` е празен. */
+  comparison: ReportRange | null;
+  group: 'hour' | 'day' | 'week' | 'month';
+  allowedGroups: ('hour' | 'day' | 'week' | 'month')[];
+  fileGroups: ReportFileGroup[];
+  cards: {
+    net: ReportCard;
+    shipping: ReportCard;
+    cost: ReportCard;
+    courier: ReportCard;
+    profit: ReportCard;
+  };
+  points: ProfitPoint[];
+  comparisonPoints: ProfitPoint[];
+  totals: ProfitTotals;
+  /** За целия избран период, без сравнението: по календарни години. */
+  taxes: ProfitTaxes;
+  /** „ДДС“ от „Приходи“ за периода — само за сведение. */
+  vat: number;
+  missing: ProfitMissing;
+}
+
+/** Картите, графиката, таблицата, сметката и липсващите данни наведнъж. */
+export function obobshtenieNaPechalbata(zapitvane: string) {
+  return api.get<ProfitReportSummary>(`/api/reports/profit?${zapitvane}`);
+}
+
+/** „Попълни липсващите“: колко реда и поръчки са попълнени. */
+export function popalniLipsvashtite() {
+  return api.post<{ lines: number; orders: number }>('/api/reports/profit/fill-missing');
+}

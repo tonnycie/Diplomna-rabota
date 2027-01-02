@@ -36,6 +36,40 @@ public class CsvDialectTests
         Assert.StartsWith("'", CsvDialect.ExcelBg.Pole("=1+1"), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Печалбата може да е загуба (задача „Доставка с карта, данъци и печалба“,
+    /// Етап 8). Голо число не е формула: апострофът би го направил текст и
+    /// файлът вече не би дал числото от екрана. Тире с нещо след числото
+    /// остава обезвредено.
+    /// </summary>
+    [Theory]
+    [InlineData("-6,40")]
+    [InlineData("-109,19")]
+    [InlineData("-1234567,89")]
+    [InlineData("-7")]
+    public void ExcelBg_ne_pipa_otricatelno_chislo(string chislo)
+    {
+        Assert.Equal(chislo, CsvDialect.ExcelBg.Pole(chislo));
+        Assert.Equal(chislo, CsvWriter.Pole(chislo));
+    }
+
+    [Theory]
+    [InlineData("-6,40+1")]
+    [InlineData("-")]
+    [InlineData("-6,40 €")]
+    [InlineData("-1,2,3")]
+    [InlineData("-6,40\n")]
+    public void ExcelBg_obezvrezhda_tire_s_drugo_sled_chisloto(string opasno)
+    {
+        Assert.StartsWith("'", CsvDialect.ExcelBg.Pole(opasno).TrimStart('"'), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fayl_s_otricatelna_pechalba_e_chislo()
+    {
+        Assert.Equal("-6,40", CsvDialect.ExcelBg.Pole(CsvDialect.ExcelBg.Pari(-6.4m)));
+    }
+
     // --- Машинният: стандартът ---------------------------------------------
 
     [Fact]

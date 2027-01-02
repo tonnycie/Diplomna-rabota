@@ -232,6 +232,7 @@ const POLE_NA_OTKAZA: Record<string, keyof Stoynosti> = {
   'product.gtin_taken': 'gtin',
   'product.stock_count_required': 'onShelf',
   'product.expected_on_passed': 'expectedOn',
+  'product.shipping_class_unknown': 'shippingClassId',
   'stock.changed': 'onShelf',
   'stock.below_reserved': 'onShelf',
   'stock.reason_required': 'reason',

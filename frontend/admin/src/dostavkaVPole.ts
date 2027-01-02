@@ -1,18 +1,26 @@
-/** „Доставка“ в полета и обратно (Р214). Чисти функции. */
+/** „Доставка“ в полета и обратно (Р214, Р318). Чисти функции. */
+import { evro } from '@shared/pari';
+
+import type { ShippingClass } from './api/magazin';
 import type { ProductShipping, ProductShippingUpdate } from './api/produkti';
 import { otCyalo } from './inventarVPole';
 
-/** Четирите полета, както стоят във формата. Имената са тези от сървъра. */
+/** Полетата, както стоят във формата. Имената са тези от сървъра. */
 export interface DostavkaVPoleta {
   weightGrams: string;
   lengthCm: string;
   widthCm: string;
   heightCm: string;
+
+  /** Ид-то на класа за доставка; празно — „Няма клас на доставка“. */
+  shippingClassId: string;
 }
 
 export const RAZMERI = ['lengthCm', 'widthCm', 'heightCm'] as const;
 
-const POLETA = ['weightGrams', ...RAZMERI] as const;
+// Класът е тук, а не отделно: смяна само на него трябва да включи „Обновяване“
+// и да тръгне със записа, иначе менюто изглежда, че приема избора, а не го пази.
+const POLETA = ['weightGrams', ...RAZMERI, 'shippingClassId'] as const;
 
 // Същите граници и текстове като на сървъра (`ProductUpdateRequestValidator`).
 const TEGLO_DO = 999_999;
@@ -28,7 +36,15 @@ export function dostavkaOtZapisa(zapis: ProductShipping | null): DostavkaVPoleta
     lengthCm: zapis?.lengthCm?.toString() ?? '',
     widthCm: zapis?.widthCm?.toString() ?? '',
     heightCm: zapis?.heightCm?.toString() ?? '',
+    shippingClassId: zapis?.shippingClassId ?? '',
   };
+}
+
+/** Редът в менюто на продукта: „Чупливо · +1,50 €“, а с нула — „Стандартно · без надбавка“. */
+export function etiketNaKlasa(klas: Pick<ShippingClass, 'name' | 'surcharge'>): string {
+  return klas.surcharge > 0
+    ? `${klas.name} · +${evro(klas.surcharge)}`
+    : `${klas.name} · без надбавка`;
 }
 
 /** Празното е `null`, а нечетимото е `undefined`, както при цената и бройките. */
@@ -93,5 +109,6 @@ export function dostavkaZaZapis(
     lengthCm: otRazmer(stoynosti.lengthCm) ?? null,
     widthCm: otRazmer(stoynosti.widthCm) ?? null,
     heightCm: otRazmer(stoynosti.heightCm) ?? null,
+    shippingClassId: stoynosti.shippingClassId || null,
   };
 }

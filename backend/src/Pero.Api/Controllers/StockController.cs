@@ -33,10 +33,38 @@ public class StockController : ApiControllerBase
         [FromQuery] bool outOfStock,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
+        [FromQuery] bool withoutCost = false,
         CancellationToken cancellationToken = default) =>
         Ok(await _sklad.ListAsync(
-            new StockFilters(q, lowStock, outOfStock, page, pageSize),
+            new StockFilters(q, lowStock, outOfStock, page, pageSize, withoutCost),
             cancellationToken));
+
+    /// <summary>Доставната цена на варианта (Р327) — политика `Orders`, като целия „Склад“.</summary>
+    [HttpGet("{productVariantId:guid}/cost")]
+    public async Task<IActionResult> Cost(Guid productVariantId, CancellationToken cancellationToken)
+    {
+        var rezultat = await _sklad.CostAsync(productVariantId, cancellationToken);
+
+        return rezultat.Succeeded
+            ? Ok(rezultat.Value)
+            : Fail(StatusCodes.Status404NotFound, rezultat.Code, rezultat.Error);
+    }
+
+    [HttpPut("{productVariantId:guid}/cost")]
+    public async Task<IActionResult> SetCost(
+        Guid productVariantId,
+        SetStockCostRequest request,
+        CancellationToken cancellationToken)
+    {
+        var rezultat = await _sklad.SetCostAsync(productVariantId, request, cancellationToken);
+
+        return rezultat.Succeeded
+            ? Ok(rezultat.Value)
+            : Fail(
+                rezultat.Code == "stock.variant_not_found" ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest,
+                rezultat.Code,
+                rezultat.Error);
+    }
 
     [HttpGet("{productVariantId:guid}/movements")]
     public async Task<IActionResult> Movements(

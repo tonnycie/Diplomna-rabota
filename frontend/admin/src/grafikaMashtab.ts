@@ -39,6 +39,70 @@ export function deleniya(maksimum: number, samoCyali: boolean): number[] {
 }
 
 /**
+ * Деленията, когато има и числа под нулата (печалбата може да е загуба —
+ * задача „Доставка с карта, данъци и печалба“, Етап 8). Без минус са точно
+ * `deleniya(maksimum)`: графиката на другите страници е до пиксел същата.
+ *
+ * С минус стъпката е от същите кръгли числа и покрива целия обхват от
+ * най-малкото до най-голямото; нулата винаги е деление, за да се вижда
+ * линията ѝ. Долу и горе има поне по едно деление, така че и загуба без
+ * печалба (всичко под нулата) стои над оста X.
+ */
+export function deleniyaSMinus(minimum: number, maksimum: number, samoCyali: boolean): number[] {
+  if (!(minimum < 0)) {
+    return deleniya(maksimum, samoCyali);
+  }
+
+  const gorna = Math.max(0, maksimum);
+  const obhvat = gorna - minimum;
+  const grubo = obhvat / 4;
+  const stepen = 10 ** Math.floor(Math.log10(grubo));
+  const kandidati = samoCyali ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10];
+
+  let stapka = kandidati.map((k) => k * stepen).find((k) => k >= grubo) ?? 10 * stepen;
+
+  if (samoCyali) {
+    stapka = Math.max(1, Math.round(stapka));
+  }
+
+  const dolu = Math.floor(minimum / stapka);
+  const gore = Math.max(1, Math.ceil(gorna / stapka));
+  const izhod: number[] = [];
+
+  for (let i = dolu; i <= gore; i++) {
+    // Закръглянето маха опашки; `+ 0` прави −0 на нула.
+    izhod.push(Math.round(i * stapka * 1e6) / 1e6 + 0);
+  }
+
+  return izhod;
+}
+
+/**
+ * Къде по Y е едно число: от долното деление до горното. С деления от нула
+ * (всичко без минус) е същата сметка като досега — `(chislo / vrah) × височина`.
+ */
+export function poziciyaY(chislo: number, deleniyaNaOsta: readonly number[], gore: number, visochina: number): number {
+  const dano = deleniyaNaOsta[0] ?? 0;
+  const vrah = deleniyaNaOsta[deleniyaNaOsta.length - 1] ?? 1;
+
+  if (dano === 0) {
+    return gore + visochina - (chislo / vrah) * visochina;
+  }
+
+  return gore + visochina - ((chislo - dano) / (vrah - dano)) * visochina;
+}
+
+/**
+ * Стълбът на едно число: от нулевата линия нагоре при плюс и надолу при
+ * минус. Горният му край и височината — никога отрицателна.
+ */
+export function stalbOtNulata(yNaChisloto: number, yNaNulata: number): { y: number; visochina: number } {
+  return yNaChisloto <= yNaNulata
+    ? { y: yNaChisloto, visochina: Math.max(0, yNaNulata - yNaChisloto) }
+    : { y: yNaNulata, visochina: yNaChisloto - yNaNulata };
+}
+
+/**
  * През колко ивици се пише надпис по оста X, за да не се застъпват:
  * всеки, всеки втори, всеки пети…
  */

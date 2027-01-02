@@ -16,6 +16,8 @@ namespace Pero.Application.Reports;
 /// Белезите са два, не „или-или“: „Персонален“ над 365 дни с „Предходна
 /// година“ се застъпва с периода, и поръчка от застъпа е и в двете.
 /// </param>
+/// <param name="Pechalba">Числата на „Печалба“ за поръчката (`ProfitSplit`, Р325).</param>
+/// <param name="BezDostavnaCena">Продадените редове без доставна цена — продуктът и името му (Р326).</param>
 internal sealed record ReportRevenueOrder(
     Guid OrderId,
     RevenueLine Red,
@@ -23,7 +25,9 @@ internal sealed record ReportRevenueOrder(
     string? CouponCode,
     bool Varnata,
     bool VPerioda,
-    bool VSravnenieto);
+    bool VSravnenieto,
+    ProfitSums Pechalba = default,
+    IReadOnlyList<(Guid? ProductId, string Name)>? BezDostavnaCena = null);
 
 /// <summary>
 /// Поръчките на „Приходи“, вече разделени на седемте суми — общото четене на
@@ -33,6 +37,10 @@ internal sealed record ReportRevenueOrder(
 /// кошчето, С ВЪРНАТИТЕ. **Една заявка** — редовете на поръчките в периода или
 /// в сравнението, само нужните полета; разделянето е в паметта. Без сравнение
 /// условието чете само периода и никоя поръчка не носи белег „в сравнението“.
+///
+/// „Печалба“ (Р325) чете пак оттук: доставната цена, бройките и куриерът са още
+/// колони в СЪЩАТА заявка — броят заявки на „Приходи“ и „Кодове за отстъпка“ не се
+/// сменя, а „Чисти продажби“ и „Доставка“ са едно и също число на трите страници.
 /// </summary>
 internal static class ReportRevenueOrders
 {
@@ -74,6 +82,11 @@ internal static class ReportRevenueOrders
                 red.Order.CouponCode,
                 red.LineTotal,
                 red.VatRate,
+                red.Quantity,
+                red.UnitCost,
+                red.ProductId,
+                red.ProductName,
+                red.Order.CourierCost,
             })
             .ToListAsync(cancellationToken);
 
@@ -89,6 +102,18 @@ internal static class ReportRevenueOrders
                     parvi.ShippingCost,
                     parvi.StavkaNaPorachkata,
                     varnata);
+                var pechalba = ProfitSplit.Smetni(
+                    parvi.Discount,
+                    grupa.Select(red => new ProfitLineInput(red.Id, red.LineTotal, red.VatRate, red.Quantity, red.UnitCost)).ToList(),
+                    parvi.ShippingCost,
+                    parvi.StavkaNaPorachkata,
+                    varnata,
+                    parvi.CourierCost);
+
+                // Във върнатата поръчка продажба няма — и липсващата цена не се брои.
+                IReadOnlyList<(Guid? ProductId, string Name)> bezCena = varnata
+                    ? []
+                    : grupa.Where(red => red.UnitCost is null).Select(red => (red.ProductId, red.ProductName)).ToList();
 
                 return new ReportRevenueOrder(
                     grupa.Key,
@@ -97,7 +122,9 @@ internal static class ReportRevenueOrders
                     parvi.CouponCode,
                     varnata,
                     parvi.Moment >= ot1 && parvi.Moment < do1,
-                    imaSravnenie && parvi.Moment >= ot2 && parvi.Moment < do2);
+                    imaSravnenie && parvi.Moment >= ot2 && parvi.Moment < do2,
+                    pechalba,
+                    bezCena);
             })
             .ToList();
     }

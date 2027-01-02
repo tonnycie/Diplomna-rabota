@@ -40,6 +40,16 @@ export interface ShippingOption {
    */
   total: number;
   totalLeva: number;
+
+  /**
+   * Надбавката на класа, която се ПЛАЩА с този метод (Р319, Р320): вътре е в `price`;
+   * нула при безплатна доставка. Името е само когато се плаща.
+   */
+  surcharge: number;
+  surchargeName: string | null;
+
+  /** ДДС в `total`, от сървъра — „в т.ч. ДДС 20%: 4,30 €“. Браузърът не смята данък. */
+  vatAmount: number;
 }
 
 export interface PaymentOption {
@@ -103,8 +113,13 @@ export interface Office {
  * гишета, `locker` — само автомати на своя превозвач. Правилото е на
  * сървъра, тук само се казва кой е методът.
  */
-export function tarsiOfisi(grad: string, metod: string): Promise<Office[]> {
+export function tarsiOfisi(grad: string, metod: string, prevozvach?: string): Promise<Office[]> {
   const zapitvane = new URLSearchParams({ city: grad, method: metod });
+
+  // Резервният списък под картата е стеснен и по избрания куриер (5.3).
+  if (prevozvach) {
+    zapitvane.set('carrier', prevozvach);
+  }
 
   return apiGet<Office[]>(`/api/checkout/offices?${zapitvane.toString()}`);
 }

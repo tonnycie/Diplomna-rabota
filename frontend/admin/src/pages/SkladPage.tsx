@@ -7,13 +7,17 @@ import { opishiGreshka } from '../api/greshki';
 import { kogaTochno } from '../api/porachki';
 import {
   IMENA_NA_DVIZHENIYA,
+  PODSKAZKA_BEZ_DDS,
+  TEKST_DOSTAVNA_CENA,
+  dostavnaCenaOtPole,
   korigiray,
   otpishi,
   sasZnak,
   vzemiDvizheniya,
   vzemiSklada,
+  zapishiDostavnaCena,
 } from '../api/sklad';
-import type { StockRow } from '../api/sklad';
+import type { StockPage, StockRow } from '../api/sklad';
 import { PoluchenaStoka } from '../components/PoluchenaStoka';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
@@ -35,7 +39,7 @@ export function SkladPage() {
   const [tarsene, setTarsene] = useState(() => adres.get('q') ?? '');
   const [igla, setIgla] = useState(() => tarsene.trim());
   const [chaka, setChaka] = useState(() => adres.get('dvizheniya'));
-  const [filtar, setFiltar] = useState<'' | 'low' | 'out'>('');
+  const [filtar, setFiltar] = useState<'' | 'low' | 'out' | 'bez-cena'>('');
   const [stranica, setStranica] = useState(1);
   const [problem, setProblem] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{
@@ -60,6 +64,7 @@ export function SkladPage() {
         q: igla || undefined,
         lowStock: filtar === 'low',
         outOfStock: filtar === 'out',
+        withoutCost: filtar === 'bez-cena',
         page: stranica,
         pageSize: GOLEMINA,
       }),
@@ -117,6 +122,28 @@ export function SkladPage() {
         ) : (
           red.lowStockThreshold
         ),
+    },
+    {
+      // Направо в реда (Р327): продуктите са над 60, а диалог за всеки е мъчение.
+      key: 'cost',
+      header: 'Доставна цена',
+      align: 'right',
+      render: (red) => (
+        <CenaVReda
+          red={red}
+          sledvasht={sledvashtiyat(data?.items ?? [], red.productVariantId)}
+          zapazena={(sled) => {
+            opashka.setQueryData<StockPage>(['sklad', igla, filtar, stranica], (predi) =>
+              predi && {
+                ...predi,
+                items: predi.items.map((element) =>
+                  element.productVariantId === sled.productVariantId
+                    ? { ...element, costPrice: sled.costPrice }
+                    : element),
+              });
+          }}
+        />
+      ),
     },
     {
       key: 'state',
@@ -177,20 +204,21 @@ export function SkladPage() {
 
       <DataTablePage
         title="Склад"
-        description="Бройките за продажба. Всяко число тук може да бъде обяснено с ред от книгата на движенията — затова корекцията иска причина."
+        description={`Бройките за продажба. Всяко число тук може да бъде обяснено с ред от книгата на движенията — затова корекцията иска причина. Доставната цена се пише направо в реда: Enter записва и минава на следващия, Esc отказва. ${PODSKAZKA_BEZ_DDS}`}
         filters={
           <select
             className="por-sp__filtar"
             aria-label="Кои продукти да се показват"
             value={filtar}
             onChange={(sabitie) => {
-              setFiltar(sabitie.target.value as '' | 'low' | 'out');
+              setFiltar(sabitie.target.value as '' | 'low' | 'out' | 'bez-cena');
               setStranica(1);
             }}
           >
             <option value="">Всички продукти</option>
             <option value="low">Под прага</option>
             <option value="out">Изчерпани</option>
+            <option value="bez-cena">Без доставна цена</option>
           </select>
         }
         search={tarsene}
@@ -246,6 +274,96 @@ export function SkladPage() {
         <IstoriyaDialog red={istoriya} onZatvori={() => setIstoriya(null)} />
       )}
     </>
+  );
+}
+
+/** Следващият ред — Enter минава на неговото поле. */
+function sledvashtiyat(redove: readonly StockRow[], id: string): string | null {
+  const poziciya = redove.findIndex((red) => red.productVariantId === id);
+
+  return poziciya >= 0 && poziciya + 1 < redove.length ? redove[poziciya + 1]!.productVariantId : null;
+}
+
+/**
+ * Доставната цена в реда (Р327): Enter записва и минава на следващия ред, Esc връща
+ * записаното, грешката е до полето. Записва се веднага, като „Получена стока“.
+ */
+function CenaVReda({
+  red,
+  sledvasht,
+  zapazena,
+}: {
+  red: StockRow;
+  sledvasht: string | null;
+  zapazena: (sled: { productVariantId: string; costPrice: number | null }) => void;
+}) {
+  const zapisano = red.costPrice === null ? '' : red.costPrice.toFixed(2).replace('.', ',');
+  const [tekst, setTekst] = useState(zapisano);
+  const [greshka, setGreshka] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTekst(zapisano);
+  }, [zapisano]);
+
+  const zapis = useMutation({
+    mutationFn: (nova: number | null) => zapishiDostavnaCena(red.productVariantId, nova),
+    onSuccess: (sled) => {
+      setGreshka(null);
+      zapazena(sled);
+
+      if (sledvasht !== null) {
+        document.querySelector<HTMLInputElement>(`[data-dostavna-cena="${sledvasht}"]`)?.focus();
+      }
+    },
+    onError: (problem) => setGreshka(opishiGreshka(problem)),
+  });
+
+  function zapazi() {
+    const nova = dostavnaCenaOtPole(tekst);
+
+    if (nova === undefined) {
+      setGreshka(TEKST_DOSTAVNA_CENA);
+      return;
+    }
+
+    if (tekst === zapisano) {
+      // Без промяна — само към следващия, без заявка.
+      document.querySelector<HTMLInputElement>(`[data-dostavna-cena="${sledvasht}"]`)?.focus();
+      return;
+    }
+
+    zapis.mutate(nova);
+  }
+
+  return (
+    <div className="sklad-cena">
+      <input
+        className="forma__vhod sklad-cena__pole"
+        type="text"
+        inputMode="decimal"
+        data-dostavna-cena={red.productVariantId}
+        aria-label={`Доставна цена на ${imeNaReda(red)} (€, без ДДС)`}
+        aria-invalid={greshka ? true : undefined}
+        placeholder="няма"
+        value={tekst}
+        disabled={zapis.isPending}
+        onChange={(sabitie) => {
+          setTekst(sabitie.target.value);
+          setGreshka(null);
+        }}
+        onKeyDown={(sabitie) => {
+          if (sabitie.key === 'Enter') {
+            sabitie.preventDefault();
+            zapazi();
+          } else if (sabitie.key === 'Escape') {
+            sabitie.preventDefault();
+            setTekst(zapisano);
+            setGreshka(null);
+          }
+        }}
+      />
+      {greshka && <p className="forma__greshka sklad-cena__greshka" role="alert">{greshka}</p>}
+    </div>
   );
 }
 

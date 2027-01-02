@@ -170,6 +170,13 @@ export interface OrderDostavka {
   cancelledAt: string | null;
   cancelReason: string | null;
   returnedAt: string | null;
+
+  /** Надбавката на класа, вътре в доставката (Р319); нула без клас и при безплатна. */
+  shippingSurcharge: number;
+  shippingClassName: string | null;
+
+  /** Платеното на куриера без ДДС (Р325); детайлът е с политика `Orders` (Р330). */
+  courierCost: number | null;
 }
 
 export interface OrderPlashtane {
@@ -381,6 +388,11 @@ export function zadayTovaritelnica(
     trackingNumber,
     carrier: carrier ?? null,
   });
+}
+
+/** Платеното на куриера — върната пратка струва повече; празното го чисти. */
+export function zadayKurier(id: string, courierCost: number | null) {
+  return api.post<OrderDetail>(`/api/orders/admin/${id}/courier-cost`, { courierCost });
 }
 
 export function dobaviBelezhka(id: string, text: string) {

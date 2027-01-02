@@ -24,6 +24,11 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
                 "([LengthCm] IS NULL OR [LengthCm] > 0)"
                 + " AND ([WidthCm] IS NULL OR [WidthCm] > 0)"
                 + " AND ([HeightCm] IS NULL OR [HeightCm] > 0)");
+
+            // Непознатата доставна цена е празна, не нула (Р327): нулата в
+            // „Печалба“ би изглеждала като стока, получена даром.
+            tablica.HasCheckConstraint(
+                "CK_ProductVariants_CostPrice", "[CostPrice] IS NULL OR [CostPrice] > 0");
         });
 
         builder.HasKey(variant => variant.Id);
@@ -53,6 +58,8 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
         builder.Property(variant => variant.LengthCm).HasPrecision(6, 1);
         builder.Property(variant => variant.WidthCm).HasPrecision(6, 1);
         builder.Property(variant => variant.HeightCm).HasPrecision(6, 1);
+
+        builder.Property(variant => variant.CostPrice).HasPrecision(18, 4);
 
         // Артикулният номер е видим на страницата и влиза във фийдовете
         // (Етап 21), значи е уникален в целия магазин, не в продукта.
@@ -95,5 +102,14 @@ public class ProductVariantConfiguration : IEntityTypeConfiguration<ProductVaria
             .WithMany(produkt => produkt.Variants)
             .HasForeignKey(variant => variant.ProductId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // Без каскада (Р318): изтрит клас не бива тихо да остави продуктите без
+        // надбавка, нито да ги изтрие. Използван клас се отказва
+        // (`shipping_class.in_use`), а базата е последната преграда, ако продукт
+        // го вземе между проверката и триенето.
+        builder.HasOne(variant => variant.ShippingClass)
+            .WithMany()
+            .HasForeignKey(variant => variant.ShippingClassId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

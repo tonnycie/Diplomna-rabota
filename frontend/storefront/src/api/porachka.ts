@@ -44,6 +44,19 @@ export interface CreateOrderRequest {
    * възможен дефект.
    */
   expectedTotal: number;
+
+  /**
+   * Офисът, избран от картата на куриера (Р316) — стойности, не ид; тогава
+   * `courierOfficeId` е празно. И двете наведнъж сървърът отказва.
+   */
+  carrierOffice: {
+    carrier: string;
+    code: string;
+    name: string;
+    isAutomat: boolean;
+    city: string;
+    address: string;
+  } | null;
 }
 
 export interface OrderCreated {
@@ -152,6 +165,9 @@ export interface CouponPreview {
   thresholdLost: boolean;
   errorCode: string;
   message: string;
+
+  /** ДДС в `total`, от сървъра — браузърът не смята данък (Р112). */
+  vatAmount: number;
 }
 
 export function sazdayPorachka(zayavka: CreateOrderRequest): Promise<OrderCreated> {

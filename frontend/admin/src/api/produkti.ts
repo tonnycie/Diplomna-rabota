@@ -105,10 +105,18 @@ export interface ProductShipping {
   lengthCm: number | null;
   widthCm: number | null;
   heightCm: number | null;
+
+  /**
+   * Класът за доставка (Р318). Сървърът пропуска празния, затова липсващото и `null` са
+   * едно — „без клас“.
+   */
+  shippingClassId?: string | null;
 }
 
-/** Тук `null` в поле значи „изчисти го“. */
-export type ProductShippingUpdate = Omit<ProductShipping, 'variantId'>;
+/** Тук `null` в поле значи „изчисти го“, а празният клас — „без клас“. */
+export type ProductShippingUpdate = Omit<ProductShipping, 'variantId' | 'shippingClassId'> & {
+  shippingClassId: string | null;
+};
 
 /** Кутията „Наличност“. При няколко варианта числата са сборът на активните. */
 export interface ProductStockSummary {

@@ -409,3 +409,24 @@
   font-size: 13.5px;
   background: var(--white);
 }
+
+/* Логото на куриера до офиса (задача „Доставка с карта …“, 5.3): на бял фон, в
+   естествените си пропорции. */
+.por-det__ofis {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+/* 22 px: надписът на логото на Еконт е ≈ 16 px, а наръчникът им иска над 15 px. */
+.por-det__logo {
+  display: block;
+  height: 22px;
+  width: auto;
+  background: var(--white);
+}
+
+.por-det__kurier {
+  font-weight: 600;
+}

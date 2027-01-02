@@ -294,7 +294,8 @@ public class ProductService : IProductService
                 edinstven.WeightGrams,
                 edinstven.LengthCm,
                 edinstven.WidthCm,
-                edinstven.HeightCm)
+                edinstven.HeightCm,
+                edinstven.ShippingClassId)
             : null;
 
         // Менюто „Вид на продукта“ трябва да знае има ли група още при
@@ -690,6 +691,16 @@ public class ProductService : IProductService
             return Result<ProductDetail>.Failure(otkaz.Kod, otkaz.Greshka);
         }
 
+        // Непознат клас е отказ до полето (Р318), преди първата промяна: изтрит
+        // от друг администратор клас би паднал чак в базата като 500.
+        if (request.Shipping?.ShippingClassId is { } klas
+            && !await _context.ShippingClasses.AnyAsync(red => red.Id == klas, cancellationToken))
+        {
+            return Result<ProductDetail>.Failure(
+                "product.shipping_class_unknown",
+                "Няма такъв клас за доставка. Избери друг от списъка.");
+        }
+
         if (request.Inventory is { } iskan
             && await ZadayInventaraAsync(
                 varianti.First(variant => variant.Id == nivo!.VariantId),
@@ -827,13 +838,17 @@ public class ProductService : IProductService
         return idta is [var edinstven] ? edinstven : null;
     }
 
-    /// <summary>Празното поле значи „не е мерено“, не „не пипай“ (Р214).</summary>
+    /// <summary>
+    /// Празното поле значи „не е мерено“, не „не пипай“ (Р214); празният клас —
+    /// „без клас“ (Р318). Доставката тръгва цялата, щом е пипано едно поле.
+    /// </summary>
     private static void ZadayDostavkata(ProductVariant variant, ProductShippingRequest dostavka)
     {
         variant.WeightGrams = (int?)dostavka.WeightGrams;
         variant.LengthCm = dostavka.LengthCm;
         variant.WidthCm = dostavka.WidthCm;
         variant.HeightCm = dostavka.HeightCm;
+        variant.ShippingClassId = dostavka.ShippingClassId;
     }
 
     /// <summary>

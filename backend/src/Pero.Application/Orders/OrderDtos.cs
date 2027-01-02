@@ -32,7 +32,23 @@ public record CreateOrderRequest(
     string? VatNumber,
     string? CompanyDetails,
     bool AcceptedTerms,
-    decimal ExpectedTotal);
+    decimal ExpectedTotal,
+    CarrierOffice? CarrierOffice = null);
+
+/// <summary>
+/// Офисът, избран от картата на куриера (Р314, Р316) — стойности, не ид: в
+/// `CourierOffices` той не влиза. НАЙ-ОТЗАД в `CreateOrderRequest`, с
+/// подразбиране — старите тела минават без промяна.
+/// </summary>
+/// <param name="Carrier">„Еконт“ или „Спиди“ — точно така.</param>
+/// <param name="Code">Номерът на обекта у куриера.</param>
+public record CarrierOffice(
+    string? Carrier,
+    string? Code,
+    string? Name,
+    bool IsAutomat,
+    string? City,
+    string? Address);
 
 /// <param name="Field">Кое поле е виновно; празно за грешка извън поле.</param>
 public record OrderIssue(string Field, string Code, string Message);
@@ -134,6 +150,7 @@ public record OrderSummary(
 /// Екранът го КАЗВА, преди клиентът да натисне: иначе доставката поскъпва
 /// между две натискания и това се чете като измама.
 /// </param>
+/// <param name="VatAmount">ДДС в `Total`, от сървъра — браузърът не смята данък (Р112).</param>
 public record CouponPreview(
     bool Applies,
     string Code,
@@ -145,6 +162,7 @@ public record CouponPreview(
     decimal TotalLeva,
     bool ThresholdLost,
     string ErrorCode,
-    string Message);
+    string Message,
+    decimal VatAmount = 0m);
 
 public record ApplyCouponRequest(string Code, string ShippingCode);

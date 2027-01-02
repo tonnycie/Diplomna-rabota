@@ -15,6 +15,10 @@ namespace Pero.Domain.Orders;
 /// Отстъпката ли свали поръчката под прага за безплатна доставка (Р132).
 /// Екранът го КАЗВА, преди клиентът да натисне.
 /// </param>
+/// <param name="Nadbavka">
+/// Надбавката на класа, която клиентът РЕАЛНО плаща — вътре в `Dostavka`;
+/// нула при безплатна доставка (Р320).
+/// </param>
 public readonly record struct OrderTotalsFacts(
     decimal MezhdinnaSuma,
     decimal Otstapka,
@@ -25,7 +29,8 @@ public readonly record struct OrderTotalsFacts(
     decimal Obshto,
     decimal DanachnaOsnova,
     decimal Danak,
-    bool PragatPadna);
+    bool PragatPadna,
+    decimal Nadbavka = 0m);
 
 /// <summary>
 /// Сметката на поръчката — РЕДЪТ на смятане е правилото.
@@ -59,7 +64,8 @@ public static class OrderTotals
         decimal palnaCenaNaDostavkata,
         decimal? svoyPragNaMetoda,
         decimal obshtPrag,
-        decimal stavkaDDS)
+        decimal stavkaDDS,
+        decimal nadbavka = 0m)
     {
         var suma = Math.Max(0m, mezhdinnaSuma);
 
@@ -73,7 +79,8 @@ public static class OrderTotals
             palnaCenaNaDostavkata,
             svoyPragNaMetoda,
             obshtPrag,
-            sledOtstapka);
+            sledOtstapka,
+            nadbavka);
 
         // Дали отстъпката е СЪБОРИЛА прага: без нея доставката щеше да е
         // безплатна, с нея — не. Това е единственото място, където сметката
@@ -83,7 +90,8 @@ public static class OrderTotals
             palnaCenaNaDostavkata,
             svoyPragNaMetoda,
             obshtPrag,
-            suma);
+            suma,
+            nadbavka);
 
         var pragatPadna = svaleno > 0m && bezNeya.Bezplatna && !cena.Bezplatna;
 
@@ -102,6 +110,7 @@ public static class OrderTotals
             Obshto: obshto,
             DanachnaOsnova: dds.SBezDanak,
             Danak: dds.Danak,
-            PragatPadna: pragatPadna);
+            PragatPadna: pragatPadna,
+            Nadbavka: cena.Nadbavka);
     }
 }

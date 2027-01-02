@@ -44,8 +44,10 @@ public class AuditActionsTests
             // автоматичните „feed.created/updated/deleted“.
             // Задачата „Анализи → Приходи“ добави „report“: изтеглената справка
             // не е действие върху ентити, а изнасяне на търговски числа.
+            // Задачата „Доставка с карта … данъци“ добави „tax“: настройките
+            // „Данъци“ не са ентити с автоматичен запис.
             Assert.True(
-                prostranstvo is "auth" or "user" or "customer" or "order" or "product" or "feed" or "report",
+                prostranstvo is "auth" or "user" or "customer" or "order" or "product" or "feed" or "report" or "tax",
                 $"Непознато пространство „{prostranstvo}“ в „{deystvie}“.");
         });
     }

@@ -11,7 +11,8 @@ public readonly record struct ShippingPriceFacts(
     decimal Cena,
     decimal PalnaCena,
     bool Bezplatna,
-    bool BezplatnaZaradiPraga);
+    bool BezplatnaZaradiPraga,
+    decimal Nadbavka = 0m);
 
 /// <summary>
 /// Колко струва доставката.
@@ -30,12 +31,20 @@ public static class ShippingPrice
         decimal palnaCena,
         decimal? svoyPrag,
         decimal obshtPrag,
-        decimal sumaVKolichkata)
+        decimal sumaVKolichkata,
+        decimal nadbavka = 0m)
     {
+        // Метод с цена нула остава нула и с клас (Р320): магазинът е обещал
+        // безплатна доставка, а надбавката е надбавка към цена, не цена.
         if (palnaCena <= 0m)
         {
             return new ShippingPriceFacts(0m, 0m, Bezplatna: true, BezplatnaZaradiPraga: false);
         }
+
+        // Пълната цена е методът плюс надбавката на класа (Р318, Р319). Тя е и
+        // зачертаното число при безплатна доставка — иначе „спестено“ лъже.
+        var dobavka = Math.Max(0m, nadbavka);
+        palnaCena += dobavka;
 
         // Нулата значи РАЗЛИЧНИ неща на двете места, и това е нарочно:
         //
@@ -55,19 +64,22 @@ public static class ShippingPrice
                 palnaCena,
                 palnaCena,
                 Bezplatna: false,
-                BezplatnaZaradiPraga: false);
+                BezplatnaZaradiPraga: false,
+                dobavka);
         }
 
         var prag = svoyPrag ?? obshtPrag;
 
         // Сума ТОЧНО на прага е достигнат праг: при `>` вместо `>=` поръчка за
-        // точно 50,00 € плаща доставка.
+        // точно 50,00 € плаща доставка. Безплатната доставка е безплатна
+        // докрай (Р320): при достигнат праг надбавка няма.
         return sumaVKolichkata >= prag
             ? new ShippingPriceFacts(0m, palnaCena, Bezplatna: true, BezplatnaZaradiPraga: true)
             : new ShippingPriceFacts(
                 palnaCena,
                 palnaCena,
                 Bezplatna: false,
-                BezplatnaZaradiPraga: false);
+                BezplatnaZaradiPraga: false,
+                dobavka);
     }
 }

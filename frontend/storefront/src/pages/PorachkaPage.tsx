@@ -15,6 +15,7 @@ import { KontaktSekciya } from '../components/porachka/KontaktSekciya';
 import { PlashtaneSekciya } from '../components/porachka/PlashtaneSekciya';
 import { Rezyume } from '../components/porachka/Rezyume';
 import { IMENA, PRAZNA, REDAT, proveri, proveriPole, vazmozhnoLiE } from '../components/porachka/pravila';
+import type { KartovOfis, Kurier } from '../components/porachka/kartaNaKuriera';
 import type { Formata, Greshki, Pole } from '../components/porachka/pravila';
 
 import './Porachka.css';
@@ -41,8 +42,16 @@ const OPRESNYAVAT = new Set([
   'checkout.payment_not_found',
 ]);
 
-/** Изчистен избор на офис — при смяна на метода и при запазен адрес. */
-const BEZ_OFIS = { courierOfficeId: null, officeLabel: '', officeIsAutomat: false } as const;
+/**
+ * Изчистен избор на офис — при смяна на метода, на куриера и при запазен адрес
+ * (Н1, НВ4): и от списъка, и от картата.
+ */
+const BEZ_OFIS = {
+  courierOfficeId: null,
+  officeLabel: '',
+  officeIsAutomat: false,
+  ofisOtKartata: null,
+} as const;
 
 export function PorachkaPage({ adres }: { adres: Adres }) {
   const { kolichka, zarezhda, opresni, versiya } = useKolichkata();
@@ -107,7 +116,7 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
         ...predishna,
         shippingCode: dostavka,
         paymentCode: plashtane,
-        ...(smenen ? BEZ_OFIS : {}),
+        ...(smenen ? { ...BEZ_OFIS, kurier: null } : {}),
       };
     });
 
@@ -249,6 +258,8 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
                 napusna={napusna}
                 smeniMetod={smeniMetod}
                 izberiOfis={izberiOfis}
+                izberiKurier={izberiKurier}
+                izberiOtKartata={izberiOtKartata}
                 vlyazal={potrebitel !== null}
                 izbranAdres={izbranAdres}
                 izberiAdres={izberiAdres}
@@ -280,6 +291,7 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
           prashta={prashta}
           greshkaNaSaglasieto={greshki.acceptedTerms}
           adres={adres}
+          stavkaDds={opcii?.vat.rate ?? 0}
           smeniKoda={(stoynost) => {
             setKod(stoynost);
 
@@ -346,8 +358,9 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
   function smeniMetod(kodNaMetoda: string) {
     setFormata((predishna) => {
       // Смяната на метода ВИНАГИ чисти избрания офис (Н1): офисът е на
-      // стария метод, а оставен, той тръгваше и с поръчка до адрес.
-      const nov: Formata = { ...predishna, shippingCode: kodNaMetoda, ...BEZ_OFIS };
+      // стария метод, а оставен, той тръгваше и с поръчка до адрес. Куриерът —
+      // също: новият метод може да е само на единия.
+      const nov: Formata = { ...predishna, shippingCode: kodNaMetoda, ...BEZ_OFIS, kurier: null };
 
       // Смяната на доставката може да направи избраното плащане невъзможно
       // (Р117). Тогава се премества на първото възможно — мълчаливо
@@ -424,6 +437,51 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
     });
   }
 
+  /** Друг куриер е друга карта: изборът дотук се чисти (Н1). */
+  function izberiKurier(kurier: Kurier) {
+    setFormata((predishna) =>
+      predishna.kurier === kurier ? predishna : { ...predishna, ...BEZ_OFIS, kurier });
+  }
+
+  /** Офисът от картата (Р316); `null` — „Смени“, картата се отваря пак. */
+  function izberiOtKartata(ofis: KartovOfis | null) {
+    setFormata((predishna) => {
+      const kamAvtomat = ofis?.isAutomat === true;
+      const nov: Formata = {
+        ...predishna,
+        courierOfficeId: null,
+        officeLabel: ofis === null ? '' : `${ofis.carrier} ${ofis.name}`,
+        officeIsAutomat: kamAvtomat,
+        ofisOtKartata: ofis,
+      };
+
+      return prenesiPlashtaneto(predishna, nov, kamAvtomat);
+    });
+
+    if (ofis !== null) {
+      setGreshki((predishni) => {
+        const sled = { ...predishni };
+        delete sled.courierOfficeId;
+
+        return sled;
+      });
+    }
+  }
+
+  /**
+   * Автомат при наложен платеж: плащането се мести на първото възможно, както
+   * при смяна на метода (Р241) — автоматът не приема пари.
+   */
+  function prenesiPlashtaneto(predishna: Formata, nov: Formata, kamAvtomat: boolean): Formata {
+    if (!vazmozhnoLiE([], predishna.shippingCode, predishna.paymentCode, kamAvtomat)) {
+      nov.paymentCode = opcii?.payment.find((red) =>
+        vazmozhnoLiE(red.incompatibleWith, predishna.shippingCode, red.code, kamAvtomat))?.code
+        ?? '';
+    }
+
+    return nov;
+  }
+
   function izberiOfis(ofis: Office | null) {
     setFormata((predishna) => {
       const kamAvtomat = ofis?.isAutomat === true;
@@ -432,6 +490,7 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
         courierOfficeId: ofis?.id ?? null,
         officeLabel: ofis === null ? '' : `${ofis.name} — ${ofis.address}`,
         officeIsAutomat: kamAvtomat,
+        ofisOtKartata: null,
       };
 
       // Автомат при наложен платеж: плащането се мести на първото възможно,
@@ -483,6 +542,7 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
         total: suma,
         totalLeva: kolichka.subtotalLeva,
         thresholdLost: false,
+        vatAmount: metod?.vatAmount ?? 0,
         errorCode: greshka instanceof ApiError ? greshka.code ?? '' : '',
         message:
           greshka instanceof ApiError
@@ -527,7 +587,19 @@ export function PorachkaPage({ adres }: { adres: Adres }) {
         shippingCode: formata.shippingCode,
         // Офисът тръгва само с метод, който го иска (Р247); сървърът пак го
         // пренебрегва иначе, но заявката казва онова, което клиентът е избрал.
-        courierOfficeId: metod?.requiresOffice === true ? formata.courierOfficeId : null,
+        courierOfficeId: metod?.requiresOffice === true && formata.ofisOtKartata === null
+          ? formata.courierOfficeId
+          : null,
+        carrierOffice: metod?.requiresOffice === true && formata.ofisOtKartata !== null
+          ? {
+              carrier: formata.ofisOtKartata.carrier,
+              code: formata.ofisOtKartata.code,
+              name: formata.ofisOtKartata.name,
+              isAutomat: formata.ofisOtKartata.isAutomat,
+              city: formata.ofisOtKartata.city,
+              address: formata.ofisOtKartata.address,
+            }
+          : null,
         city: prazno(formata.city),
         street: prazno(formata.street),
         postalCode: prazno(formata.postalCode),
@@ -585,7 +657,7 @@ function idNaPoleto(pole: Pole): string {
     city: 'por-grad',
     street: 'por-ulica',
     postalCode: 'por-kod',
-    courierOfficeId: 'por-ofis-grad',
+    courierOfficeId: 'por-obekt',
     companyName: 'por-firma',
     vatNumber: 'por-eik',
     acceptedTerms: 'por-usloviya',

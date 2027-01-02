@@ -115,4 +115,23 @@ public class TrendTests
     {
         Assert.Equal(1840.55m, Trend.Smetni(0m, 1840.55m).Predi);
     }
+
+    /// <summary>
+    /// Печалбата може да е под нулата (Етап 8). Делението е на абсолютната
+    /// стойност, затова посоката е вярна: от загуба към печалба е нагоре,
+    /// от печалба към загуба — надолу, по-малка загуба — нагоре.
+    /// </summary>
+    [Theory]
+    [InlineData(50, -50, TrendKind.Nagore, 200)]
+    [InlineData(-50, 50, TrendKind.Nadolu, -200)]
+    [InlineData(-50, -100, TrendKind.Nagore, 50)]
+    [InlineData(-100, -50, TrendKind.Nadolu, -100)]
+    [InlineData(0, -40, TrendKind.Nagore, 100)]
+    public void Pod_nulata_posokata_e_po_chisloto(int sega, int predi, string vid, int procent)
+    {
+        var izhod = Trend.Smetni(sega, predi);
+
+        Assert.Equal(vid, izhod.Vid);
+        Assert.Equal(procent, izhod.Procent);
+    }
 }

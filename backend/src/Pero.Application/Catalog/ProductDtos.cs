@@ -121,12 +121,18 @@ public record ProductDetail(
 /// „Доставка“ на продукт с един вариант (Р214): тегло в грамове, размери в
 /// сантиметри. `null` в поле значи „не е мерено“.
 /// </summary>
+/// <param name="ShippingClassId">
+/// Класът за доставка (Р318), НАЙ-ОТЗАД. Празният се пропуска в отговора: продукт
+/// без клас връща буква по буква същото като преди класовете, а за панела
+/// липсващото и `null` са едно — „без клас“.
+/// </param>
 public record ProductShipping(
     Guid VariantId,
     int? WeightGrams,
     decimal? LengthCm,
     decimal? WidthCm,
-    decimal? HeightCm);
+    decimal? HeightCm,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ShippingClassId = null);
 
 /// <summary>
 /// „Инвентар“ на продукт с един вариант (Р205–Р210). Без следене трите числа са
@@ -326,11 +332,13 @@ public record ProductUpdateRequest(
 /// Приема и дробно число, само за да получи то обяснението от валидатора, а не
 /// техническия отказ на JSON четеца. Записва се цяло.
 /// </param>
+/// <param name="ShippingClassId">Класът (Р318), НАЙ-ОТЗАД; празно значи „без клас“.</param>
 public record ProductShippingRequest(
     decimal? WeightGrams,
     decimal? LengthCm,
     decimal? WidthCm,
-    decimal? HeightCm);
+    decimal? HeightCm,
+    Guid? ShippingClassId = null);
 
 /// <summary>Инвентарът на единствения вариант (Р208).</summary>
 /// <param name="TrackStock">

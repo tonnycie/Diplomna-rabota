@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useLocation } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { evro } from '@shared/pari';
@@ -7,18 +8,24 @@ import { evro } from '@shared/pari';
 import { ApiError } from '../api/client';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import {
+  iztriyKlas,
   iztriyMetodNaDostavka,
   iztriyNachinNaPlashtane,
+  sazdayKlas,
   sazdayMetodNaDostavka,
   sazdayNachinNaPlashtane,
+  vzemiKlasove,
   vzemiMetodiNaDostavka,
   vzemiNachiniNaPlashtane,
+  zapishiKlas,
   zapishiMetodNaDostavka,
   zapishiNachinNaPlashtane,
 } from '../api/magazin';
 import type {
   PaymentMethod,
   PaymentMethodInput,
+  ShippingClass,
+  ShippingClassInput,
   ShippingMethod,
   ShippingMethodInput,
 } from '../api/magazin';
@@ -26,15 +33,19 @@ import { Pole } from '../components/Pole';
 import { Vapros } from '../components/Vapros';
 import {
   PREVOZVACHI,
+  REDAT_NA_KLASA,
   REDAT_NA_METODA,
   REDAT_NA_PLASHTANETO,
   TEKST,
   VGRADENI_DOSTAVKA,
   VGRADENI_PLASHTANE,
   eposledenVklyuchen,
+  greshkiNaKlasa,
   greshkiNaMetoda,
   greshkiNaPlashtaneto,
   iskaOfisPoKod,
+  klasVPoleta,
+  klasZaZapis,
   metodVPoleta,
   metodZaZapis,
   normaliziraiKod,
@@ -43,8 +54,10 @@ import {
   slednaPodredba,
 } from '../dostavkaNastroykiVPole';
 import type {
+  GreshkiNaKlasa,
   GreshkiNaMetoda,
   GreshkiNaPlashtaneto,
+  KlasVPoleta,
   MetodVPoleta,
   PlashtaneVPoleta,
 } from '../dostavkaNastroykiVPole';
@@ -73,6 +86,7 @@ import './Nastroyki.css';
 type Vapros_ =
   | { vid: 'iztriy-metod'; metod: ShippingMethod }
   | { vid: 'iztriy-plashtane'; nachin: PaymentMethod }
+  | { vid: 'iztriy-klas'; klas: ShippingClass }
   | { vid: 'izklyuchi-metod'; id: string | null; telo: ShippingMethodInput }
   | { vid: 'izklyuchi-plashtane'; id: string | null; telo: PaymentMethodInput };
 
@@ -96,12 +110,58 @@ export function DostavkaNastroykiPage() {
     queryFn: vzemiNachiniNaPlashtane,
   });
 
+  // Ключът е общ с менюто в продукта: записан клас там се вижда веднага.
+  const klasove = useQuery({
+    queryKey: ['klasove-dostavka'],
+    queryFn: vzemiKlasove,
+  });
+
+  // „Управление на класовете“ от продукта води тук с `#klasove`; рутерът не
+  // превърта сам, а частта е под двете таблици.
+  const mesto = useLocation();
+  const zaredeno = !klasove.isPending && metodi.data !== undefined && plashtaniya.data !== undefined;
+
+  useEffect(() => {
+    if (mesto.hash === '#klasove' && zaredeno) {
+      document.getElementById('klasove')?.scrollIntoView();
+    }
+  }, [mesto.hash, zaredeno]);
+
   const [problem, setProblem] = useState<string | null>(null);
+
+  // Отказът за клас стои в неговата част — до таблицата, от която е натиснат
+  // „Изтрий“, а не над методите.
+  const [problemKlas, setProblemKlas] = useState<string | null>(null);
   const [redaktiran, setRedaktiran] = useState<ShippingMethod | 'nov' | null>(null);
   const [redaktiranoPlashtane, setRedaktiranoPlashtane] = useState<PaymentMethod | 'nov' | null>(
     null,
   );
   const [vapros, setVapros] = useState<Vapros_ | null>(null);
+  const [redaktiranKlas, setRedaktiranKlas] = useState<ShippingClass | 'nov' | null>(null);
+
+  const zapisNaKlas = useMutation({
+    mutationFn: ({ id, telo }: { id: string | null; telo: ShippingClassInput }) =>
+      id === null ? sazdayKlas(telo) : zapishiKlas(id, telo),
+    onSuccess: () => {
+      setRedaktiranKlas(null);
+      setProblem(null);
+      void opashka.invalidateQueries({ queryKey: ['klasove-dostavka'] });
+    },
+  });
+
+  const iztrivaneNaKlas = useMutation({
+    mutationFn: (id: string) => iztriyKlas(id),
+    onSuccess: () => {
+      setVapros(null);
+      setProblemKlas(null);
+      void opashka.invalidateQueries({ queryKey: ['klasove-dostavka'] });
+    },
+    // „Класът е на 12 продукта. Първо им избери друг.“ — текстът е на сървъра.
+    onError: (greshka) => {
+      setVapros(null);
+      setProblemKlas(opishiGreshka(greshka));
+    },
+  });
 
   const zapisNaMetod = useMutation({
     mutationFn: ({ id, telo }: { id: string | null; telo: ShippingMethodInput }) =>
@@ -155,6 +215,8 @@ export function DostavkaNastroykiPage() {
     },
   });
 
+  // Класовете се четат отделно: ако само те не дойдат, методите и плащанията
+  // пак се редактират, а частта за класовете казва своето.
   if (metodi.isPending || plashtaniya.isPending) {
     return <p style={{ color: 'var(--ink2)' }}>Зареждане…</p>;
   }
@@ -169,6 +231,7 @@ export function DostavkaNastroykiPage() {
 
   const spisakMetodi = metodi.data ?? [];
   const spisakPlashtaniya = plashtaniya.data ?? [];
+  const spisakKlasove = klasove.data ?? [];
 
   /** Изключва ли записът последния включен ред — тогава първо се пита. */
   function izklyuchvaPosledniya(
@@ -321,11 +384,96 @@ export function DostavkaNastroykiPage() {
         + Нов начин
       </button>
 
-      <p className="forma__podskazka" style={{ marginTop: 18, maxWidth: 680 }}>
-        Офисите на куриерите са демонстрационни данни и нямат екран: истинският
-        списък идва от синхронизация с Еконт и Спиди, а ръчното въвеждане на
-        четиристотин офиса е екран, който никой няма да ползва.
+      <h2 className="nastr__podglava" id="klasove">
+        Класове за доставка
+      </h2>
+
+      <p className="forma__podskazka" style={{ maxWidth: 680 }}>
+        Надбавка към цената на доставката за група продукти, например „Чупливо“. Поръчката
+        плаща една надбавка — най-високата сред продуктите в нея. При безплатна доставка
+        надбавка няма.
       </p>
+
+      {problemKlas && (
+        <p className="taks-forma__problem" role="alert">
+          {problemKlas}
+        </p>
+      )}
+
+      {klasove.isPending ? (
+        <p className="nastr__dreben">Зареждане…</p>
+      ) : klasove.error ? (
+        <p className="taks-forma__problem" role="alert">
+          {opishiGreshka(klasove.error)}{' '}
+          <button type="button" className="nastr__dobavi" onClick={() => void klasove.refetch()}>
+            Опитай пак
+          </button>
+        </p>
+      ) : spisakKlasove.length === 0 ? (
+        <p className="nastr__dreben">Още няма класове: всички продукти се доставят по цените на методите.</p>
+      ) : (
+        <table className="nastr__tablica">
+          <thead>
+            <tr>
+              <th>Име</th>
+              <th>Надбавка</th>
+              <th>Продукти</th>
+              <th>Подредба</th>
+              <th aria-label="Действия" />
+            </tr>
+          </thead>
+          <tbody>
+            {spisakKlasove.map((klas) => (
+              <tr key={klas.id}>
+                <td>
+                  <strong>{klas.name}</strong>
+                  {klas.description && <div className="nastr__dreben">{klas.description}</div>}
+                </td>
+                <td>{klas.surcharge === 0 ? 'без надбавка' : `+${evro(klas.surcharge)}`}</td>
+                <td>{klas.productCount}</td>
+                <td>{klas.sortOrder}</td>
+                <td className="nastr__deystviya">
+                  <button type="button" onClick={() => setRedaktiranKlas(klas)}>
+                    Редактирай
+                  </button>
+                  <button
+                    type="button"
+                    className="nastr__opasno-but"
+                    onClick={() => setVapros({ vid: 'iztriy-klas', klas })}
+                  >
+                    Изтрий
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <button type="button" className="nastr__dobavi" onClick={() => setRedaktiranKlas('nov')}>
+        + Нов клас
+      </button>
+
+      <p className="forma__podskazka" style={{ marginTop: 18, maxWidth: 680 }}>
+        Офисът клиентът избира от картата на куриера (Спиди или Еконт). Локалният списък с
+        офиси е резервен — за случая, в който картата не отговаря, — и няма екран.
+      </p>
+
+      {redaktiranKlas !== null && (
+        <KlasDialog
+          klas={redaktiranKlas === 'nov' ? null : redaktiranKlas}
+          podredbaNaNov={slednaPodredba(spisakKlasove)}
+          zapazva={zapisNaKlas.isPending}
+          otkaz={zapisNaKlas.error}
+          onOtkaz={() => {
+            zapisNaKlas.reset();
+            setRedaktiranKlas(null);
+          }}
+          onZapis={(telo) =>
+            zapisNaKlas.mutate({ id: redaktiranKlas === 'nov' ? null : redaktiranKlas.id, telo })
+          }
+        />
+      )}
 
       {redaktiran !== null && (
         <MetodDialog
@@ -365,6 +513,7 @@ export function DostavkaNastroykiPage() {
             || zapisNaPlashtane.isPending
             || iztrivaneNaMetod.isPending
             || iztrivaneNaPlashtane.isPending
+            || iztrivaneNaKlas.isPending
           }
           onClose={() => setVapros(null)}
           onConfirm={() => {
@@ -374,6 +523,9 @@ export function DostavkaNastroykiPage() {
                 break;
               case 'iztriy-plashtane':
                 iztrivaneNaPlashtane.mutate(vapros.nachin.id);
+                break;
+              case 'iztriy-klas':
+                iztrivaneNaKlas.mutate(vapros.klas.id);
                 break;
               case 'izklyuchi-metod':
                 zapisNaMetod.mutate({ id: vapros.id, telo: vapros.telo });
@@ -417,6 +569,12 @@ function tekstNaVaprosa(
         confirmLabel: 'Изтрий',
       };
     }
+    case 'iztriy-klas':
+      return {
+        title: 'Изтриване на клас',
+        text: `Да изтрия ли „${vapros.klas.name}“? Това не се връща.`,
+        confirmLabel: 'Изтрий',
+      };
     case 'izklyuchi-metod':
     case 'izklyuchi-plashtane':
       return {
@@ -446,6 +604,11 @@ function otkazVDialoga(otkaz: unknown): { obsht: string | null; poPoleta: Record
 
     if (otkaz.code === 'shipping.office_rule') {
       return { obsht: null, poPoleta: { ...poPoleta, requiresOffice: otkaz.message } };
+    }
+
+    // Заето име на клас — до името, вътре в диалога.
+    if (otkaz.code === 'shipping_class.name_taken') {
+      return { obsht: null, poPoleta: { ...poPoleta, name: otkaz.message } };
     }
   }
 
@@ -593,7 +756,7 @@ function MetodDialog({
         <Pole
           id="m-description"
           label="Ред под името"
-          hint="„над 400 офиса“, „куриерът звъни преди това“."
+          hint="„избираш го от картата на куриера“, „куриерът звъни преди това“."
           error={greshki.description}
         >
           {(pole) => (
@@ -646,6 +809,25 @@ function MetodDialog({
             )}
           </Pole>
         </div>
+
+        <Pole
+          id="m-courierCost"
+          label="Плащаш на куриера (€)"
+          hint="По избор — за „Анализи → Печалба“; клиентът не го вижда. Без ДДС. Ако фирмата не е регистрирана по ДДС, пиши цената с ДДС: толкова ти струва."
+          error={greshki.courierCost}
+        >
+          {(pole) => (
+            <input
+              {...pole}
+              className="forma__vhod"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={poleta.courierCost}
+              onChange={(sabitie) => postavi({ courierCost: sabitie.target.value })}
+            />
+          )}
+        </Pole>
 
         <div className="forma__dve">
           <Pole
@@ -923,6 +1105,154 @@ function PlashtaneDialog({
           />
           Включен
         </label>
+
+        <div className="taks-forma__dialog-butoni">
+          <button type="button" className="forma__but forma__but--tih" onClick={onOtkaz}>
+            Откажи
+          </button>
+          <button type="submit" className="forma__but forma__but--glaven" disabled={zapazva}>
+            {zapazva ? 'Записваме…' : 'Запази'}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+/** Диалогът на класа: грешките остават вътре в него, както при другите два. */
+function KlasDialog({
+  klas,
+  podredbaNaNov,
+  zapazva,
+  otkaz,
+  onZapis,
+  onOtkaz,
+}: {
+  klas: ShippingClass | null;
+  podredbaNaNov: number;
+  zapazva: boolean;
+  otkaz: unknown;
+  onZapis: (telo: ShippingClassInput) => void;
+  onOtkaz: () => void;
+}) {
+  const [poleta, setPoleta] = useState<KlasVPoleta>(() => klasVPoleta(klas, podredbaNaNov));
+  const [pokazhi, setPokazhi] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
+  const proverka = greshkiNaKlasa(poleta);
+  const sarvar = otkazVDialoga(otkaz);
+
+  useEffect(() => {
+    if (otkaz !== null && otkaz !== undefined) {
+      fokusirai('k', REDAT_NA_KLASA, otkazVDialoga(otkaz).poPoleta);
+    }
+  }, [otkaz]);
+
+  const greshki: GreshkiNaKlasa = { ...(pokazhi ? proverka : {}), ...sarvar.poPoleta };
+
+  function postavi(chast: Partial<KlasVPoleta>) {
+    setPoleta((predi) => ({ ...predi, ...chast }));
+  }
+
+  function zapazi(sabitie: FormEvent) {
+    sabitie.preventDefault();
+
+    if (zapazva) {
+      return;
+    }
+
+    setPokazhi(true);
+
+    if (Object.keys(proverka).length > 0) {
+      fokusirai('k', REDAT_NA_KLASA, proverka);
+      return;
+    }
+
+    onZapis(klasZaZapis(poleta));
+  }
+
+  return (
+    <dialog
+      className="taks-forma__dialog"
+      ref={dialogRef}
+      onCancel={(sabitie) => {
+        if (sabitie.target === sabitie.currentTarget) {
+          onOtkaz();
+        }
+      }}
+      aria-label={klas === null ? 'Нов клас за доставка' : 'Промяна на клас за доставка'}
+    >
+      <form onSubmit={zapazi} noValidate>
+        <h2>{klas === null ? 'Нов клас за доставка' : klas.name}</h2>
+
+        {sarvar.obsht && (
+          <p className="taks-forma__problem" role="alert">
+            {sarvar.obsht}
+          </p>
+        )}
+
+        <Pole id="k-name" label="Име" required hint="Вижда го и клиентът: „вкл. 1,50 € за „Чупливо““." error={greshki.name}>
+          {(pole) => (
+            <input
+              {...pole}
+              className="forma__vhod"
+              value={poleta.name}
+              maxLength={80}
+              onChange={(sabitie) => postavi({ name: sabitie.target.value })}
+            />
+          )}
+        </Pole>
+
+        <Pole id="k-description" label="Описание" hint="За кои продукти е. Вижда се само тук." error={greshki.description}>
+          {(pole) => (
+            <input
+              {...pole}
+              className="forma__vhod"
+              value={poleta.description}
+              onChange={(sabitie) => postavi({ description: sabitie.target.value })}
+            />
+          )}
+        </Pole>
+
+        <div className="forma__dve">
+          <Pole
+            id="k-surcharge"
+            label="Надбавка (€)"
+            required
+            hint="Крайна сума, като цените на методите. Нула значи без надбавка."
+            error={greshki.surcharge}
+          >
+            {(pole) => (
+              <input
+                {...pole}
+                className="forma__vhod"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={poleta.surcharge}
+                onChange={(sabitie) => postavi({ surcharge: sabitie.target.value })}
+              />
+            )}
+          </Pole>
+
+          <Pole id="k-sortOrder" label="Подредба" hint="По-малкото е по-напред в менюто на продукта." error={greshki.sortOrder}>
+            {(pole) => (
+              <input
+                {...pole}
+                className="forma__vhod"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={poleta.sortOrder}
+                onChange={(sabitie) => postavi({ sortOrder: sabitie.target.value })}
+              />
+            )}
+          </Pole>
+        </div>
 
         <div className="taks-forma__dialog-butoni">
           <button type="button" className="forma__but forma__but--tih" onClick={onOtkaz}>

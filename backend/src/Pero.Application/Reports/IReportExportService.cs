@@ -35,4 +35,8 @@ public interface IReportExportService
     Task<Result<ReportFile>> CouponsAsync(
         CouponReportExportRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<Result<ReportFile>> ProfitAsync(
+        ProfitExportRequest request,
+        CancellationToken cancellationToken = default);
 }

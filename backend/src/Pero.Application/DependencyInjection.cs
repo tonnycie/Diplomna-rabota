@@ -64,6 +64,8 @@ public static class DependencyInjection
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<ICheckoutOptionsService, CheckoutOptionsService>();
         services.AddScoped<IShippingAdminService, ShippingAdminService>();
+        services.AddScoped<IShippingClassService, ShippingClassService>();
+        services.AddScoped<Pero.Application.Taxes.ITaxService, Pero.Application.Taxes.TaxService>();
 
         // Поръчките (Етап 12). `ICouponService` е отделна, защото проверката
         // на купон се вика от ДВЕ места: при въвеждане на кода и пак при
@@ -98,6 +100,7 @@ public static class DependencyInjection
         // „Анализи“ (задача „Анализи“): числата от редовете на поръчките.
         services.AddScoped<IProductReportService, ProductReportService>();
         services.AddScoped<IRevenueReportService, RevenueReportService>();
+        services.AddScoped<IProfitReportService, ProfitReportService>();
         services.AddScoped<IOrderReportService, OrderReportService>();
         services.AddScoped<IVariationReportService, VariationReportService>();
         services.AddScoped<ICategoryReportService, CategoryReportService>();

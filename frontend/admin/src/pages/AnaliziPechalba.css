@@ -1,0 +1,206 @@
+/*
+  „Анализи → Печалба“ (задача „Доставка с карта, данъци и печалба“, Етап 8).
+  Таблицата и лентата са от „Приходи“ (`AnaliziPrihodi.css`, клас
+  `anl-prihodi`); тук са петте карти, сметката и липсващите данни.
+  Цветовете са от `tokens.css`.
+*/
+
+/* --- Петте карти: в един ред; под 1100 px по две, печалбата на цял ред ----------- */
+
+.anl-karti.anl-karti--pet {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Пет карти в ред са тесни: числото остава на един ред, значката минава под него. */
+.anl-karti.anl-karti--pet .anl-karta__red {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.anl-karti.anl-karti--pet .anl-karta__chislo {
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .anl-karti.anl-karti--pet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .anl-karti.anl-karti--pet > .anl-karta:nth-child(n) {
+    border-right: 1px solid var(--line2);
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .anl-karti.anl-karti--pet > .anl-karta:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .anl-karti.anl-karti--pet > .anl-karta:nth-child(5) {
+    grid-column: 1 / -1;
+    border-right: 0;
+    border-bottom: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .anl-karti.anl-karti--pet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .anl-karti.anl-karti--pet > .anl-karta:nth-child(n) {
+    border-right: 0;
+  }
+}
+
+/* --- Под картите: липсващите данни и сметката --------------------------------- */
+
+.pch-pod-kartite {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 20px 0;
+  min-width: 0;
+}
+
+.pch-smetka {
+  padding: 22px 24px;
+  border: 1px solid var(--line2);
+  background: var(--white);
+  min-width: 0;
+}
+
+.pch-smetka__zaglavie {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pch-smetka__redove {
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+  margin: 0;
+}
+
+.pch-smetka__red {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line2);
+}
+
+.pch-smetka__red dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pch-smetka__red dd {
+  flex: none;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pch-smetka__red--sbor {
+  font-weight: 600;
+}
+
+/* „Остава“ е най-едрото число на страницата. */
+.pch-smetka__red--ostava {
+  padding-top: 12px;
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.pch-smetka__red--ostava dt {
+  font-size: 18px;
+}
+
+.pch-smetka__red--ostava dd {
+  font-size: 30px;
+}
+
+.pch-smetka__belezhka {
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.pch-smetka__dds,
+.pch-smetka__poyasnenie {
+  max-width: 640px;
+  margin: 14px 0 0;
+  color: var(--ink2);
+  font-size: 14px;
+}
+
+.pch-lipsva {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border: 1px solid var(--gold-dark);
+  background: var(--card2);
+  font-size: 14px;
+  min-width: 0;
+}
+
+.pch-lipsva--gotovo {
+  margin: 0;
+  border-color: var(--line2);
+}
+
+.pch-lipsva__tekst {
+  margin: 0;
+}
+
+.pch-suma {
+  white-space: nowrap;
+}
+
+.pch-lipsva__imena {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pch-lipsva__imena li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pch-lipsva__oshte {
+  color: var(--ink2);
+}
+
+.pch-lipsva__deystviya {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.pch-lipsva__greshka {
+  margin: 0;
+  color: var(--error);
+}
+
+/* Загубата в таблицата се вижда и без да четеш знака. */
+.anl-pechalba .pch-minus {
+  color: var(--error);
+}
+
+@media (max-width: 560px) {
+  .pch-smetka {
+    padding: 18px 16px;
+  }
+
+  .pch-smetka__red--ostava dd {
+    font-size: 24px;
+  }
+}

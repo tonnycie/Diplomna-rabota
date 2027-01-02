@@ -6,6 +6,7 @@ using Pero.Domain.Carts;
 using Pero.Domain.Catalog;
 using Pero.Domain.Common;
 using Pero.Domain.Settings;
+using Pero.Domain.Shipping;
 using Pero.Domain.Stock;
 
 using DomainFreeShipping = Pero.Domain.Carts.FreeShipping;
@@ -525,6 +526,11 @@ public class CartService : ICartService
                     red.ProductVariant!.StockStatus,
                     red.ProductVariant!.IsActive,
                     red.ProductVariant!.ProductImageId,
+
+                    // Класът — в СЪЩАТА заявка (LEFT JOIN): броят заявки на
+                    // количката не бива да расте заради надбавката (Р319).
+                    KlasIme = red.ProductVariant!.ShippingClass!.Name,
+                    KlasNadbavka = (decimal?)red.ProductVariant!.ShippingClass!.Surcharge,
                 },
                 Produkt = new
                 {
@@ -550,10 +556,16 @@ public class CartService : ICartService
         var izgledi = new List<CartItemView>(redove.Count);
         var fakti = new List<CartLineFacts>(redove.Count);
 
+        // Надбавката е от редовете в сумата (Р104) — със същия белег `dostapen`,
+        // за да не се разминат: недостъпният ред не оскъпява доставката.
+        var zaNadbavkata = new List<SurchargeLine>(redove.Count);
+
         foreach (var red in redove)
         {
             var dostapen = red.Variant.IsActive
                 && red.Produkt.Status == ProductStatus.Published;
+
+            zaNadbavkata.Add(new SurchargeLine(red.Variant.KlasIme, red.Variant.KlasNadbavka, dostapen));
 
             var cenaNaVariant = VariantPrice.Tekushta(
                 red.Variant.Price,
@@ -623,6 +635,8 @@ public class CartService : ICartService
         var prag = await PragAsync(cancellationToken);
         var sastoyanie = DomainFreeShipping.Sastoyanie(sumi.MezhdinnaSuma, prag);
 
+        var nadbavka = ShippingSurcharge.Izberi(zaNadbavkata);
+
         return new CartView(
             Items: izgledi,
             ItemCount: sumi.BroyArtikuli,
@@ -633,7 +647,9 @@ public class CartService : ICartService
             MaxEngravingExtraDays: izgledi.Count == 0
                 ? 0
                 : izgledi.Max(red => red.EngravingExtraDays),
-            FreeShipping: Lenta(sastoyanie));
+            FreeShipping: Lenta(sastoyanie),
+            Surcharge: nadbavka?.Amount ?? 0m,
+            SurchargeName: nadbavka?.Name);
     }
 
     /// <summary>

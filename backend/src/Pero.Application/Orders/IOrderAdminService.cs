@@ -68,6 +68,11 @@ public interface IOrderAdminService
         SetTrackingRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<Result<OrderAdminDetail>> SetCourierCostAsync(
+        Guid id,
+        SetCourierCostRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<Result<OrderAdminDetail>> AddNoteAsync(
         Guid id,
         AddOrderNoteRequest request,

@@ -1,5 +1,8 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using Pero.Application.Reports;
+using Pero.Domain.Common;
+using Pero.Domain.Orders;
 using Pero.Domain.Reports;
 using Pero.IntegrationTests.Infrastructure;
 
@@ -70,6 +73,67 @@ public class AnaliziRavenstvaTests
 
         // Кодове: картата „Поръчки с код“ = „Поръчки“ с „С код за отстъпка“.
         Assert.Equal(sKod.Cards.Orders, kodove.Cards.Orders);
+    }
+
+    /// <summary>Периодите на равенствата плюс март 2022 — контролната сцена на „Печалба“.</summary>
+    public static TheoryData<string, string> PeriodiSPechalbata()
+    {
+        var danni = Periodi();
+
+        danni.Add("preset=custom&from=2022-03-01&to=2022-03-31", "year");
+        danni.Add("preset=custom&from=2022-03-01&to=2022-03-31", "period");
+
+        return danni;
+    }
+
+    /// <summary>
+    /// „Печалба“ (задача „Доставка с карта, данъци и печалба“, 9.2.3): „Чисти
+    /// продажби“ е едно число в „Продукти“, „Приходи“, „Поръчки“, „Категории“
+    /// (Общо) и „Печалба“; „Доставка“ — в „Приходи“ и „Печалба“; „Общо продажби“
+    /// е сборът на `Order.Total` на невърнатите поръчки в периода.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PeriodiSPechalbata))]
+    public async Task Pechalbata_e_sas_sashtite_chisla(string period, string sravnenie)
+    {
+        var admin = await AdminSScenaAsync();
+        await PechalbaScenata.VzemiAsync(_fabrika);
+        var z = $"{period}&compare={sravnenie}";
+
+        var pechalba = await admin.VzemiAsync<ProfitReportSummary>($"/api/reports/profit?{z}");
+        var prihodi = await admin.VzemiAsync<RevenueReportSummary>($"/api/reports/revenue?{z}");
+        var produkti = await admin.VzemiAsync<ProductReportSummary>($"/api/reports/products/summary?{z}");
+        var porachki = await admin.VzemiAsync<OrderReportSummary>($"/api/reports/orders/summary?{z}");
+        var kategorii = await admin.VzemiAsync<CategoryReportPage>($"/api/reports/categories?{z}");
+
+        // Цялата карта — числото, предишното, посоката и процентът.
+        Assert.Equal(prihodi.Cards.Net, pechalba.Cards.Net);
+        Assert.Equal(produkti.Cards.Net, pechalba.Cards.Net);
+        Assert.Equal(porachki.Cards.Net, pechalba.Cards.Net);
+        Assert.Equal(kategorii.Totals.Net, pechalba.Cards.Net.Value);
+        Assert.Equal(prihodi.Cards.Shipping, pechalba.Cards.Shipping);
+        Assert.Equal(prihodi.Cards.Vat.Value, pechalba.Vat);
+        Assert.Equal(prihodi.Totals.Orders, pechalba.Totals.Orders);
+        Assert.Equal(prihodi.Period, pechalba.Period);
+        Assert.Equal(prihodi.Comparison, pechalba.Comparison);
+
+        // Точките на двете страници са едни и същи кофи със същите числа.
+        Assert.Equal(
+            prihodi.Points.Select(tochka => (tochka.Start, tochka.Hour, tochka.Orders, tochka.Net, tochka.Shipping)),
+            pechalba.Points.Select(tochka => (tochka.Start, tochka.Hour, tochka.Orders, tochka.Net, tochka.Shipping)));
+
+        // „Общо продажби“ — направо от поръчките, по българските дни на периода.
+        var ot = ShopTime.StartOfDay(prihodi.Period.From);
+        var doKray = ShopTime.StartOfDay(prihodi.Period.To.AddDays(1));
+        var obshto = await _fabrika.VBazataAsync(baza => baza.Orders
+            .Where(porachka => porachka.Status != OrderStatus.Otkazana
+                && porachka.Status != OrderStatus.Vrasteno
+                && porachka.TrashedAt == null
+                && porachka.CreatedAt >= ot
+                && porachka.CreatedAt < doKray)
+            .SumAsync(porachka => porachka.Total));
+
+        Assert.Equal(obshto, prihodi.Cards.Total.Value);
     }
 
     /// <summary>„Намаление“ = „Отстъпки от купони“ — само в 2023–2024, където всяка отстъпка е от код (критерий 8).</summary>

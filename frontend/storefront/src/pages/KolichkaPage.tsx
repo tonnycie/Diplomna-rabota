@@ -125,7 +125,8 @@ export function KolichkaPage({ adres }: { adres: Adres }) {
             </span>
           </p>
 
-          <p className="kol__dds">с включено ДДС</p>
+          {/* Без регистрация по ДДС (ставка 0, Р321) „с включено ДДС“ не е вярно. */}
+          {opcii !== null && opcii.vat.rate > 0 && <p className="kol__dds">с включено ДДС</p>}
 
           <LentaDostavka lenta={kolichka.freeShipping} klas="dostavka--obobshtenie" />
 

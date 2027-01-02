@@ -17,6 +17,7 @@ using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
 using Pero.Domain.Stock;
+using Pero.Domain.Taxes;
 
 namespace Pero.Application.Common.Interfaces;
 
@@ -173,6 +174,12 @@ public interface IPeroDbContext
 
     /// <summary>Офисите на куриерите — локална таблица (Етап 11, Р107).</summary>
     DbSet<CourierOffice> CourierOffices { get; }
+
+    /// <summary>Класовете за доставка (Р318).</summary>
+    DbSet<ShippingClass> ShippingClasses { get; }
+
+    /// <summary>Данъчните ставки по години (Р322).</summary>
+    DbSet<TaxYear> TaxYears { get; }
 
     /// <summary>Поръчките — снимка на сделката, не връзки (Етап 12, Р122).</summary>
     DbSet<Order> Orders { get; }

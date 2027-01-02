@@ -11,6 +11,7 @@ import { useSiteSettings } from '../api/settings';
 import { useVhodat } from '../auth/Vhodat';
 import { Vrazka } from '../navigaciya';
 import { IconCheck, IconPhone, IconReturn } from '../components/icons';
+import { LogoNaKurier } from '../components/porachka/LogoNaKurier';
 import { PredlozhiProfil } from '../components/porachka/PredlozhiProfil';
 import { Taymlayn } from '../components/porachka/Taymlayn';
 
@@ -125,6 +126,10 @@ export function GotovoPage({ adres }: { adres: Adres }) {
         </p>
 
         <p className="got__kade">
+          {/* До офиса — логото на куриера му (5.3). */}
+          {porachka.officeLabel !== null && porachka.officeLabel !== '' && porachka.carrier !== null && (
+            <LogoNaKurier kurier={porachka.carrier} />
+          )}
           {porachka.officeLabel !== null && porachka.officeLabel !== ''
             ? porachka.officeLabel
             : [porachka.city, porachka.street, porachka.postalCode]
@@ -259,6 +264,14 @@ export function GotovoPage({ adres }: { adres: Adres }) {
           <strong>{evro(porachka.total)}</strong>
           <span className="por-rez__leva">{leva(porachka.totalLeva)}</span>
         </p>
+
+        {/* Ставката на поръчката, не днешната: старата поръчка пази своята (Р322). */}
+        {porachka.vatRate > 0 && (
+          <p className="por-rez__dds">
+            в т.ч. ДДС {`${(Math.round(porachka.vatRate * 10_000) / 100).toString().replace('.', ',')}%`}:{' '}
+            {evro(porachka.taxAmount)}
+          </p>
+        )}
       </section>
 
       {/* Решение 12 и 21: профилът се предлага СЛЕД поръчката, когато данните

@@ -340,6 +340,16 @@
   color: var(--gold-dark);
 }
 
+/* „вкл. 1,50 € за „Чупливо““: името на класа е до 60 знака и не бива да разпъва
+   колоната с цената на тесен екран — пренася се. */
+.por-opt__vkl {
+  max-width: 150px;
+  font-size: 12px;
+  color: var(--ink2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Запазените адреси стоят НАД полетата и с отстояние под тях: те са избор,
    който ги попълва, а не поредното поле за въвеждане. */
 .por-adresi {
@@ -716,6 +726,14 @@
   color: var(--ink2);
 }
 
+/* „в т.ч. ДДС 20%: 4,30 €“ под сумата — число от сървъра (Р321). */
+.por-rez__dds {
+  margin: -4px 0 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+  text-align: right;
+}
+
 .por-rez__saglasie {
   font-size: 12.5px;
   line-height: 1.5;
@@ -836,5 +854,275 @@
   .por-hdr__stapki {
     order: 3;
     flex-basis: 100%;
+  }
+}
+
+/* --- Картите на куриерите (задача „Доставка с карта …“, 5.3) ------------------- */
+
+.por-opt__kurieri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Логото стои на бял фон, в естествените си пропорции (наръчникът на Еконт иска
+   височина над 15 px на екран — при 22 px надписът е около 16). */
+.por-logo {
+  display: block;
+  height: 22px;
+  width: auto;
+  background: var(--white);
+}
+
+.por-logo--golyamo {
+  height: 34px;
+}
+
+/* Без официален файл стои името — същата височина, за да не подскача редът. */
+.por-logo-ime {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line2);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.por-logo-ime--golyamo {
+  height: 34px;
+  font-size: 16px;
+}
+
+.por-obekt {
+  display: grid;
+  gap: 12px;
+}
+
+.por-obekt:focus {
+  outline: none;
+}
+
+.por-kurieri {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.por-kurieri__izbor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.por-kurier {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line2);
+  background: var(--white);
+  cursor: pointer;
+}
+
+.por-kurier:has(input:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.por-karta {
+  position: relative;
+  display: grid;
+  gap: 10px;
+}
+
+.por-karta__otkaz {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--error);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.por-karta__zarezhda {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 36px 16px;
+  border: 1px solid var(--line2);
+  background: var(--white);
+  color: var(--ink2);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Движещата се линия под логото — само с CSS. */
+.por-karta__liniya {
+  position: relative;
+  display: block;
+  width: min(220px, 70%);
+  height: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.por-karta__liniya::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: var(--gold-dark);
+  animation: por-karta-liniya 1.1s ease-in-out infinite;
+}
+
+@keyframes por-karta-liniya {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Без движение: логото и текстът остават, линията стои. */
+@media (prefers-reduced-motion: reduce) {
+  .por-karta__liniya::after {
+    animation: none;
+    transform: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+}
+
+.por-karta__deystviya {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.por-karta__ramka {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line2);
+  background: var(--white);
+}
+
+/* Рамката се зарежда, докато върви анимацията: скрита, но не `display: none`,
+   за да тръгне зареждането и да дойде `load`. */
+.por-karta__ramka--skrita {
+  position: absolute;
+  width: 1px;
+  height: 1px !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.por-karta__otvori {
+  justify-self: start;
+}
+
+/* Под 720 px картата е на цял екран: вградена, тя хваща пръста. */
+.por-karta__dialog {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--white);
+}
+
+.por-karta__dialog[open] {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+/* Колона, а не решетка: щом картата е готова, рамката остава сама и в
+   решетка би паднала в реда `auto` — със 150 px по подразбиране. */
+.por-karta__dialog .por-karta {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.por-karta__dialog .por-karta__ramka {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
+
+.por-karta__glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line2);
+}
+
+.por-izbran {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ink);
+  background: var(--white);
+}
+
+.por-izbran:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 2px;
+}
+
+.por-izbran__b {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.por-izbran__ime {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.por-izbran__red {
+  font-size: 13px;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+.por-obekt__spisak-vrazka {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.por-vrazka {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 420px) {
+  .por-izbran {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .por-izbran > :first-child {
+    grid-column: 1 / -1;
   }
 }

@@ -77,4 +77,25 @@ public static class VatBreakdown
     /// данък над сто процента, тоест човек, въвел „20“ вместо „0.20“.
     /// </summary>
     public static bool Validna(decimal stavka) => stavka >= 0m && stavka < 1m;
+
+    /// <summary>
+    /// Регистрирана ли е фирмата по ДДС (`Shop.VatRegistered`, Р321).
+    ///
+    /// Липсваща или нечетима стойност значи „регистрирана“: така е работел
+    /// магазинът досега, а настройка, изтрита по погрешка, не бива мълчаливо да
+    /// махне данъка от фактурите. Отказът от регистрацията е изрично „false“.
+    /// </summary>
+    public static bool Registrirana(string? stoynost) =>
+        !bool.TryParse(stoynost?.Trim(), out var registrirana) || registrirana;
+
+    /// <summary>Стойността за настройката — с малки букви, както я чете <see cref="Registrirana"/>.</summary>
+    public static string ZaNastroyka(bool registrirana) => registrirana ? "true" : "false";
+
+    /// <summary>
+    /// Ставката за НОВА поръчка (2.3). Без регистрация е нула, а цената не се
+    /// сменя: цените са крайни (Р110), сменя се само данъкът в тях (Р321).
+    /// Старите поръчки пазят своята (`Order.VatRate`) и не минават оттук.
+    /// </summary>
+    public static decimal Deystvashta(string? registrirana, string? stavka) =>
+        Registrirana(registrirana) ? OtNastroyka(stavka) : 0m;
 }

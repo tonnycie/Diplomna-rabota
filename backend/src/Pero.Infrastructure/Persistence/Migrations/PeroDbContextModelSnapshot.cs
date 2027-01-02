@@ -1392,6 +1392,10 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<decimal?>("CostPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -1443,6 +1447,9 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("SaleStartsAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("ShippingClassId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Sku")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -1483,6 +1490,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProductImageId");
 
+                    b.HasIndex("ShippingClassId");
+
                     b.HasIndex("Sku")
                         .IsUnique()
                         .HasFilter("[Sku] IS NOT NULL");
@@ -1496,6 +1505,8 @@ namespace Pero.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ProductVariants", null, t =>
                         {
+                            t.HasCheckConstraint("CK_ProductVariants_CostPrice", "[CostPrice] IS NULL OR [CostPrice] > 0");
+
                             t.HasCheckConstraint("CK_ProductVariants_Razmeri", "([LengthCm] IS NULL OR [LengthCm] > 0) AND ([WidthCm] IS NULL OR [WidthCm] > 0) AND ([HeightCm] IS NULL OR [HeightCm] > 0)");
 
                             t.HasCheckConstraint("CK_ProductVariants_Stock", "[Stock] >= 0");
@@ -2533,6 +2544,10 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CouponId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal?>("CourierCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<Guid?>("CourierOfficeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2575,9 +2590,13 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<string>("OfficeCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("OfficeLabel")
-                        .HasMaxLength(300)
-                        .HasColumnType("nvarchar(300)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("PaymentCode")
                         .IsRequired()
@@ -2616,6 +2635,10 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ShippedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("ShippingClassName")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<string>("ShippingCode")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -2632,6 +2655,12 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(160)
                         .HasColumnType("nvarchar(160)");
+
+                    b.Property<decimal>("ShippingSurcharge")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2814,6 +2843,10 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.Property<string>("Sku")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 2)
@@ -3140,6 +3173,45 @@ namespace Pero.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentMethods", (string)null);
                 });
 
+            modelBuilder.Entity("Pero.Domain.Shipping.ShippingClass", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Surcharge")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("ShippingClasses", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ShippingClasses_Surcharge", "[Surcharge] >= 0 AND [Surcharge] <= 999.99");
+                        });
+                });
+
             modelBuilder.Entity("Pero.Domain.Shipping.ShippingMethod", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3154,6 +3226,10 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal?>("CourierCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -3200,7 +3276,10 @@ namespace Pero.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IsActive", "SortOrder");
 
-                    b.ToTable("ShippingMethods", (string)null);
+                    b.ToTable("ShippingMethods", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ShippingMethods_CourierCost", "[CourierCost] IS NULL OR ([CourierCost] >= 0 AND [CourierCost] <= 999.99)");
+                        });
                 });
 
             modelBuilder.Entity("Pero.Domain.Stock.StockMovement", b =>
@@ -3287,6 +3366,36 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Suppliers", (string)null);
+                });
+
+            modelBuilder.Entity("Pero.Domain.Taxes.TaxYear", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DividendRate")
+                        .HasPrecision(6, 4)
+                        .HasColumnType("decimal(6,4)");
+
+                    b.Property<string>("LegalForm")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<decimal>("ProfitRate")
+                        .HasPrecision(6, 4)
+                        .HasColumnType("decimal(6,4)");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("TaxYears", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TaxYears_DividendRate", "[DividendRate] >= 0 AND [DividendRate] < 1");
+
+                            t.HasCheckConstraint("CK_TaxYears_ProfitRate", "[ProfitRate] >= 0 AND [ProfitRate] < 1");
+
+                            t.HasCheckConstraint("CK_TaxYears_Year", "[Year] >= 2000 AND [Year] <= 2100");
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -3768,7 +3877,14 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Pero.Domain.Shipping.ShippingClass", "ShippingClass")
+                        .WithMany()
+                        .HasForeignKey("ShippingClassId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Product");
+
+                    b.Navigation("ShippingClass");
                 });
 
             modelBuilder.Entity("Pero.Domain.Catalog.ProductVariantValue", b =>

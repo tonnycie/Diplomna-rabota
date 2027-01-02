@@ -118,3 +118,21 @@
     white-space: normal;
   }
 }
+
+/* Доставната цена в реда на „Склад“ (Р327): тясно поле, грешката под него. */
+.sklad-cena {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.sklad-cena__pole {
+  width: 96px;
+  text-align: right;
+}
+
+.sklad-cena__greshka {
+  max-width: 200px;
+  margin: 0;
+  text-align: left;
+}

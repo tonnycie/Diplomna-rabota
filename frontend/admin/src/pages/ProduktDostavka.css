@@ -31,3 +31,14 @@
 .prod-razmeri + .forma__greshka {
   margin-top: 6px;
 }
+
+/* „Опитай пак“ стои в реда на съобщението: вид на връзка, поведение на бутон. */
+.prod-dostavka__pak {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

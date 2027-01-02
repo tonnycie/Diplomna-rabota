@@ -33,7 +33,11 @@ export function vzemiNastroykiNaMagazina(): Promise<ShopSettings> {
   return api.get<ShopSettings>('/api/shop/settings');
 }
 
-export function zapishiNastroykiNaMagazina(telo: ShopSettings): Promise<ShopSettings> {
+/**
+ * Записът от „Магазин“ вече не праща ставката на ДДС: тя е в „Данъци“ (Р321), а
+ * липсващото поле сървърът не пипа (Р250).
+ */
+export function zapishiNastroykiNaMagazina(telo: Omit<ShopSettings, 'vatRate'>): Promise<ShopSettings> {
   return api.put<ShopSettings>('/api/shop/settings', telo);
 }
 
@@ -58,6 +62,9 @@ export interface ShippingMethod {
   requiresOffice: boolean;
   isActive: boolean;
   sortOrder: number;
+
+  /** Колко плаща магазинът на куриера за пратка, без ДДС (Р325); `null` — не е въведено. */
+  courierCost: number | null;
 }
 
 export type ShippingMethodInput = Omit<ShippingMethod, 'id'>;
@@ -79,6 +86,41 @@ export function zapishiMetodNaDostavka(
 
 export function iztriyMetodNaDostavka(id: string): Promise<void> {
   return api.delete<void>(`/api/shipping/methods/${id}`);
+}
+
+// --- Класове за доставка (Р318) ---------------------------------------------
+
+/** Клас за доставка: обща надбавка към доставката за група продукти. */
+export interface ShippingClass {
+  id: string;
+  name: string;
+  description: string | null;
+
+  /** Надбавката в евро, с ДДС. Нулата е позволена. */
+  surcharge: number;
+  sortOrder: number;
+
+  /** На колко продукта е класът — използван клас не се трие. */
+  productCount: number;
+}
+
+export type ShippingClassInput = Omit<ShippingClass, 'id' | 'productCount'>;
+
+/** Чете се и от редактора: менюто в продукта изрежда класовете. */
+export function vzemiKlasove(): Promise<ShippingClass[]> {
+  return api.get<ShippingClass[]>('/api/shipping/classes');
+}
+
+export function sazdayKlas(telo: ShippingClassInput): Promise<ShippingClass> {
+  return api.post<ShippingClass>('/api/shipping/classes', telo);
+}
+
+export function zapishiKlas(id: string, telo: ShippingClassInput): Promise<ShippingClass> {
+  return api.put<ShippingClass>(`/api/shipping/classes/${id}`, telo);
+}
+
+export function iztriyKlas(id: string): Promise<void> {
+  return api.delete<void>(`/api/shipping/classes/${id}`);
 }
 
 // --- Начини на плащане ----------------------------------------------------

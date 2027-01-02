@@ -55,19 +55,57 @@ public class OrderDeliveryTests
         Assert.All(namereni, ofis => Assert.False(ofis.IsAutomat));
     }
 
-    /// <summary>`locker` е на Еконт (сеедът): само автоматите на Еконт.</summary>
+    /// <summary>
+    /// `locker` с превозвач (свой избор на търговеца): само автоматите на този
+    /// превозвач. Засетият `locker` вече е без превозвач (Р317), затова тестът
+    /// му слага „Еконт“ и го връща след себе си.
+    /// </summary>
     [Fact]
     public async Task Do_avtomat_predlaga_samo_avtomatite_na_prevozvacha()
+    {
+        var ofisi = await OfisiAsync();
+        var klient = await _fabrika.KlientAsync();
+        var predishen = await PrevozvachNaAvtomataAsync(Ekont);
+
+        try
+        {
+            var namereni = await TarsiAsync(klient, ofisi.Grad, ShippingCodes.DoAvtomat);
+
+            var edinstven = Assert.Single(namereni);
+
+            Assert.True(edinstven.IsAutomat);
+            Assert.Equal(Ekont, edinstven.Carrier);
+        }
+        finally
+        {
+            await PrevozvachNaAvtomataAsync(predishen);
+        }
+    }
+
+    /// <summary>Засетият `locker` е за двата куриера (Р317): автоматите и на Еконт, и на Спиди.</summary>
+    [Fact]
+    public async Task Zasetiyat_avtomat_priema_avtomatite_na_dvata_kuriera()
     {
         var ofisi = await OfisiAsync();
         var klient = await _fabrika.KlientAsync();
 
         var namereni = await TarsiAsync(klient, ofisi.Grad, ShippingCodes.DoAvtomat);
 
-        var edinstven = Assert.Single(namereni);
+        Assert.Equal(2, namereni.Count);
+        Assert.All(namereni, ofis => Assert.True(ofis.IsAutomat));
+        Assert.Equal([Ekont, Spidi], namereni.Select(ofis => ofis.Carrier).Order(StringComparer.Ordinal));
 
-        Assert.True(edinstven.IsAutomat);
-        Assert.Equal(Ekont, edinstven.Carrier);
+        foreach (var avtomat in new[] { ofisi.EkontAvtomat, ofisi.SpidiAvtomat })
+        {
+            var sKolichka = await KolichkaAsync();
+            var tyalo = await PorachkaAsync(sKolichka, ShippingCodes.DoAvtomat, PaymentCodes.BankovPrevod);
+
+            tyalo["courierOfficeId"] = avtomat;
+
+            var porachka = await NapraviAsync(sKolichka, tyalo);
+
+            Assert.False(string.IsNullOrWhiteSpace(porachka.GetProperty("officeLabel").GetString()));
+        }
     }
 
     [Fact]
@@ -154,21 +192,32 @@ public class OrderDeliveryTests
         Assert.Equal("checkout.office_mismatch", (await otgovor.ProblemAsync())?.Code);
     }
 
-    /// <summary>Н2: `locker` е на Еконт — автомат на Спиди не минава.</summary>
+    /// <summary>
+    /// Н2: `locker` с превозвач „Еконт“ — автомат на Спиди не минава. Превозвачът е
+    /// сложен от теста (засетият е без превозвач, Р317) и се връща след него.
+    /// </summary>
     [Fact]
     public async Task Do_avtomat_ne_priema_chuzhd_prevozvach()
     {
         var ofisi = await OfisiAsync();
         var klient = await KolichkaAsync();
+        var predishen = await PrevozvachNaAvtomataAsync(Ekont);
 
-        var tyalo = await PorachkaAsync(klient, ShippingCodes.DoAvtomat, PaymentCodes.BankovPrevod);
+        try
+        {
+            var tyalo = await PorachkaAsync(klient, ShippingCodes.DoAvtomat, PaymentCodes.BankovPrevod);
 
-        tyalo["courierOfficeId"] = ofisi.SpidiAvtomat;
+            tyalo["courierOfficeId"] = ofisi.SpidiAvtomat;
 
-        using var otgovor = await klient.PostAsJsonAsync("/api/orders", tyalo);
+            using var otgovor = await klient.PostAsJsonAsync("/api/orders", tyalo);
 
-        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
-        Assert.Equal("checkout.office_mismatch", (await otgovor.ProblemAsync())?.Code);
+            Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+            Assert.Equal("checkout.office_mismatch", (await otgovor.ProblemAsync())?.Code);
+        }
+        finally
+        {
+            await PrevozvachNaAvtomataAsync(predishen);
+        }
     }
 
     /// <summary>
@@ -454,6 +503,23 @@ public class OrderDeliveryTests
 
         return dokument.RootElement.GetProperty("id").GetGuid();
     }
+
+    /// <summary>
+    /// Слага превозвач на вградения `locker` и връща предишния — за `finally`:
+    /// методът е общ за всички тестове на базата.
+    /// </summary>
+    private Task<string?> PrevozvachNaAvtomataAsync(string? prevozvach) =>
+        _fabrika.SObhvatAsync(async dostavchik =>
+        {
+            var baza = dostavchik.GetRequiredService<PeroDbContext>();
+            var metod = await baza.ShippingMethods.SingleAsync(red => red.Code == ShippingCodes.DoAvtomat);
+            var predishen = metod.Carrier;
+
+            metod.Carrier = prevozvach;
+            await baza.SaveChangesAsync();
+
+            return predishen;
+        });
 
     /// <summary>
     /// Направо в базата: ако сегашният код е пуснал поръчката, услугата би

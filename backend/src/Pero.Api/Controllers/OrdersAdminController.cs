@@ -120,6 +120,14 @@ public class OrdersAdminController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _porachki.SetTrackingAsync(id, request, cancellationToken));
 
+    /// <summary>Платеното на куриера по поръчката (Р325) — политика `Orders`, като целия детайл.</summary>
+    [HttpPost("{id:guid}/courier-cost")]
+    public async Task<IActionResult> CourierCost(
+        Guid id,
+        SetCourierCostRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _porachki.SetCourierCostAsync(id, request, cancellationToken));
+
     [HttpPost("{id:guid}/notes")]
     public async Task<IActionResult> Notes(
         Guid id,

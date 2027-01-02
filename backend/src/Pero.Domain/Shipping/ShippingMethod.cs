@@ -22,7 +22,7 @@ public class ShippingMethod : BaseEntity, IAuditable
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Редът под името: „над 400 офиса“, „куриерът звъни преди това“.</summary>
+    /// <summary>Редът под името: „избираш го от картата на куриера“, „куриерът звъни преди това“.</summary>
     public string? Description { get; set; }
 
     public decimal Price { get; set; }
@@ -52,6 +52,13 @@ public class ShippingMethod : BaseEntity, IAuditable
     public bool IsActive { get; set; } = true;
 
     public int SortOrder { get; set; }
+
+    /// <summary>
+    /// Колко плаща магазинът на куриера за една пратка с този метод, без ДДС —
+    /// по избор. Преписва се в поръчката за „Печалба“ (Р325); вижда се само с
+    /// политика `Orders` (Р330) и не влиза в дневника.
+    /// </summary>
+    public decimal? CourierCost { get; set; }
 
     public string AuditEntityType => AuditType;
 }

@@ -26,7 +26,17 @@ public record StockRow(
     int? Reserved,
     int? OnShelf,
     bool TrackStock,
-    string StockStatus);
+    string StockStatus,
+
+    // Доставната цена за брой без ДДС (Р327). „Склад“ е с политика `Orders`
+    // (Р330). НАЙ-ОТЗАД, с подразбиране — записът се чете по позиция.
+    decimal? CostPrice = null);
+
+/// <summary>Доставната цена на един вариант — редът „Доставна цена“ в „Инвентар“.</summary>
+public record StockCostView(Guid ProductVariantId, decimal? CostPrice);
+
+/// <param name="CostPrice">Над 0, до 1 000 000, до две цифри; празното я чисти.</param>
+public record SetStockCostRequest(decimal? CostPrice);
 
 public record StockPage(
     IReadOnlyList<StockRow> Items,

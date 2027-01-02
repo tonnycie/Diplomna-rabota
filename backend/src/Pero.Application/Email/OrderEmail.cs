@@ -193,14 +193,22 @@ public static class OrderEmail
               <tr>
                 <td colspan="2" style="padding:6px 0 0;font-family:{Tekstovishrift};">
                   <p style="margin:0;font-size:12px;color:{VtoriTekst};text-align:right;">
-                    с включено ДДС {Procent(porachka.VatRate)} · основа {Pari(porachka.NetAmount)} ·
-                    данък {Pari(porachka.TaxAmount)}
+                    {RedZaDds(porachka)}
                   </p>
                 </td>
               </tr>
             </table>
             """;
     }
+
+    /// <summary>
+    /// Редът под „Общо“. Без регистрация по ДДС (ставка 0, Р321) „с включено ДДС“
+    /// би било невярно, а основата и данъкът — нула: казва се, че не е начислен.
+    /// </summary>
+    private static string RedZaDds(OrderView porachka) =>
+        porachka.VatRate > 0m
+            ? $"с включено ДДС {Procent(porachka.VatRate)} · основа {Pari(porachka.NetAmount)} · данък {Pari(porachka.TaxAmount)}"
+            : "ДДС не е начислен.";
 
     /// <summary>
     /// Къде отива пратката: името на офиса или адресът.
@@ -341,7 +349,7 @@ public static class OrderEmail
             {redove}
             Междинна сума: {Pari(porachka.Subtotal)}
             {otstapka}Доставка: {(porachka.ShippingCost <= 0m ? "Безплатна" : Pari(porachka.ShippingCost))}
-            Общо: {Pari(porachka.Total)} ({Leva(porachka.TotalLeva)}), с включено ДДС
+            Общо: {Pari(porachka.Total)} ({Leva(porachka.TotalLeva)}), {(porachka.VatRate > 0m ? "с включено ДДС" : "ДДС не е начислен.")}
 
             Доставка: {porachka.ShippingName}
             {porachka.CustomerName}, {porachka.Phone}

@@ -220,23 +220,75 @@ public class StockLedger
                 dostavka: null,
                 cancellationToken);
 
-    /// <summary>Получена стока: бройките се ДОБАВЯТ (Р209).</summary>
-    public Task<Result<StockLevel>> PoluchiAsync(
+    /// <summary>
+    /// Получена стока: бройките се ДОБАВЯТ (Р209). С цена — и новата средна
+    /// доставна цена на варианта (Р327), в същата транзакция и след заключването:
+    /// „налични“ е числото за продажба ПРЕДИ получаването. Без цена средната не
+    /// се пипа; поръчка, отказ, връщане, преброяване и отписване — също.
+    /// </summary>
+    public async Task<Result<StockLevel>> PoluchiAsync(
         StockLevel nivo,
         int broy,
         StockDelivery dostavka,
         string? belezhka,
-        CancellationToken cancellationToken = default) =>
-        !nivo.TrackStock
-            ? Task.FromResult(NeSeSledi())
-            : ZapishiAsync(
-                nivo,
-                StockMovementKind.Receipt,
-                StockMovementRules.Smetni(
-                    new DvizhenieFakti(StockMovementKind.Receipt, broy, nivo.Stock, belezhka)),
-                belezhka,
-                dostavka,
-                cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (!nivo.TrackStock)
+        {
+            return NeSeSledi();
+        }
+
+        var izhod = await ZapishiAsync(
+            nivo,
+            StockMovementKind.Receipt,
+            StockMovementRules.Smetni(
+                new DvizhenieFakti(StockMovementKind.Receipt, broy, nivo.Stock, belezhka)),
+            belezhka,
+            dostavka,
+            cancellationToken);
+
+        if (izhod.Succeeded && dostavka.UnitCost is { } platena)
+        {
+            var segashna = await _context.ProductVariants
+                .AsNoTracking()
+                .Where(red => red.Id == nivo.VariantId)
+                .Select(red => red.CostPrice)
+                .FirstAsync(cancellationToken);
+
+            var nova = AverageCost.Smetni(nivo.Stock, segashna, broy, platena);
+
+            await _context.ProductVariants
+                .Where(red => red.Id == nivo.VariantId)
+                .ExecuteUpdateAsync(red => red.SetProperty(x => x.CostPrice, nova), cancellationToken);
+        }
+
+        return izhod;
+    }
+
+    /// <summary>
+    /// Доставната цена на ръка (Р327): подава се вече заключено ниво, за да не
+    /// се размине с едновременна „Получена стока“. Празното я чисти.
+    /// </summary>
+    public async Task ZadayDostavnaCenaAsync(
+        StockLevel nivo,
+        decimal? cena,
+        CancellationToken cancellationToken = default)
+    {
+        IskaTranzakciya();
+
+        await _context.ProductVariants
+            .Where(red => red.Id == nivo.VariantId)
+            .ExecuteUpdateAsync(red => red.SetProperty(x => x.CostPrice, cena), cancellationToken);
+
+        // Без числото (Р330): дневникът се чете и извън „Склад“.
+        _dnevnik.Add(
+            AuditActions.OrderCostChanged,
+            ProductVariant.AuditType,
+            nivo.VariantId.ToString(),
+            new { nivo.Sku, Izchistena = cena is null },
+            _tekusht.UserId,
+            _tekusht.Email);
+    }
 
     /// <summary>
     /// Числото за продажба, сменено през самия вариант (Р208). Вариант без

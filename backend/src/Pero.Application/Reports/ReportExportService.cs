@@ -31,6 +31,7 @@ public partial class ReportExportService : IReportExportService
     private readonly IVariationReportService _variacii;
     private readonly ICategoryReportService _kategorii;
     private readonly ICouponReportService _kodove;
+    private readonly IProfitReportService _pechalba;
 
     public ReportExportService(
         IRevenueReportService prihodi,
@@ -41,7 +42,8 @@ public partial class ReportExportService : IReportExportService
         IOrderReportService porachki,
         IVariationReportService variacii,
         ICategoryReportService kategorii,
-        ICouponReportService kodove)
+        ICouponReportService kodove,
+        IProfitReportService pechalba)
     {
         _prihodi = prihodi;
         _produkti = produkti;
@@ -52,6 +54,7 @@ public partial class ReportExportService : IReportExportService
         _variacii = variacii;
         _kategorii = kategorii;
         _kodove = kodove;
+        _pechalba = pechalba;
     }
 
     // --- Приходи ----------------------------------------------------------------
@@ -172,6 +175,110 @@ public partial class ReportExportService : IReportExportService
                 $"{ReportText.Pari(sbor.Total)} общо"),
             koloni,
             RevenueReportSortFields.Podredi(danni.Points, pole, nizhodyashto),
+            sbor), null);
+    }
+
+    // --- Печалба ----------------------------------------------------------------
+
+    /// <summary>
+    /// Колоните на „Печалба“ в реда на екрана (Етап 8). Данък във файла няма —
+    /// той е за целия период, не по редове (Р328).
+    /// </summary>
+    public static IReadOnlyList<ReportColumn<ProfitPointDto, ProfitTotals>> KoloniNaPechalbata(string grupa) =>
+    [
+        new(
+            "date",
+            ReportText.ZaglavieNaKofata(grupa),
+            ReportColumnKind.Date,
+            tochka => grupa == ReportGrouping.Den
+                ? tochka.Start
+                : ReportText.Kofa(grupa, tochka.Start, tochka.End, tochka.Hour),
+            sbor => $"Общо: {ReportText.BroyKofi(grupa, sbor.Rows)}"),
+        new("orders", "Поръчки", ReportColumnKind.Integer, tochka => tochka.Orders, sbor => sbor.Orders),
+        new("net", "Чисти продажби (без ДДС)", ReportColumnKind.Money, tochka => tochka.Net, sbor => sbor.Net),
+        new("netWithoutCost", "Без доставна цена (без ДДС)", ReportColumnKind.Money, tochka => tochka.NetWithoutCost, sbor => sbor.NetWithoutCost),
+        new("shipping", "Доставка (без ДДС)", ReportColumnKind.Money, tochka => tochka.Shipping, sbor => sbor.Shipping),
+        new("cost", "Себестойност (без ДДС)", ReportColumnKind.Money, tochka => tochka.Cost, sbor => sbor.Cost),
+        new("courier", "Платено на куриера (без ДДС)", ReportColumnKind.Money, tochka => tochka.Courier, sbor => sbor.Courier),
+        new("profit", "Печалба преди данъци", ReportColumnKind.Money, tochka => tochka.Profit, sbor => sbor.Profit),
+    ];
+
+    public async Task<Result<ReportFile>> ProfitAsync(
+        ProfitExportRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (ProveriFormata(request.Format) is { } greshkaVFormata)
+        {
+            return greshkaVFormata;
+        }
+
+        var pole = string.IsNullOrWhiteSpace(request.Sort) ? ProfitReportSortFields.Date : request.Sort;
+
+        if (!ProfitReportSortFields.Vsichki.Contains(pole, StringComparer.Ordinal))
+        {
+            return Result<ReportFile>.Failure(
+                "report.unknown_sort",
+                "По това поле не се подрежда: " + string.Join(" · ", ProfitReportSortFields.Vsichki));
+        }
+
+        var spravka = await _pechalba.AllAsync(
+            new ProfitReportQuery
+            {
+                Preset = request.Preset,
+                From = request.From,
+                To = request.To,
+                Compare = request.Compare,
+                Group = request.Group,
+            },
+            cancellationToken);
+
+        if (!spravka.Succeeded)
+        {
+            return Result<ReportFile>.Failure(spravka.Code!, spravka.Error!);
+        }
+
+        var danni = spravka.Value!;
+        var (tablica, nepoznata) = TablicaNaPechalbata(danni, request.Columns, pole, request.Desc);
+
+        if (nepoznata is not null)
+        {
+            return NepoznataKolona(nepoznata);
+        }
+
+        return await ZapishiAsync("pechalba", request.Format!, danni.Period, tablica!, danni.Group, cancellationToken);
+    }
+
+    /// <summary>Таблицата на файла — чиста функция, както при „Приходи“.</summary>
+    public static (ReportTable? Tablica, string? Nepoznata) TablicaNaPechalbata(
+        ProfitReportAll danni,
+        IReadOnlyList<string>? kolonite,
+        string pole,
+        bool nizhodyashto)
+    {
+        var (koloni, nepoznata) = ReportTables.Izberi(KoloniNaPechalbata(danni.Group), kolonite);
+
+        if (nepoznata is not null)
+        {
+            return (null, nepoznata);
+        }
+
+        var sbor = danni.Totals;
+
+        return (ReportTables.Sglobi(
+            "Печалба",
+            ReportText.Obhvat(danni.Period.From, danni.Period.To),
+            ["Печалба преди данъци: чисти продажби без продажбите без доставна цена, плюс доставката, минус себестойността и платеното на куриера. Без ДДС."],
+            string.Join(" · ",
+                ReportText.BroyKofi(danni.Group, sbor.Rows),
+                ReportText.Broy(sbor.Orders, "поръчка", "поръчки"),
+                $"{ReportText.Pari(sbor.Net)} чисти",
+                $"{ReportText.Pari(sbor.NetWithoutCost)} без доставна цена",
+                $"{ReportText.Pari(sbor.Shipping)} доставка",
+                $"{ReportText.Pari(sbor.Cost)} себестойност",
+                $"{ReportText.Pari(sbor.Courier)} куриер",
+                $"{ReportText.Pari(sbor.Profit)} печалба"),
+            koloni,
+            ProfitReportSortFields.Podredi(danni.Points, pole, nizhodyashto),
             sbor), null);
     }
 

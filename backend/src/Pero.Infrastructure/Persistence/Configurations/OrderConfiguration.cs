@@ -22,7 +22,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(porachka => porachka.ShippingCode).HasMaxLength(40).IsRequired();
         builder.Property(porachka => porachka.ShippingName).HasMaxLength(160).IsRequired();
         builder.Property(porachka => porachka.Carrier).HasMaxLength(60);
-        builder.Property(porachka => porachka.OfficeLabel).HasMaxLength(300);
+        // 500, не 300: текстът на офиса от картата носи превозвача, името до 160,
+        // номера до 20 и адреса до 300 знака (`MapOfficeRules.TekstMaks`, Р316).
+        builder.Property(porachka => porachka.OfficeLabel).HasMaxLength(500);
+        builder.Property(porachka => porachka.OfficeCode).HasMaxLength(20);
         builder.Property(porachka => porachka.City).HasMaxLength(120);
         builder.Property(porachka => porachka.Street).HasMaxLength(300);
         builder.Property(porachka => porachka.PostalCode).HasMaxLength(20);
@@ -35,6 +38,11 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(porachka => porachka.Subtotal).HasPrecision(18, 2);
         builder.Property(porachka => porachka.Discount).HasPrecision(18, 2);
         builder.Property(porachka => porachka.ShippingCost).HasPrecision(18, 2);
+
+        // Старите поръчки са без клас: нула, не празно — надбавката е сума (Р319).
+        builder.Property(porachka => porachka.ShippingSurcharge).HasPrecision(18, 2).HasDefaultValue(0m);
+        builder.Property(porachka => porachka.ShippingClassName).HasMaxLength(60);
+        builder.Property(porachka => porachka.CourierCost).HasPrecision(18, 2);
         builder.Property(porachka => porachka.Total).HasPrecision(18, 2);
         builder.Property(porachka => porachka.NetAmount).HasPrecision(18, 2);
         builder.Property(porachka => porachka.TaxAmount).HasPrecision(18, 2);
@@ -114,6 +122,9 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.Property(red => red.LineTotal).HasPrecision(18, 2);
         builder.Property(red => red.EngravingPrice).HasPrecision(18, 2);
         builder.Property(red => red.VatRate).HasPrecision(6, 4);
+
+        // Четири знака, като доставната цена на варианта, от която се преписва (Р327).
+        builder.Property(red => red.UnitCost).HasPrecision(18, 4);
 
         builder.HasIndex(red => red.OrderId);
 

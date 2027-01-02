@@ -61,7 +61,7 @@ public class CheckoutOptionsService : ICheckoutOptionsService
         var dopalnitelni = kolichka.Value.MaxEngravingExtraDays;
 
         var dostavka = metodi
-            .Select(metod => Izgled(metod, suma, nastroyki, dopalnitelni))
+            .Select(metod => Izgled(metod, suma, nastroyki, dopalnitelni, kolichka.Value))
             .ToList();
 
         var plashtaniya = await _context.PaymentMethods
@@ -188,13 +188,17 @@ public class CheckoutOptionsService : ICheckoutOptionsService
         ShippingMethod metod,
         decimal suma,
         Nastroyki nastroyki,
-        int dopalnitelniDni)
+        int dopalnitelniDni,
+        CartView kolichka)
     {
+        // Надбавката на класа — същата като в поръчката и в купона (Р319): трите
+        // места смятат през едно правило, иначе поръчката пада с `price_changed`.
         var cena = ShippingPrice.Smetni(
             metod.Price,
             metod.FreeOver,
             nastroyki.Prag,
-            suma);
+            suma,
+            kolichka.Surcharge);
 
         var prozorec = DeliveryDate.Prozorec(
             _clock.Now,
@@ -221,7 +225,10 @@ public class CheckoutOptionsService : ICheckoutOptionsService
             prozorec.Do,
             metod.RequiresOffice,
             obshto,
-            Money.Leva(obshto));
+            Money.Leva(obshto),
+            cena.Nadbavka,
+            cena.Nadbavka > 0m ? kolichka.SurchargeName : null,
+            VatBreakdown.Ot(obshto, nastroyki.StavkaDDS).Danak);
     }
 
     private readonly record struct Nastroyki(decimal Prag, decimal StavkaDDS, int ChasNaPriklyuchvane);
@@ -236,6 +243,7 @@ public class CheckoutOptionsService : ICheckoutOptionsService
         [
             ShopSettingKeys.PragBezplatnaDostavka,
             ShopSettingKeys.StavkaDDS,
+            ShopSettingKeys.DdsRegistracia,
             ShopSettingKeys.ChasNaPriklyuchvane,
         ];
 
@@ -246,7 +254,11 @@ public class CheckoutOptionsService : ICheckoutOptionsService
 
         return new Nastroyki(
             DomainFreeShipping.OtNastroyka(redove.GetValueOrDefault(ShopSettingKeys.PragBezplatnaDostavka)),
-            VatBreakdown.OtNastroyka(redove.GetValueOrDefault(ShopSettingKeys.StavkaDDS)),
+            // Действащата ставка (Р321): без регистрация по ДДС новата поръчка е с
+            // нула, а цената не се сменя. В същата заявка към настройките.
+            VatBreakdown.Deystvashta(
+                redove.GetValueOrDefault(ShopSettingKeys.DdsRegistracia),
+                redove.GetValueOrDefault(ShopSettingKeys.StavkaDDS)),
             ShopSettingKeys.ProchetiChas(redove.GetValueOrDefault(ShopSettingKeys.ChasNaPriklyuchvane)));
     }
 }

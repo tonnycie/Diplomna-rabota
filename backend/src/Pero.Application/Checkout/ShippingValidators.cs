@@ -26,9 +26,16 @@ public class ShippingMethodInputValidator : AbstractValidator<ShippingMethodInpu
     public const string PragTekst = "Прагът е от 0 до 10 000 €, с до две цифри след запетаята.";
     public const string SrokTekst = "Срокът е цяло число от 0 до 90 работни дни.";
     public const string PodredbaTekst = "Подредбата е цяло число от 0 до 9999.";
+    public const string KurierTekst = "Платеното на куриера е от 0 до 999,99 €, с до две цифри след запетаята.";
 
     public ShippingMethodInputValidator()
     {
+        // По избор: празното значи „не е въведено“ и „Печалба“ го брои за липсващо.
+        RuleFor(request => request.CourierCost)
+            .Must(kurier => kurier is null
+                || (kurier is >= 0m and <= ShippingLimits.CenaMaks && ShippingLimits.DoDvaZnaka(kurier.Value)))
+            .WithMessage(KurierTekst);
+
         // Нормализирането е ПРЕДИ проверката: „ OFFICE “ е кодът `office`.
         RuleFor(request => request.Code)
             .Must(kod => ShippingLimits.KodatEVaren(ShippingLimits.Kod(kod)))

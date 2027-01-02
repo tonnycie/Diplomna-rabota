@@ -27,6 +27,15 @@ namespace Pero.Application.Checkout;
 /// двете части се разминава със стотинка: 4,00 € + 1,99 € дава 11,71 лв., а
 /// поръчката — 11,72 лв. (Н11).
 /// </param>
+/// <param name="Surcharge">
+/// Надбавката на класа, която се ПЛАЩА с този метод (Р319, Р320) — вътре е в
+/// `Price`; нула при безплатна доставка и без клас.
+/// </param>
+/// <param name="SurchargeName">Името на класа — само когато надбавката се плаща.</param>
+/// <param name="VatAmount">
+/// ДДС в `Total`, сметнат от сървъра (Р112) — „в т.ч. ДДС 20%: 4,30 €“ под „За
+/// плащане“. Браузърът не смята данък.
+/// </param>
 public record ShippingOption(
     Guid Id,
     string Code,
@@ -42,7 +51,10 @@ public record ShippingOption(
     DateOnly DeliveryTo,
     bool RequiresOffice,
     decimal Total,
-    decimal TotalLeva);
+    decimal TotalLeva,
+    decimal Surcharge = 0m,
+    string? SurchargeName = null,
+    decimal VatAmount = 0m);
 
 /// <param name="IncompatibleWith">
 /// Кодовете на методите на доставка, с които този начин на плащане НЕ върви

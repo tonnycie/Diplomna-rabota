@@ -103,6 +103,11 @@ public record FreeShippingView(
 /// но добавката е свойство на СЪДЪРЖАНИЕТО на количката, не на метода — затова
 /// се смята тук и чака кой да я ползва.
 /// </param>
+/// <param name="Surcharge">
+/// Надбавката на класа за доставка, която тази количка носи (Р319) — най-високата
+/// сред редовете в сумата; нула без клас. Дали се плаща, решава методът и прагът.
+/// </param>
+/// <param name="SurchargeName">Името на класа ѝ — за „вкл. 1,50 € за „Чупливо““.</param>
 public record CartView(
     IReadOnlyList<CartItemView> Items,
     int ItemCount,
@@ -111,7 +116,9 @@ public record CartView(
     decimal SubtotalLeva,
     bool HasUnavailable,
     int MaxEngravingExtraDays,
-    FreeShippingView FreeShipping);
+    FreeShippingView FreeShipping,
+    decimal Surcharge = 0m,
+    string? SurchargeName = null);
 
 /// <param name="Quantity">От 1 до 99 (CartLimits).</param>
 /// <param name="EngravingText">

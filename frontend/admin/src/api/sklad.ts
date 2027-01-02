@@ -62,6 +62,9 @@ export interface StockRow {
 
   trackStock: boolean;
   stockStatus: string;
+
+  /** Доставната цена за брой без ДДС (Р327); `null` — няма. „Склад“ е с политика `Orders`. */
+  costPrice: number | null;
 }
 
 export interface StockPage {
@@ -115,6 +118,9 @@ export interface StockFilters {
   q?: string;
   lowStock?: boolean;
   outOfStock?: boolean;
+
+  /** Само вариантите без доставна цена — за попълването в таблицата. */
+  withoutCost?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -125,12 +131,54 @@ export function vzemiSklada(filtri: StockFilters): Promise<StockPage> {
   if (filtri.q) parametri.set('q', filtri.q);
   if (filtri.lowStock) parametri.set('lowStock', 'true');
   if (filtri.outOfStock) parametri.set('outOfStock', 'true');
+  if (filtri.withoutCost) parametri.set('withoutCost', 'true');
 
   parametri.set('page', String(filtri.page ?? 1));
   parametri.set('pageSize', String(filtri.pageSize ?? 50));
 
   return api.get<StockPage>(`/api/stock?${parametri.toString()}`);
 }
+
+/** Доставната цена на варианта (Р327) — политика `Orders`. */
+export interface StockCost {
+  productVariantId: string;
+  costPrice: number | null;
+}
+
+export function vzemiDostavnaCena(variant: string): Promise<StockCost> {
+  return api.get<StockCost>(`/api/stock/${variant}/cost`);
+}
+
+/** Празното (`null`) я чисти. Записва веднага, без „Обновяване“ — като „Получена стока“. */
+export function zapishiDostavnaCena(variant: string, costPrice: number | null): Promise<StockCost> {
+  return api.put<StockCost>(`/api/stock/${variant}/cost`, { costPrice });
+}
+
+/** Подсказката до доставната цена и до платеното на куриера. */
+export const PODSKAZKA_BEZ_DDS =
+  'Без ДДС. Ако фирмата не е регистрирана по ДДС, пиши цената с ДДС: толкова ти струва.';
+
+/**
+ * Доставната цена от полето: празното е `null`, нечетимото — `undefined`; над 0 и до
+ * 1 000 000, с до две цифри — както на сървъра.
+ */
+export function dostavnaCenaOtPole(tekst: string): number | null | undefined {
+  const izchisteno = tekst.replace(/\s/g, '').replace('€', '');
+
+  if (izchisteno === '') {
+    return null;
+  }
+
+  if (!/^\d{1,7}([.,]\d{1,2})?$/.test(izchisteno)) {
+    return undefined;
+  }
+
+  const cena = Number(izchisteno.replace(',', '.'));
+
+  return cena > 0 && cena <= 1_000_000 ? cena : undefined;
+}
+
+export const TEKST_DOSTAVNA_CENA = 'Доставната цена е над 0 и до 1 000 000 €, с до две цифри след запетаята.';
 
 export function vzemiDvizheniya(variant: string): Promise<StockMovementRow[]> {
   return api.get<StockMovementRow[]>(`/api/stock/${variant}/movements`);

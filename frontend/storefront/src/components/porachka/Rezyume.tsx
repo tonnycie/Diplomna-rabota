@@ -47,6 +47,7 @@ export function Rezyume({
   proveriKoda,
   mahniKupona,
   smeniSaglasieto,
+  stavkaDds,
 }: {
   kolichka: Kolichka;
   metod: ShippingOption | null;
@@ -61,6 +62,8 @@ export function Rezyume({
   proveriKoda: () => void;
   mahniKupona: () => void;
   smeniSaglasieto: (priet: boolean) => void;
+  /** Действащата ставка от `/api/checkout/options` — нула без регистрация по ДДС (Р321). */
+  stavkaDds: number;
 }) {
   const [otvoren, setOtvoren] = useState(false);
 
@@ -214,6 +217,14 @@ export function Rezyume({
         <span className="por-rez__leva">{leva(obshtoLeva)}</span>
       </p>
 
+      {/* Данъкът е число от сървъра (с купона — от проверката му); без
+          регистрация по ДДС редът го няма (Р321). */}
+      {stavkaDds > 0 && (vazhi ? kupon : metod) !== null && (
+        <p className="por-rez__dds">
+          в т.ч. ДДС {procentNaDds(stavkaDds)}: {evro(vazhi ? kupon!.vatAmount : metod!.vatAmount)}
+        </p>
+      )}
+
       {/* Съгласието НЕ е маркирано предварително (решение 17), а до него стои
           за какво се ползват данните. Бюлетинът не се предлага тук — той е на
           стъпка „Готово“, след покупката. */}
@@ -263,4 +274,9 @@ export function Rezyume({
       </ul>
     </aside>
   );
+}
+
+/** „20%“, „9,5%“ — ставката е десетична дроб. */
+function procentNaDds(stavka: number): string {
+  return `${(Math.round(stavka * 10_000) / 100).toString().replace('.', ',')}%`;
 }

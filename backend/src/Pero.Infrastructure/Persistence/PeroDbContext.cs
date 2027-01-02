@@ -26,6 +26,7 @@ using Pero.Domain.Seo;
 using Pero.Domain.Settings;
 using Pero.Domain.Shipping;
 using Pero.Domain.Stock;
+using Pero.Domain.Taxes;
 using Pero.Infrastructure.Persistence.Configurations;
 
 namespace Pero.Infrastructure.Persistence;
@@ -59,6 +60,14 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
         "UpdatedAt",
 
         nameof(Product.ShortDescriptionText),
+
+        // Доставната цена, платеното на куриера и себестойността на реда (Р330):
+        // дневникът се чете и от хора без политика `Orders`, а цената, на която
+        // магазинът купува, е търговска тайна. Промяната им се записва изрично,
+        // без числото (`order.cost_changed`, `order.courier_cost`).
+        nameof(ProductVariant.CostPrice),
+        nameof(ShippingMethod.CourierCost),
+        nameof(OrderItem.UnitCost),
     };
 
     private static readonly JsonSerializerOptions Nastroyki = new()
@@ -164,6 +173,10 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
 
     public DbSet<CourierOffice> CourierOffices => Set<CourierOffice>();
+
+    public DbSet<ShippingClass> ShippingClasses => Set<ShippingClass>();
+
+    public DbSet<TaxYear> TaxYears => Set<TaxYear>();
 
     public DbSet<Order> Orders => Set<Order>();
 

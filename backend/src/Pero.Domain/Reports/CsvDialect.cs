@@ -117,7 +117,7 @@ public sealed class CsvDialect
     {
         var tekst = stoynost ?? string.Empty;
 
-        if (ZashtitaOtFormuli && tekst.Length > 0 && (tekst[0] is '=' or '+' or '-' or '@'))
+        if (ZashtitaOtFormuli && tekst.Length > 0 && (tekst[0] is '=' or '+' or '-' or '@') && !EOtricatelnoChislo(tekst))
         {
             tekst = "'" + tekst;
         }
@@ -130,6 +130,42 @@ public sealed class CsvDialect
         return iskaKavichki
             ? '"' + tekst.Replace("\"", "\"\"", StringComparison.Ordinal) + '"'
             : tekst;
+    }
+
+    /// <summary>
+    /// Голо отрицателно число („-6,40“, „-7“): Excel го чете като число, не като
+    /// формула. Загубата в „Печалба“ е такова число — с апостроф файлът би дал
+    /// текст вместо числото от екрана. Всичко друго след тирето се обезврежда.
+    /// </summary>
+    private static bool EOtricatelnoChislo(string tekst)
+    {
+        if (tekst.Length < 2 || tekst[0] != '-')
+        {
+            return false;
+        }
+
+        var imaZnak = false;
+
+        for (var i = 1; i < tekst.Length; i++)
+        {
+            var znak = tekst[i];
+
+            if (char.IsAsciiDigit(znak))
+            {
+                continue;
+            }
+
+            // Един десетичен знак, с цифри от двете страни.
+            if (znak is ',' or '.' && !imaZnak && i > 1 && i < tekst.Length - 1)
+            {
+                imaZnak = true;
+                continue;
+            }
+
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>Пари: две десетични, знакът — според диалекта, без знак за валута.</summary>

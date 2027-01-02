@@ -24,6 +24,7 @@ public class ReportsController : ApiControllerBase
     private readonly IVariationReportService _variacii;
     private readonly ICategoryReportService _kategorii;
     private readonly ICouponReportService _kodove;
+    private readonly IProfitReportService _pechalba;
 
     public ReportsController(
         IProductReportService produkti,
@@ -32,7 +33,8 @@ public class ReportsController : ApiControllerBase
         IOrderReportService porachki,
         IVariationReportService variacii,
         ICategoryReportService kategorii,
-        ICouponReportService kodove)
+        ICouponReportService kodove,
+        IProfitReportService pechalba)
     {
         _produkti = produkti;
         _prihodi = prihodi;
@@ -41,7 +43,27 @@ public class ReportsController : ApiControllerBase
         _variacii = variacii;
         _kategorii = kategorii;
         _kodove = kodove;
+        _pechalba = pechalba;
     }
+
+    /// <summary>„Печалба“: картите, графиката, таблицата, сметката и липсващите данни (Р325).</summary>
+    [HttpGet("profit")]
+    public async Task<IActionResult> Profit(
+        [FromQuery] ProfitReportQuery query,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _pechalba.SummaryAsync(query, cancellationToken));
+
+    /// <summary>Файлът на „Печалба“ — без данъка (той е за целия период, Р328); ред в дневника.</summary>
+    [HttpPost("profit/export")]
+    public async Task<IActionResult> ProfitExport(
+        ProfitExportRequest request,
+        CancellationToken cancellationToken) =>
+        Fayl(await _izteglyane.ProfitAsync(request, cancellationToken));
+
+    /// <summary>„Попълни липсващите“ — днешните цени в празните полета на старите поръчки.</summary>
+    [HttpPost("profit/fill-missing")]
+    public async Task<IActionResult> ProfitFillMissing(CancellationToken cancellationToken) =>
+        Ok(await _pechalba.FillMissingAsync(cancellationToken));
 
     /// <summary>„Приходи“: картите, графиката и таблицата от една заявка.</summary>
     [HttpGet("revenue")]

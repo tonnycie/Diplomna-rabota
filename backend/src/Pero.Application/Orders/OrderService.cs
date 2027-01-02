@@ -144,6 +144,15 @@ public class OrderService : IOrderService
 
         // --- 3. Валидацията ----------------------------------------------------
 
+        // Офис и от списъка, и от картата: не е ясно кой е изборът, а грешен офис
+        // на товарителницата е пратка, която се връща.
+        if (request.CourierOfficeId is not null && request.CarrierOffice is not null)
+        {
+            return Result<OrderCreated>.Failure(
+                "checkout.office_ambiguous",
+                "Избран е офис и от картата, и от списъка. Избери го още веднъж.");
+        }
+
         var lipsi = CheckoutValidation.Proveri(
             new CheckoutFacts(
                 request.Email ?? string.Empty,
@@ -157,7 +166,8 @@ public class OrderService : IOrderService
                 request.WantsInvoice,
                 request.CompanyName ?? string.Empty,
                 request.VatNumber ?? string.Empty,
-                request.AcceptedTerms),
+                request.AcceptedTerms,
+                request.CarrierOffice is not null),
             metod.RequiresOffice);
 
         if (lipsi.Count > 0)
@@ -170,23 +180,45 @@ public class OrderService : IOrderService
         }
 
         // Адресът и офисът не се смесват (Р247). Метод без офис ПРЕНЕБРЕГВА
-        // офиса от заявката: стар избор, останал след смяна на метода, иначе
-        // слага офис на товарителница до адрес (Н1).
-        var ofis = metod.RequiresOffice
+        // офиса от заявката — и от списъка, и от картата: стар избор, останал
+        // след смяна на метода, иначе слага офис на товарителница до адрес (Н1).
+        var otKartata = metod.RequiresOffice && request.CarrierOffice is { } izbran
+            ? MapOfficeRules.Normalizirai(new MapOffice(
+                izbran.Carrier ?? string.Empty,
+                izbran.Code ?? string.Empty,
+                izbran.Name ?? string.Empty,
+                izbran.IsAutomat,
+                izbran.City ?? string.Empty,
+                izbran.Address ?? string.Empty))
+            : null;
+
+        // Данните идват от чужда страница през браузъра (Р316): таваните и
+        // знаците се проверяват тук, не само на екрана.
+        if (otKartata is not null && !MapOfficeRules.Validen(otKartata))
+        {
+            return Result<OrderCreated>.Failure(
+                "checkout.office_invalid",
+                "Данните за офиса от картата не са пълни. Избери офиса от картата още веднъж.");
+        }
+
+        var ofis = metod.RequiresOffice && otKartata is null
             ? await OfisAsync(request.CourierOfficeId, cancellationToken)
             : null;
 
-        if (metod.RequiresOffice && ofis is null)
+        if (metod.RequiresOffice && ofis is null && otKartata is null)
         {
             return Result<OrderCreated>.Failure(
                 "checkout.office_required",
                 "Избраният офис вече не е наличен. Избери друг.");
         }
 
-        // Същото правило като в търсачката (Р240): `office` не приема автомат,
-        // `locker` — гише, а метод с превозвач — чужд офис.
-        if (ofis is not null
-            && !OfficeRules.Podhozhda(metod.Code, metod.Carrier, ofis.Carrier, ofis.IsAutomat))
+        // Същото правило като в търсачката (Р240) — и за офиса от картата:
+        // `office` не приема автомат, `locker` — гише, а метод с превозвач — чужд офис.
+        var podhozhda = ofis is not null
+            ? OfficeRules.Podhozhda(metod.Code, metod.Carrier, ofis.Carrier, ofis.IsAutomat)
+            : otKartata is null || MapOfficeRules.Podhozhda(metod.Code, metod.Carrier, otKartata);
+
+        if (!podhozhda)
         {
             return Result<OrderCreated>.Failure(
                 "checkout.office_mismatch",
@@ -194,8 +226,10 @@ public class OrderService : IOrderService
         }
 
         // Автоматът не приема пари, какъвто и да е кодът на метода (Р241).
-        if (ofis is not null
-            && PaymentCompatibility.Prichina(plashtane.Code, metod.Code, ofis.IsAutomat) is { } nevarvi)
+        var kamAvtomat = ofis?.IsAutomat ?? otKartata?.IsAutomat;
+
+        if (kamAvtomat is { } avtomat
+            && PaymentCompatibility.Prichina(plashtane.Code, metod.Code, avtomat) is { } nevarvi)
         {
             return Result<OrderCreated>.Failure("checkout.incompatible_payment", nevarvi);
         }
@@ -219,13 +253,16 @@ public class OrderService : IOrderService
             return Result<OrderCreated>.Failure(kupon.Izhod.Kod, kupon.Izhod.Prichina);
         }
 
+        // Надбавката на класа — от същата количка и по същото правило като
+        // изгледа на чекаута (Р319): иначе видяната сума не би съвпаднала.
         var smetka = OrderTotals.Smetni(
             kolichka.Subtotal,
             kupon.Izhod.Otstapka,
             metod.Price,
             metod.FreeOver,
             nastroyki.Prag,
-            nastroyki.StavkaDDS);
+            nastroyki.StavkaDDS,
+            kolichka.Surcharge);
 
         // Цената се сверява с онова, което клиентът ВИЖДА (Р96 продължава), до
         // стотинка (Р248): допускът от 0,01 € пускаше 51,99 € при видяни 51,98.
@@ -247,6 +284,15 @@ public class OrderService : IOrderService
         // --- 5. Наличността, преди парите ---------------------------------------
 
         var poVariant = Saberi(dostapni);
+
+        // Доставната цена се преписва в деня на продажбата (Р327) — чете се тук,
+        // не минава през количката: количката е публична, цената не е (Р330).
+        var idtaNaVariantite = dostapni.Select(red => red.ProductVariantId).Distinct().ToList();
+        var dostavni = await _context.ProductVariants
+            .AsNoTracking()
+            .Where(variant => idtaNaVariantite.Contains(variant.Id))
+            .Select(variant => new { variant.Id, variant.CostPrice })
+            .ToDictionaryAsync(variant => variant.Id, variant => variant.CostPrice, cancellationToken);
 
         if (await NedostigAsync(poVariant, cancellationToken) is { } lipsva)
         {
@@ -301,12 +347,18 @@ public class OrderService : IOrderService
             // е НЕГОВИЯТ, не написаното в търсачката („Плов“), а улица и
             // пощенски код не се пазят: те биха били от запазен адрес, който
             // пратката не вижда (Р247, Н3).
-            Carrier = ofis?.Carrier ?? metod.Carrier,
+            //
+            // Офисът от картата е стойности (Р316): превозвачът, текстът с номера
+            // и градът; ид-то на локален офис, улицата и кодът са празни.
+            Carrier = ofis?.Carrier ?? otKartata?.Carrier ?? metod.Carrier,
             CourierOfficeId = ofis?.Id,
-            OfficeLabel = ofis is null ? null : $"{ofis.Name} — {ofis.Address}",
-            City = ofis is null ? Podryazan(request.City) : ofis.City,
-            Street = ofis is null ? Podryazan(request.Street) : null,
-            PostalCode = ofis is null ? Podryazan(request.PostalCode) : null,
+            OfficeLabel = ofis is not null
+                ? $"{ofis.Name} — {ofis.Address}"
+                : otKartata is not null ? MapOfficeRules.Tekst(otKartata) : null,
+            OfficeCode = otKartata?.Code,
+            City = ofis?.City ?? otKartata?.City ?? Podryazan(request.City),
+            Street = ofis is null && otKartata is null ? Podryazan(request.Street) : null,
+            PostalCode = ofis is null && otKartata is null ? Podryazan(request.PostalCode) : null,
             Note = Podryazan(request.Note),
             DeliveryFrom = prozorec.Ot,
             DeliveryTo = prozorec.Do,
@@ -319,6 +371,14 @@ public class OrderService : IOrderService
             Subtotal = smetka.MezhdinnaSuma,
             Discount = smetka.Otstapka,
             ShippingCost = smetka.Dostavka,
+
+            // Реално платената надбавка — вътре в `ShippingCost`; нула при
+            // безплатна доставка (Р320). Името е стойност (Р122).
+            ShippingSurcharge = smetka.Nadbavka,
+            ShippingClassName = smetka.Nadbavka > 0m ? kolichka.SurchargeName : null,
+
+            // Платеното на куриера — от метода, в деня на поръчката (Р325).
+            CourierCost = metod.CourierCost,
             Total = smetka.Obshto,
             NetAmount = smetka.DanachnaOsnova,
             TaxAmount = smetka.Danak,
@@ -350,6 +410,7 @@ public class OrderService : IOrderService
                 EngravingText = red.EngravingText,
                 EngravingPrice = red.EngravingPrice,
                 VatRate = nastroyki.StavkaDDS,
+                UnitCost = dostavni.GetValueOrDefault(red.ProductVariantId),
             });
         }
 
@@ -631,7 +692,8 @@ public class OrderService : IOrderService
             metod?.Price ?? 0m,
             metod?.FreeOver,
             nastroyki.Prag,
-            nastroyki.StavkaDDS);
+            nastroyki.StavkaDDS,
+            kolichka.Surcharge);
 
         return Result<CouponPreview>.Success(new CouponPreview(
             Applies: kupon.Izhod.Vazhi,
@@ -644,7 +706,8 @@ public class OrderService : IOrderService
             TotalLeva: Money.Leva(smetka.Obshto),
             ThresholdLost: smetka.PragatPadna,
             ErrorCode: kupon.Izhod.Kod,
-            Message: kupon.Izhod.Prichina));
+            Message: kupon.Izhod.Prichina,
+            VatAmount: smetka.Danak));
     }
 
     // --- Помощници ------------------------------------------------------------------
@@ -821,6 +884,7 @@ public class OrderService : IOrderService
         [
             ShopSettingKeys.PragBezplatnaDostavka,
             ShopSettingKeys.StavkaDDS,
+            ShopSettingKeys.DdsRegistracia,
             ShopSettingKeys.ChasNaPriklyuchvane,
         ];
 
@@ -831,7 +895,11 @@ public class OrderService : IOrderService
 
         return new Nastroyki(
             DomainFreeShipping.OtNastroyka(redove.GetValueOrDefault(ShopSettingKeys.PragBezplatnaDostavka)),
-            VatBreakdown.OtNastroyka(redove.GetValueOrDefault(ShopSettingKeys.StavkaDDS)),
+            // Действащата ставка (Р321): без регистрация по ДДС новата поръчка е с
+            // нула, а цената не се сменя. В същата заявка към настройките.
+            VatBreakdown.Deystvashta(
+                redove.GetValueOrDefault(ShopSettingKeys.DdsRegistracia),
+                redove.GetValueOrDefault(ShopSettingKeys.StavkaDDS)),
             ShopSettingKeys.ProchetiChas(redove.GetValueOrDefault(ShopSettingKeys.ChasNaPriklyuchvane)));
     }
 

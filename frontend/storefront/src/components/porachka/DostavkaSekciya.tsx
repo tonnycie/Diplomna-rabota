@@ -2,7 +2,10 @@ import type { Office, ShippingOption } from '../../api/dostavka';
 import { kogaPristiga } from '../../api/dostavka';
 import { evro, leva } from '@shared/pari';
 import type { Adres as ZapazenAdres } from '../../api/profil';
-import { IzborNaOfis } from './IzborNaOfis';
+import { IzborNaObekt } from './IzborNaObekt';
+import { LogoNaKurier } from './LogoNaKurier';
+import type { KartovOfis, Kurier } from './kartaNaKuriera';
+import { kurieriNaMetoda } from './kartaNaKuriera';
 import { ZapazeniAdresi } from './ZapazeniAdresi';
 import { Pole, Sekciya } from './Pole';
 import type { Formata, Greshki, Pole as ImeNaPole } from './pravila';
@@ -30,6 +33,8 @@ export function DostavkaSekciya({
   napusna,
   smeniMetod,
   izberiOfis,
+  izberiKurier,
+  izberiOtKartata,
   vlyazal,
   izbranAdres,
   izberiAdres,
@@ -42,6 +47,8 @@ export function DostavkaSekciya({
   napusna: (pole: ImeNaPole) => void;
   smeniMetod: (kod: string) => void;
   izberiOfis: (ofis: Office | null) => void;
+  izberiKurier: (kurier: Kurier) => void;
+  izberiOtKartata: (ofis: KartovOfis | null) => void;
   vlyazal: boolean;
   izbranAdres: string | null;
   izberiAdres: (adres: ZapazenAdres) => void;
@@ -113,6 +120,15 @@ export function DostavkaSekciya({
               <span className="por-opt__srok">
                 Получаваш {kogaPristiga(metod.deliveryFrom, metod.deliveryTo)}
               </span>
+
+              {/* Куриерите на метода с офис — още в реда му (5.3). */}
+              {metod.requiresOffice && kurieriNaMetoda(metod.carrier).length > 0 && (
+                <span className="por-opt__kurieri">
+                  {kurieriNaMetoda(metod.carrier).map((kurier) => (
+                    <LogoNaKurier key={kurier} kurier={kurier} />
+                  ))}
+                </span>
+              )}
             </span>
 
             <span className="por-opt__p">
@@ -129,6 +145,14 @@ export function DostavkaSekciya({
                 <>
                   <span className="por-opt__cena">{evro(metod.price)}</span>
                   <span className="por-opt__leva">{leva(metod.priceLeva)}</span>
+
+                  {/* Надбавката е вътре в цената и се казва само когато се плаща (Р320). */}
+                  {metod.surcharge > 0 && (
+                    <span className="por-opt__vkl">
+                      вкл. {evro(metod.surcharge)}
+                      {metod.surchargeName !== null && <> за „{metod.surchargeName}“</>}
+                    </span>
+                  )}
                 </>
               )}
             </span>
@@ -137,20 +161,24 @@ export function DostavkaSekciya({
       </fieldset>
 
       {izbran?.requiresOffice === true ? (
-        <IzborNaOfis
-          metod={izbran.code}
+        <IzborNaObekt
+          metod={izbran}
           grad={formata.city}
-          izbran={formata.courierOfficeId}
+          kurier={formata.kurier}
+          otKartata={formata.ofisOtKartata}
+          otSpisaka={formata.courierOfficeId}
           greshka={greshki.courierOfficeId}
+          izberiKurier={izberiKurier}
+          izberiOtKartata={izberiOtKartata}
+          izberiOtSpisaka={izberiOfis}
           smeniGrada={(stoynost) => {
             promeni('city', stoynost);
 
-            // Смяната на града изхвърля избрания офис: офис в Пловдив при
-            // въведена София е по-лошо от липсващ избор, защото изглежда
-            // попълнено.
+            // Смяната на града изхвърля избрания от списъка офис: офис в
+            // Пловдив при въведена София е по-лошо от липсващ избор, защото
+            // изглежда попълнено.
             izberiOfis(null);
           }}
-          izberi={izberiOfis}
         />
       ) : izbran !== null ? (
         <>

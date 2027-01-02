@@ -64,3 +64,22 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+
+/* „Доставна цена“ (Р327): редът с числото и „Промени“, и полето при смяна. */
+.prod-dostavna {
+  margin: 0;
+  padding-top: 8px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.prod-dostavna__red {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.prod-dostavna__red .forma__vhod {
+  max-width: 140px;
+}

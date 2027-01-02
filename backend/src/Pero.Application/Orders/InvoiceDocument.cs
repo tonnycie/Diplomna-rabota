@@ -351,15 +351,7 @@ public static class InvoiceDocument
                 <span>{dostavka}</span>
               </div>
 
-              <div class="suma">
-                <span>Данъчна основа</span>
-                <span>{Pari(porachka.NetAmount)}</span>
-              </div>
-
-              <div class="suma">
-                <span>ДДС {Procent(porachka.VatRate)}</span>
-                <span>{Pari(porachka.TaxAmount)}</span>
-              </div>
+              {RedoveZaDds(porachka)}
 
               <div class="suma suma--obshto">
                 <span>Общо</span>
@@ -387,4 +379,27 @@ public static class InvoiceDocument
         Math.Round(stavka * 100m, 0).ToString("0", CultureInfo.InvariantCulture) + "%";
 
     private static string Escape(string stoynost) => WebUtility.HtmlEncode(stoynost);
+
+    /// <summary>
+    /// Основата и данъкът — или, без регистрация по ДДС (ставка 0, Р321), изречението
+    /// за освобождаването: редове с нула биха изглеждали като забравен данък.
+    /// </summary>
+    private static string RedoveZaDds(OrderView porachka) =>
+        porachka.VatRate > 0m
+            ? $"""
+              <div class="suma">
+                <span>Данъчна основа</span>
+                <span>{Pari(porachka.NetAmount)}</span>
+              </div>
+
+              <div class="suma">
+                <span>ДДС {Procent(porachka.VatRate)}</span>
+                <span>{Pari(porachka.TaxAmount)}</span>
+              </div>
+              """
+            : """
+              <div class="suma drebno">
+                <span>ДДС не е начислен (чл. 113, ал. 9 от ЗДДС)</span>
+              </div>
+              """;
 }

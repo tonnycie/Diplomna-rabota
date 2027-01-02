@@ -36,6 +36,14 @@ public static class ShopSettingKeys
     public const string StavkaDDS = "Shop.VatRate";
 
     /// <summary>
+    /// Регистрирана ли е фирмата по ДДС — „true“ / „false“ (Р321). Без
+    /// регистрация новите поръчки са с ДДС 0, а цените не се сменят. Липсващата
+    /// настройка значи „регистрирана“ — така е работел магазинът досега
+    /// (`VatBreakdown.Registrirana`).
+    /// </summary>
+    public const string DdsRegistracia = "Shop.VatRegistered";
+
+    /// <summary>
     /// След кой час поръчката тръгва на следващия работен ден (Р108).
     /// Цяло число от 0 до 23; „16“ значи „до 15:59 включително тръгва днес“.
     /// </summary>

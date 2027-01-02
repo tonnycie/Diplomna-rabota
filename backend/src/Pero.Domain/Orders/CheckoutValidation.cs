@@ -20,7 +20,8 @@ public readonly record struct CheckoutFacts(
     bool IskaFaktura,
     string Firma,
     string Eik,
-    bool PrietiUsloviya);
+    bool PrietiUsloviya,
+    bool OfisOtKartata = false);
 
 /// <summary>
 /// Какво е задължително и кога.
@@ -95,7 +96,9 @@ public static class CheckoutValidation
 
         if (metodatIskaOfis)
         {
-            if (danni.OfficeId is null)
+            // Офисът е избран или от списъка (ид), или от картата на куриера
+            // (стойности, Р316) — и двете са избор.
+            if (danni.OfficeId is null && !danni.OfisOtKartata)
             {
                 Dobavi(lipsi, "office", "checkout.office_required",
                     "Избери офис или автомат.");

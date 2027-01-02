@@ -28,6 +28,8 @@ function imeNaOfisa(ofis: Office): string {
  */
 export function IzborNaOfis({
   metod,
+  prevozvach,
+  rezerven = false,
   grad,
   izbran,
   greshka,
@@ -35,6 +37,10 @@ export function IzborNaOfis({
   izberi,
 }: {
   metod: string;
+  /** Само офисите на този куриер — резервният списък под картата (5.3). */
+  prevozvach?: string;
+  /** Под картата: празният списък казва какво да се направи, не „провери града“. */
+  rezerven?: boolean;
   grad: string;
   izbran: string | null;
   greshka?: string;
@@ -63,7 +69,7 @@ export function IzborNaOfis({
     const chasovnik = window.setTimeout(() => {
       void (async () => {
         try {
-          const namereni = await tarsiOfisi(podryazan, metod);
+          const namereni = await tarsiOfisi(podryazan, metod, prevozvach);
 
           if (!otkazano) {
             setOfisi(namereni);
@@ -86,7 +92,7 @@ export function IzborNaOfis({
       otkazano = true;
       window.clearTimeout(chasovnik);
     };
-  }, [grad, metod]);
+  }, [grad, metod, prevozvach]);
 
   return (
     <div className="por-ofis">
@@ -128,8 +134,12 @@ export function IzborNaOfis({
         ) : tarsi ? (
           <p className="por-ofis__prazno">Търси се…</p>
         ) : ofisi.length === 0 ? (
+          // В продукция локалният списък е празен (демо офисите са само в
+          // разработка): тогава пътят е картата или доставка до адрес (Р314).
           <p className="por-ofis__prazno">
-            Няма {kakvo} в „{grad.trim()}“. Провери името на града.
+            {rezerven
+              ? 'Списъкът е празен. Опитай картата пак или избери доставка до адрес.'
+              : `Няма ${kakvo} в „${grad.trim()}“. Провери името на града.`}
           </p>
         ) : (
           ofisi.map((ofis) => (

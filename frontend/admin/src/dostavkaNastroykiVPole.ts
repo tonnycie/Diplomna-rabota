@@ -12,6 +12,8 @@ import { otCyalo } from './inventarVPole';
 import type {
   PaymentMethod,
   PaymentMethodInput,
+  ShippingClass,
+  ShippingClassInput,
   ShippingMethod,
   ShippingMethodInput,
   ShopSettings,
@@ -28,6 +30,10 @@ export const LIMITI = {
   srok: 90,
   podredba: 9999,
   chas: 23,
+
+  // Класът за доставка — `ShippingClassLimits` на сървъра.
+  klasIme: 60,
+  klasOpisanie: 200,
 } as const;
 
 /** Кодовете, по които работят правилата, доставчиците и писмата (Р244). */
@@ -52,8 +58,12 @@ export const TEKST = {
     'По-малкото е по-напред. Първият включен метод е избран по подразбиране за клиента.',
   posledenVklyuchen: 'Това е последният включен метод. Без него никой не може да поръча.',
   obshtPrag: 'Прагът е от 0 до 10 000 €, с до две цифри след запетаята. Нула изключва лентата.',
-  dds: 'Десетична дроб под единица, до две цифри: 0,20 за двайсет процента.',
   chas: 'Цяло число от 0 до 23.',
+  kurier: 'Платеното на куриера е от 0 до 999,99 €, с до две цифри след запетаята.',
+  klasIme: 'Името е задължително, до 60 знака.',
+  klasOpisanie: 'Описанието е до 200 знака.',
+  nadbavkaLipsva: 'Въведи надбавка. Нула значи без надбавка.',
+  nadbavka: 'Надбавката е от 0 до 999,99 €, с до две цифри след запетаята.',
 } as const;
 
 /** Кодът, какъвто го пази сървърът: без краищата и с малки букви. */
@@ -103,6 +113,9 @@ export interface MetodVPoleta {
   requiresOffice: boolean;
   isActive: boolean;
   sortOrder: string;
+
+  /** „Плащаш на куриера (€)“ — по избор (Р325). */
+  courierCost: string;
 }
 
 export type GreshkiNaMetoda = Partial<Record<keyof MetodVPoleta, string>>;
@@ -114,6 +127,7 @@ export const REDAT_NA_METODA: (keyof MetodVPoleta)[] = [
   'description',
   'price',
   'freeOver',
+  'courierCost',
   'leadTimeDaysMin',
   'leadTimeDaysMax',
   'carrier',
@@ -136,6 +150,7 @@ export function metodVPoleta(metod: ShippingMethod | null, podredba: number): Me
       requiresOffice: false,
       isActive: true,
       sortOrder: String(podredba),
+      courierCost: '',
     };
   }
 
@@ -151,6 +166,7 @@ export function metodVPoleta(metod: ShippingMethod | null, podredba: number): Me
     requiresOffice: metod.requiresOffice,
     isActive: metod.isActive,
     sortOrder: String(metod.sortOrder),
+    courierCost: suma(metod.courierCost ?? null),
   };
 }
 
@@ -199,6 +215,13 @@ export function greshkiNaMetoda(p: MetodVPoleta): GreshkiNaMetoda {
     greshki.freeOver = TEKST.prag;
   }
 
+  // По избор: празното е „не е въведено“; иначе като цената.
+  const kurier = otPole(p.courierCost);
+
+  if (kurier === undefined || (kurier !== null && kurier > LIMITI.cena)) {
+    greshki.courierCost = TEKST.kurier;
+  }
+
   const ot = srok(p.leadTimeDaysMin);
   const doDni = srok(p.leadTimeDaysMax);
 
@@ -237,6 +260,7 @@ export function metodZaZapis(p: MetodVPoleta): ShippingMethodInput {
     requiresOffice: zadadeno ?? p.requiresOffice,
     isActive: p.isActive,
     sortOrder: otCyalo(p.sortOrder) ?? 0,
+    courierCost: otPole(p.courierCost) ?? null,
   };
 }
 
@@ -305,6 +329,67 @@ export function plashtaneZaZapis(p: PlashtaneVPoleta): PaymentMethodInput {
   };
 }
 
+// --- Клас за доставка (Р318) -------------------------------------------------
+
+export interface KlasVPoleta {
+  name: string;
+  description: string;
+  surcharge: string;
+  sortOrder: string;
+}
+
+export type GreshkiNaKlasa = Partial<Record<keyof KlasVPoleta, string>>;
+
+export const REDAT_NA_KLASA: (keyof KlasVPoleta)[] = ['name', 'description', 'surcharge', 'sortOrder'];
+
+/** Новият клас тръгва с ПРАЗНА надбавка: нула е решение, не подразбиране (както цената на метода). */
+export function klasVPoleta(klas: ShippingClass | null, podredbaNaNov: number): KlasVPoleta {
+  return klas === null
+    ? { name: '', description: '', surcharge: '', sortOrder: String(podredbaNaNov) }
+    : {
+        name: klas.name,
+        description: klas.description ?? '',
+        surcharge: suma(klas.surcharge),
+        sortOrder: String(klas.sortOrder),
+      };
+}
+
+export function greshkiNaKlasa(p: KlasVPoleta): GreshkiNaKlasa {
+  const greshki: GreshkiNaKlasa = {};
+
+  if (p.name.trim() === '' || p.name.trim().length > LIMITI.klasIme) {
+    greshki.name = TEKST.klasIme;
+  }
+
+  if (p.description.trim().length > LIMITI.klasOpisanie) {
+    greshki.description = TEKST.klasOpisanie;
+  }
+
+  const nadbavka = otPole(p.surcharge);
+
+  if (nadbavka === null) {
+    greshki.surcharge = TEKST.nadbavkaLipsva;
+  } else if (nadbavka === undefined || nadbavka > LIMITI.cena) {
+    greshki.surcharge = TEKST.nadbavka;
+  }
+
+  if (podredba(p.sortOrder) === undefined) {
+    greshki.sortOrder = TEKST.podredba;
+  }
+
+  return greshki;
+}
+
+/** Тялото за сървъра. Вика се само без грешки. */
+export function klasZaZapis(p: KlasVPoleta): ShippingClassInput {
+  return {
+    name: p.name.trim(),
+    description: p.description.trim() || null,
+    surcharge: otPole(p.surcharge) ?? 0,
+    sortOrder: otCyalo(p.sortOrder) ?? 0,
+  };
+}
+
 // --- Списъците ---------------------------------------------------------------
 
 /** Новият запис отива най-отзад: най-голямата подредба + 1, но не над тавана. */
@@ -329,21 +414,20 @@ export function eposledenVklyuchen(
   return vklyucheni.length === 1 && vklyucheni[0]?.id === id;
 }
 
-// --- „Магазин“, таб „Доставка и данък“ ------------------------------------------
+// --- „Магазин“, таб „Доставка“ ---------------------------------------------------
+//
+// Ставката на ДДС е в „Данъци“ (Р321): тук вече няма поле за нея.
 
 export interface NastroykiVPoleta {
   prag: string;
-  dds: string;
   chas: string;
 }
 
 export type GreshkiNaNastroykite = Partial<Record<keyof NastroykiVPoleta, string>>;
 
-/** ДДС с два знака („0.20“), не „0.2“: иначе „0,2“ и „0,20“ изглеждат като две ставки. */
 export function nastroykiVPoleta(nastroyki: ShopSettings): NastroykiVPoleta {
   return {
     prag: suma(nastroyki.freeShippingThreshold),
-    dds: suma(nastroyki.vatRate),
     chas: String(nastroyki.cutOffHour),
   };
 }
@@ -355,12 +439,6 @@ export function greshkiNaNastroykite(p: NastroykiVPoleta): GreshkiNaNastroykite 
 
   if (prag === null || prag === undefined || prag > LIMITI.prag) {
     greshki.prag = TEKST.obshtPrag;
-  }
-
-  const dds = otPole(p.dds);
-
-  if (dds === null || dds === undefined || dds >= 1) {
-    greshki.dds = TEKST.dds;
   }
 
   const chas = otCyalo(p.chas);
@@ -375,11 +453,10 @@ export function greshkiNaNastroykite(p: NastroykiVPoleta): GreshkiNaNastroykite 
 /** Числата за записа. Вика се само без грешки. */
 export function nastroykiZaZapis(p: NastroykiVPoleta): Pick<
   ShopSettings,
-  'freeShippingThreshold' | 'vatRate' | 'cutOffHour'
+  'freeShippingThreshold' | 'cutOffHour'
 > {
   return {
     freeShippingThreshold: otPole(p.prag) ?? 0,
-    vatRate: otPole(p.dds) ?? 0,
     cutOffHour: otCyalo(p.chas) ?? 0,
   };
 }

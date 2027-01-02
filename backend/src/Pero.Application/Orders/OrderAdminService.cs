@@ -8,6 +8,7 @@ using Pero.Domain.Audit;
 using Pero.Domain.Common;
 using Pero.Domain.Orders;
 using Pero.Domain.Settings;
+using Pero.Domain.Shipping;
 using Pero.Domain.Stock;
 
 namespace Pero.Application.Orders;
@@ -390,6 +391,45 @@ public class OrderAdminService : IOrderAdminService
             Order.AuditType,
             porachka.Id.ToString(),
             new { porachka.Number, TrackingNumber = nomer, porachka.Carrier },
+            _tekusht.UserId,
+            _tekusht.Email);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<OrderAdminDetail>.Success(await IzgledAsync(porachka, cancellationToken));
+    }
+
+    /// <summary>
+    /// Платеното на куриера по тази поръчка (Р325): сменя се, защото върната пратка
+    /// струва повече от изпратената. Дневникът е без числото (Р330).
+    /// </summary>
+    public async Task<Result<OrderAdminDetail>> SetCourierCostAsync(
+        Guid id,
+        SetCourierCostRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.CourierCost is { } kurier
+            && (kurier < 0m || kurier > ShippingLimits.CenaMaks || !ShippingLimits.DoDvaZnaka(kurier)))
+        {
+            return Result<OrderAdminDetail>.Failure(
+                "order.invalid_courier_cost",
+                "Платеното на куриера е от 0 до 999,99 €, с до две цифри след запетаята.");
+        }
+
+        var porachka = await SledenaAsync(id, cancellationToken);
+
+        if (porachka is null)
+        {
+            return Result<OrderAdminDetail>.Failure("order.not_found", "Няма такава поръчка.");
+        }
+
+        porachka.CourierCost = request.CourierCost;
+
+        _dnevnik.Add(
+            AuditActions.OrderCourierCost,
+            Order.AuditType,
+            porachka.Id.ToString(),
+            new { porachka.Number, Izchisteno = request.CourierCost is null },
             _tekusht.UserId,
             _tekusht.Email);
 
@@ -1043,7 +1083,10 @@ public class OrderAdminService : IOrderAdminService
                 porachka.DeliveredAt,
                 porachka.CancelledAt,
                 porachka.CancelReason,
-                porachka.ReturnedAt),
+                porachka.ReturnedAt,
+                porachka.ShippingSurcharge,
+                porachka.ShippingClassName,
+                porachka.CourierCost),
             new OrderAdminPlashtane(
                 porachka.PaymentCode,
                 porachka.PaymentName,

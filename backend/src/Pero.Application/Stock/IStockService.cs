@@ -10,7 +10,8 @@ public record StockFilters(
     bool SamoPodPraga = false,
     bool SamoIzcherpani = false,
     int Page = 1,
-    int PageSize = 50);
+    int PageSize = 50,
+    bool BezDostavnaCena = false);
 
 public interface IStockService
 {
@@ -48,4 +49,11 @@ public interface IStockService
     /// Вариантите под прага, подредени по спешност — за писмото и за таблото.
     /// </summary>
     Task<IReadOnlyList<LowStockRow>> LowStockAsync(CancellationToken cancellationToken = default);
+
+    Task<Result<StockCostView>> CostAsync(Guid productVariantId, CancellationToken cancellationToken = default);
+
+    Task<Result<StockCostView>> SetCostAsync(
+        Guid productVariantId,
+        SetStockCostRequest request,
+        CancellationToken cancellationToken = default);
 }

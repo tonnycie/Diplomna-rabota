@@ -219,6 +219,7 @@ export function GornaChastNaSpravka<A extends AdresNaSpravka>({
   greshki,
   klasNaKartite,
   karti,
+  podKartite,
   grafika,
 }: {
   spravka: Spravka<A>;
@@ -230,6 +231,11 @@ export function GornaChastNaSpravka<A extends AdresNaSpravka>({
   /** Модификатор на решетката: `anl-karti--sedem`. Общият клас не се пипа. */
   klasNaKartite?: string;
   karti: ReactNode;
+  /**
+   * Между картите и графиката: сметката на „Печалба“. Другите страници не го
+   * подават и са както досега.
+   */
+  podKartite?: ReactNode;
   /** Графиката, щом има данни; без тях — празно място със същата височина. */
   grafika: ReactNode | null;
 }) {
@@ -269,6 +275,8 @@ export function GornaChastNaSpravka<A extends AdresNaSpravka>({
           <div className={klasNaKartite ? `anl-karti ${klasNaKartite}` : 'anl-karti'}>
             {karti}
           </div>
+
+          {podKartite}
 
           {grafika ?? <div className="anl-grafika-chaka" aria-busy="true" />}
         </div>

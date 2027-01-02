@@ -8,7 +8,10 @@ public class ShippingMethodConfiguration : IEntityTypeConfiguration<ShippingMeth
 {
     public void Configure(EntityTypeBuilder<ShippingMethod> builder)
     {
-        builder.ToTable("ShippingMethods");
+        builder.ToTable("ShippingMethods", tablica =>
+            tablica.HasCheckConstraint(
+                "CK_ShippingMethods_CourierCost",
+                "[CourierCost] IS NULL OR ([CourierCost] >= 0 AND [CourierCost] <= 999.99)"));
 
         builder.Property(metod => metod.Code).HasMaxLength(40).IsRequired();
         builder.Property(metod => metod.Name).HasMaxLength(120).IsRequired();
@@ -17,12 +20,32 @@ public class ShippingMethodConfiguration : IEntityTypeConfiguration<ShippingMeth
 
         builder.Property(metod => metod.Price).HasPrecision(18, 2);
         builder.Property(metod => metod.FreeOver).HasPrecision(18, 2);
+        builder.Property(metod => metod.CourierCost).HasPrecision(18, 2);
 
         // Кодът е онова, по което правилата познават метода — значи два реда
         // с един код биха направили `PaymentCompatibility` недетерминирана.
         builder.HasIndex(metod => metod.Code).IsUnique();
 
         builder.HasIndex(metod => new { metod.IsActive, metod.SortOrder });
+    }
+}
+
+public class ShippingClassConfiguration : IEntityTypeConfiguration<ShippingClass>
+{
+    public void Configure(EntityTypeBuilder<ShippingClass> builder)
+    {
+        builder.ToTable("ShippingClasses", tablica =>
+            tablica.HasCheckConstraint(
+                "CK_ShippingClasses_Surcharge",
+                "[Surcharge] >= 0 AND [Surcharge] <= 999.99"));
+
+        builder.Property(klas => klas.Name).HasMaxLength(ShippingClassLimits.ImeMaks).IsRequired();
+        builder.Property(klas => klas.Description).HasMaxLength(ShippingClassLimits.OpisanieMaks);
+        builder.Property(klas => klas.Surcharge).HasPrecision(18, 2);
+
+        // Името е онова, което клиентът чете („вкл. 1,50 € за „Чупливо““): два
+        // класа с едно име биха изглеждали като един с две цени.
+        builder.HasIndex(klas => klas.Name).IsUnique();
     }
 }
 

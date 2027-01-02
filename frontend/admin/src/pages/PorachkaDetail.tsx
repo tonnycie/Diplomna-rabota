@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { logoNaKurier } from '@shared/kurieri';
+
 import { opishiGreshka } from '../api/greshki';
 import {
   CVYAT_NA_SASTOYANIE,
@@ -16,6 +18,7 @@ import {
   smeniPlashtane,
   smeniSastoyanie,
   vzemiPorachka,
+  zadayKurier,
   zadayTovaritelnica,
 } from '../api/porachki';
 import type { OrderDetail } from '../api/porachki';
@@ -310,7 +313,17 @@ function Redove({ data }: { data: OrderDetail }) {
         )}
 
         <div className="por-det__suma">
-          <span>Доставка</span>
+          <span>
+            Доставка
+            {/* Както в магазина: надбавката на класа е вътре в цената (Р319). */}
+            {data.dostavka.shippingSurcharge > 0 && (
+              <span className="por-sp__drebno">
+                {' '}
+                вкл. {pari(data.dostavka.shippingSurcharge)}
+                {data.dostavka.shippingClassName !== null && ` за „${data.dostavka.shippingClassName}“`}
+              </span>
+            )}
+          </span>
           <span>{data.sumi.shippingCost === 0 ? 'безплатна' : pari(data.sumi.shippingCost)}</span>
         </div>
 
@@ -321,14 +334,23 @@ function Redove({ data }: { data: OrderDetail }) {
 
         {/* Данъчната разбивка е долу и дребно: тя е за счетоводството, а
             търговецът гледа крайната сума. */}
-        <div className="por-det__suma por-sp__drebno">
-          <span>Данъчна основа</span>
-          <span>{pari(data.sumi.netAmount)}</span>
-        </div>
-        <div className="por-det__suma por-sp__drebno">
-          <span>ДДС {Math.round(data.sumi.vatRate * 100)}%</span>
-          <span>{pari(data.sumi.taxAmount)}</span>
-        </div>
+        {data.sumi.vatRate > 0 ? (
+          <>
+            <div className="por-det__suma por-sp__drebno">
+              <span>Данъчна основа</span>
+              <span>{pari(data.sumi.netAmount)}</span>
+            </div>
+            <div className="por-det__suma por-sp__drebno">
+              <span>ДДС {Math.round(data.sumi.vatRate * 100)}%</span>
+              <span>{pari(data.sumi.taxAmount)}</span>
+            </div>
+          </>
+        ) : (
+          // Без регистрация по ДДС (ставка 0, Р321) — както във фактурата.
+          <div className="por-det__suma por-sp__drebno">
+            <span>ДДС не е начислен (чл. 113, ал. 9 от ЗДДС)</span>
+          </div>
+        )}
       </div>
     </>
   );
@@ -354,7 +376,13 @@ function Klient({ data }: { data: OrderDetail }) {
 
       <DetailRed label="Доставка">
         {dostavka.shippingName}
-        {dostavka.officeLabel !== null && <div>{dostavka.officeLabel}</div>}
+        {dostavka.officeLabel !== null && (
+          <div className="por-det__ofis">
+            {/* Логото на куриера до офиса, както в „Готово“ (5.3). */}
+            {dostavka.carrier !== null && <LogoNaKurier kurier={dostavka.carrier} />}
+            <span>{dostavka.officeLabel}</span>
+          </div>
+        )}
         {dostavka.street !== null && (
           <div>
             {dostavka.street}, {dostavka.postalCode} {dostavka.city}
@@ -434,6 +462,8 @@ function Obrabotka({
           </a>
         )}
       </div>
+
+      <PlatenoNaKuriera data={data} />
 
       <h3 className="detayl__podzaglavie">Плащане</h3>
 
@@ -585,6 +615,73 @@ function Belezhki({
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+/** Логото на куриера — официалният файл, а без файл името (5.4). */
+function LogoNaKurier({ kurier }: { kurier: string }) {
+  const adres = logoNaKurier(kurier);
+
+  return adres === null
+    ? <span className="por-det__kurier">{kurier}</span>
+    : <img className="por-det__logo" src={adres} alt={kurier} />;
+}
+
+/**
+ * „Платено на куриера“ (Р325): преписано от метода при поръчката, сменя се тук —
+ * върната пратка струва повече от изпратената. Влиза в „Анализи → Печалба“.
+ */
+function PlatenoNaKuriera({ data }: { data: OrderDetail }) {
+  const opashka = useQueryClient();
+  const zapisano = data.dostavka.courierCost === null ? '' : data.dostavka.courierCost.toFixed(2);
+  const [tekst, setTekst] = useState<string | null>(null);
+  const stoynost = tekst ?? zapisano;
+
+  const zapis = useMutation({
+    mutationFn: (kurier: number | null) => zadayKurier(data.red.id, kurier),
+    onSuccess: (nov) => {
+      opashka.setQueryData(['porachka', data.red.id], nov);
+      setTekst(null);
+    },
+  });
+
+  const chislo = stoynost.trim() === '' ? null : Number(stoynost.trim().replace(',', '.'));
+  const chetimo = chislo === null || (/^\d{1,3}([.,]\d{1,2})?$/.test(stoynost.trim()) && chislo <= 999.99);
+
+  return (
+    <>
+      <h3 className="detayl__podzaglavie">Платено на куриера</h3>
+
+      <div className="por-deyst">
+        <input
+          type="text"
+          inputMode="decimal"
+          className="por-sp__filtar"
+          value={stoynost}
+          placeholder="не е въведено"
+          aria-label="Платено на куриера (€, без ДДС)"
+          aria-invalid={!chetimo ? true : undefined}
+          onChange={(sabitie) => setTekst(sabitie.target.value)}
+        />
+
+        <button
+          type="button"
+          className="forma__but"
+          disabled={zapis.isPending || !chetimo || stoynost.trim() === zapisano}
+          onClick={() => zapis.mutate(chislo)}
+        >
+          Запиши
+        </button>
+      </div>
+
+      <p className="por-sp__drebno">
+        {!chetimo
+          ? 'От 0 до 999,99 €, с до две цифри след запетаята.'
+          : zapis.error
+            ? opishiGreshka(zapis.error)
+            : 'Без ДДС. Ако фирмата не е регистрирана по ДДС, пиши сумата с ДДС: толкова ти струва.'}
+      </p>
     </>
   );
 }

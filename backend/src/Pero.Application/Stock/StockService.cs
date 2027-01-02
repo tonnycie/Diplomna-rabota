@@ -61,6 +61,12 @@ public class StockService : IStockService
             zayavka = zayavka.Where(StockAvailability.PodPragaSi);
         }
 
+        // „Без доставна цена“ — за попълването направо в таблицата (Р327).
+        if (filtri.BezDostavnaCena)
+        {
+            zayavka = zayavka.Where(variant => variant.CostPrice == null);
+        }
+
         var obshto = await zayavka.CountAsync(cancellationToken);
 
         var stranica = Math.Max(filtri.Page, 1);
@@ -171,6 +177,58 @@ public class StockService : IStockService
                 return polucheno;
             },
             cancellationToken);
+
+    /// <summary>Горната граница на доставната цена — над нея е сигурна печатна грешка.</summary>
+    public const decimal DostavnaCenaMaks = 1_000_000m;
+
+    public async Task<Result<StockCostView>> CostAsync(
+        Guid productVariantId,
+        CancellationToken cancellationToken = default)
+    {
+        var red = await _context.ProductVariants
+            .AsNoTracking()
+            .Where(variant => variant.Id == productVariantId)
+            .Select(variant => new StockCostView(variant.Id, variant.CostPrice))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return red is null
+            ? Result<StockCostView>.Failure("stock.variant_not_found", "Няма такъв вариант.")
+            : Result<StockCostView>.Success(red);
+    }
+
+    /// <summary>
+    /// Доставната цена на ръка (Р327) — през същото заключване на варианта като
+    /// „Получена стока“. Работи и без следене на наличност: там получаването е
+    /// отказано и това е единственият начин.
+    /// </summary>
+    public async Task<Result<StockCostView>> SetCostAsync(
+        Guid productVariantId,
+        SetStockCostRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.CostPrice is { } cena
+            && (cena <= 0m || cena > DostavnaCenaMaks || decimal.Round(cena, 2) != cena))
+        {
+            return Result<StockCostView>.Failure(
+                "stock.invalid_cost",
+                "Доставната цена е над 0 и до 1 000 000 €, с до две цифри след запетаята. Празното я изчиства.");
+        }
+
+        await using var tranzakciya = await _context.BeginTransactionAsync(cancellationToken);
+
+        var nivo = await _kniga.ZaklyuchiAsync(productVariantId, cancellationToken);
+
+        if (nivo is null)
+        {
+            return Result<StockCostView>.Failure("stock.variant_not_found", "Няма такъв вариант.");
+        }
+
+        await _kniga.ZadayDostavnaCenaAsync(nivo, request.CostPrice, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+        await tranzakciya.CommitAsync(cancellationToken);
+
+        return Result<StockCostView>.Success(new StockCostView(productVariantId, request.CostPrice));
+    }
 
     public async Task<IReadOnlyList<SupplierItem>> SuppliersAsync(
         CancellationToken cancellationToken = default) =>
@@ -332,6 +390,7 @@ public class StockService : IStockService
                 variant.Product!.Name,
                 variant.Product.Slug,
                 variant.IsActive,
+                variant.CostPrice,
             })
             .ToDictionaryAsync(red => red.Id, cancellationToken);
 
@@ -367,7 +426,8 @@ public class StockService : IStockService
                     nivo.TrackStock ? nivo.Reserved : null,
                     nivo.TrackStock ? nivo.OnShelf : null,
                     nivo.TrackStock,
-                    nivo.StockStatus.ToString());
+                    nivo.StockStatus.ToString(),
+                    opisanie.CostPrice);
             })];
     }
 }

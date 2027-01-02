@@ -65,6 +65,13 @@ export interface Kolichka {
   hasUnavailable: boolean;
   maxEngravingExtraDays: number;
   freeShipping: LentaBezplatnaDostavka;
+
+  /**
+   * Надбавката на класа за доставка, която количката носи (Р319): най-високата сред
+   * редовете. Дали се плаща, казва методът (`ShippingOption.surcharge`).
+   */
+  surcharge: number;
+  surchargeName: string | null;
 }
 
 export interface DobavyaneVKolichkata {
@@ -124,6 +131,8 @@ export const PRAZNA_KOLICHKA: Kolichka = {
     remainingLeva: 0,
     progress: 0,
   },
+  surcharge: 0,
+  surchargeName: null,
 };
 
 /**

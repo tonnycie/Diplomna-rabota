@@ -2,11 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import {
   TAVAN_NA_TOCHKITE,
-  deleniya,
+  deleniyaSMinus,
   myastoNaProzorcheto,
   parvaIvicaSNadpis,
+  poziciyaY,
   shirinaNaIvicata,
   shirinaNaNadpisa,
+  stalbOtNulata,
   stapkaNaNadpisite,
 } from '../grafikaMashtab';
 import { tochkaVTekst } from '../periodVTekst';
@@ -151,15 +153,16 @@ export function GrafikaPoVreme<T extends TochkaNaGrafikata>({
   const shirina = Math.max(shirinaNaPlota, ivica * broyIvici);
   const visochinaNaPlota = VISOCHINA - GORE - DOLU;
 
-  const maksimum = Math.max(
-    0,
-    ...vidimi.flatMap((liniya) => liniya.tochki.map((tochka) => stoynost(tochka))),
-  );
-  const osY = deleniya(maksimum, celi);
-  const vrah = osY[osY.length - 1] ?? 1;
+  const chislata = vidimi.flatMap((liniya) => liniya.tochki.map((tochka) => stoynost(tochka)));
+  const maksimum = Math.max(0, ...chislata);
+  // Под нулата слиза само печалбата (загуба): тогава оста има и минус, а
+  // нулата остава видимо деление. Без минус деленията са както досега.
+  const minimum = Math.min(0, ...chislata);
+  const osY = deleniyaSMinus(minimum, maksimum, celi);
 
-  const y = (chislo: number) => GORE + visochinaNaPlota - (chislo / vrah) * visochinaNaPlota;
+  const y = (chislo: number) => poziciyaY(chislo, osY, GORE, visochinaNaPlota);
   const x = (index: number) => index * ivica + ivica / 2;
+  const yNaNulata = y(0);
 
   const sTochki = broyIvici <= TAVAN_NA_TOCHKITE;
   const shirinaNaNadpis = shirinaNaNadpisa(grupa);
@@ -413,16 +416,17 @@ export function GrafikaPoVreme<T extends TochkaNaGrafikata>({
             {vid === 'stalbove'
               ? vidimi.map((liniya, poreden) =>
                 liniya.tochki.map((tochka, index) => {
-                  const chislo = stoynost(tochka);
                   const levo = x(index) - shirinaNaGrupata / 2 + poreden * (shirinaNaStalba + 2);
+                  // Стълбът тръгва от нулевата линия: нагоре при плюс, надолу при минус.
+                  const stalb = stalbOtNulata(y(stoynost(tochka)), yNaNulata);
 
                   return (
                     <rect
                       key={`${liniya.klyuch}-${index}`}
                       x={levo}
-                      y={y(chislo)}
+                      y={stalb.y}
                       width={shirinaNaStalba}
-                      height={Math.max(0, GORE + visochinaNaPlota - y(chislo))}
+                      height={stalb.visochina}
                       style={{ fill: liniya.cvyat }}
                       className={aktiven === index ? 'grafika__stalb grafika__stalb--aktiven' : 'grafika__stalb'}
                     />

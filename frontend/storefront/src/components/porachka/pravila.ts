@@ -1,4 +1,5 @@
 import type { ShippingOption } from '../../api/dostavka';
+import type { KartovOfis, Kurier } from './kartaNaKuriera';
 
 /**
  * Състоянието на формата за поръчка.
@@ -18,6 +19,12 @@ export interface Formata {
 
   /** Избраният обект е автомат — тогава наложеният платеж не върви (Р241). */
   officeIsAutomat: boolean;
+
+  /** Избраният куриер — чия карта е отворена (Р315). */
+  kurier: Kurier | null;
+
+  /** Офисът, избран от картата на куриера: стойности, не ид (Р316). */
+  ofisOtKartata: KartovOfis | null;
 
   city: string;
   street: string;
@@ -46,6 +53,8 @@ export const PRAZNA: Formata = {
   courierOfficeId: null,
   officeLabel: '',
   officeIsAutomat: false,
+  kurier: null,
+  ofisOtKartata: null,
   city: '',
   street: '',
   postalCode: '',
@@ -87,6 +96,8 @@ export const IMENA: Record<Pole, string> = {
   courierOfficeId: 'Офис или автомат',
   officeLabel: 'Офис',
   officeIsAutomat: 'Офис',
+  kurier: 'Куриер',
+  ofisOtKartata: 'Офис или автомат',
   city: 'Град',
   street: 'Улица',
   postalCode: 'Пощенски код',
@@ -163,7 +174,8 @@ export function proveri(formata: Formata, metod: ShippingOption | null): Greshki
     greshki.shippingCode = 'Избери начин на доставка.';
   }
 
-  if (metod?.requiresOffice === true && formata.courierOfficeId === null) {
+  // От картата или от списъка — и двете са избор (Р316).
+  if (metod?.requiresOffice === true && formata.courierOfficeId === null && formata.ofisOtKartata === null) {
     greshki.courierOfficeId = metod.code === 'locker'
       ? 'Избери автомат за този начин на доставка.'
       : 'Избери офис за този начин на доставка.';

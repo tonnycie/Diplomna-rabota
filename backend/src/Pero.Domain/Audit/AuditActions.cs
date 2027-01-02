@@ -197,6 +197,25 @@ public static class AuditActions
 
     public const string BlogCommentReplied = "blog_comment.replied";
 
+    /// <summary>
+    /// „Данъци“ (Р321, Р322): смяна на регистрацията или ставката на ДДС и на
+    /// данъчна година — с предишната и новата стойност.
+    /// </summary>
+    public const string TaxVatChanged = "tax.vat_changed";
+
+    /// <summary>
+    /// Доставната цена на вариант е сменена на ръка / платеното на куриера по
+    /// поръчка е сменено (Р327, Р330) — БЕЗ числото: дневникът се чете и извън
+    /// политика `Orders`.
+    /// </summary>
+    public const string OrderCostChanged = "order.cost_changed";
+    public const string OrderCourierCost = "order.courier_cost";
+
+    /// <summary>„Попълни липсващите“ в „Печалба“ — с броя редове и поръчки, без числата.</summary>
+    public const string ReportCostsFilled = "report.costs_filled";
+    public const string TaxYearChanged = "tax.year_changed";
+    public const string TaxYearDeleted = "tax.year_deleted";
+
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
     public const string Updated = "updated";
@@ -242,6 +261,12 @@ public static class AuditActions
         ProductsImported,
         FeedGenerated,
         ReportExported,
+        TaxVatChanged,
+        TaxYearChanged,
+        TaxYearDeleted,
+        OrderCostChanged,
+        OrderCourierCost,
+        ReportCostsFilled,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

@@ -314,6 +314,7 @@ public class ShippingAdminService : IShippingAdminService
         metod.RequiresOffice = request.RequiresOffice;
         metod.IsActive = request.IsActive;
         metod.SortOrder = request.SortOrder;
+        metod.CourierCost = request.CourierCost;
     }
 
     private static void PopalniPlashtane(PaymentMethod metod, PaymentMethodInput request)
@@ -341,7 +342,8 @@ public class ShippingAdminService : IShippingAdminService
             metod.LeadTimeDaysMax,
             metod.RequiresOffice,
             metod.IsActive,
-            metod.SortOrder);
+            metod.SortOrder,
+            metod.CourierCost);
 
     private static PaymentMethodView IzgledNaPlashtane(PaymentMethod metod) =>
         new(

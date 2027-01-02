@@ -244,6 +244,11 @@ public class ProductCopier
                 LengthCm = star.LengthCm,
                 WidthCm = star.WidthCm,
                 HeightCm = star.HeightCm,
+
+                // Класът за доставка е свойство на стоката и се копира (Р318);
+                // доставната цена — не: копието още не е получавано и цената на
+                // оригинала би изглеждала като платена (Р327).
+                ShippingClassId = star.ShippingClassId,
                 IsActive = star.IsActive,
 
                 // Позицията, не старото число: при равни числа редът е по

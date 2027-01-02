@@ -112,6 +112,11 @@ const PorachkaDetail = lazy(() =>
 const SkladPage = lazy(() =>
   import('./pages/SkladPage').then((modul) => ({ default: modul.SkladPage })),
 );
+const DanatsiPage = lazy(() =>
+  import('./pages/DanatsiPage').then((modul) => ({
+    default: modul.DanatsiPage,
+  })),
+);
 const DostavkaNastroykiPage = lazy(() =>
   import('./pages/DostavkaNastroykiPage').then((modul) => ({
     default: modul.DostavkaNastroykiPage,
@@ -131,6 +136,9 @@ const AnaliziProduktiPage = lazy(() =>
 );
 const AnaliziPrihodiPage = lazy(() =>
   import('./pages/AnaliziPrihodiPage').then((modul) => ({ default: modul.AnaliziPrihodiPage })),
+);
+const AnaliziPechalbaPage = lazy(() =>
+  import('./pages/AnaliziPechalbaPage').then((modul) => ({ default: modul.AnaliziPechalbaPage })),
 );
 const AnaliziPorachkiPage = lazy(() =>
   import('./pages/AnaliziPorachkiPage').then((modul) => ({ default: modul.AnaliziPorachkiPage })),
@@ -581,6 +589,14 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: 'analizi/pechalba',
+        element: (
+          <ProtectedRoute policy={POLICIES.orders}>
+            <AnaliziPechalbaPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
         path: 'analizi/porachki',
         element: (
           <ProtectedRoute policy={POLICIES.orders}>
@@ -706,6 +722,15 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute policy={POLICIES.admin}>
             <DostavkaNastroykiPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        // „Данъци“ (Р321–Р324): ставката на ДДС пипа всяка нова поръчка.
+        path: 'nastroyki/danatsi',
+        element: (
+          <ProtectedRoute policy={POLICIES.admin}>
+            <DanatsiPage />
           </ProtectedRoute>
         ),
       },

@@ -56,7 +56,7 @@ export const POLETA_NA_TABA: Record<TabNaDannite, readonly string[]> = {
     'stockStatus',
     'expectedOn',
   ],
-  dostavka: ['weightGrams', 'lengthCm', 'widthCm', 'heightCm'],
+  dostavka: ['weightGrams', 'lengthCm', 'widthCm', 'heightCm', 'shippingClassId'],
   svarzani: [],
   atributi: [],
   variacii: [],

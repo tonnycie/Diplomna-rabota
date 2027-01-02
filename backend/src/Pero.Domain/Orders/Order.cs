@@ -66,8 +66,17 @@ public class Order : BaseEntity, IAuditable
     /// <summary>Избраният офис, когато методът иска такъв.</summary>
     public Guid? CourierOfficeId { get; set; }
 
-    /// <summary>Офисът като ТЕКСТ: „Еконт „Руски“ — бул. Руски 15“.</summary>
+    /// <summary>
+    /// Офисът като ТЕКСТ: „Еконт „Руски“ — бул. Руски 15“, а от картата на
+    /// куриера — „Спиди ПЛОВДИВ - МАРИЯ ЛУИЗА (867) — ул. Гео Милев No 10“ (Р316).
+    /// </summary>
     public string? OfficeLabel { get; set; }
+
+    /// <summary>
+    /// Номерът на офиса у куриера, когато е избран от картата (Р316). По него
+    /// гишето намира пратката; локалният офис е в `CourierOfficeId`.
+    /// </summary>
+    public string? OfficeCode { get; set; }
 
     public string? City { get; set; }
 
@@ -100,7 +109,25 @@ public class Order : BaseEntity, IAuditable
 
     public decimal Discount { get; set; }
 
+    /// <summary>Доставката с надбавката на класа вътре — фактурата и справките не я делят.</summary>
     public decimal ShippingCost { get; set; }
+
+    /// <summary>
+    /// Надбавката на класа, реално платена (Р319, Р320): нула при безплатна
+    /// доставка. Вътре е в `ShippingCost`; пази се за реда „вкл. 1,50 € за
+    /// „Чупливо““.
+    /// </summary>
+    public decimal ShippingSurcharge { get; set; }
+
+    /// <summary>Името на класа, чиято надбавка е платена — като стойност (Р122).</summary>
+    public string? ShippingClassName { get; set; }
+
+    /// <summary>
+    /// Платеното на куриера, без ДДС (Р325): преписва се от метода при поръчката и
+    /// се сменя от детайла, защото върната пратка струва повече. Само с политика
+    /// `Orders` (Р330), не влиза в дневника.
+    /// </summary>
+    public decimal? CourierCost { get; set; }
 
     public decimal Total { get; set; }
 
@@ -301,4 +328,10 @@ public class OrderItem : BaseEntity
     /// онзи ден трябва да остане вярна.
     /// </summary>
     public decimal VatRate { get; set; }
+
+    /// <summary>
+    /// Доставната цена за брой в деня на продажбата (Р327), без ДДС. Преписва се,
+    /// за да не сменя по-късна доставка стара печалба; празно — не е била известна.
+    /// </summary>
+    public decimal? UnitCost { get; set; }
 }

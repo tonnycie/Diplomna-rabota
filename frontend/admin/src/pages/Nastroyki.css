@@ -236,3 +236,21 @@
 
 /* `nastr__dve` се премести в `FormPage.css` като `forma__dve` (Етап 12):
  * той описва форма, не настройки, и екранът за купоните го поиска. */
+
+/* Примерът „от 1 000 € печалба“ в „Данъци“: отделен от таблицата, с рамка. */
+.nastr__primer {
+  max-width: 680px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line2);
+  background: var(--white);
+  font-size: 14px;
+}
+
+.nastr__primer p {
+  margin: 0;
+}
+
+.nastr__primer p + p {
+  margin-top: 6px;
+}

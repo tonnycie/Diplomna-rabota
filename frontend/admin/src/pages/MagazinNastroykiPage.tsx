@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '../api/client';
@@ -24,7 +25,6 @@ import './Nastroyki.css';
  */
 interface Chernova {
   prag: string;
-  dds: string;
   chas: string;
   bankaIme: string;
   bankaIban: string;
@@ -52,10 +52,6 @@ function poleNaOtkaza(greshka: unknown): Record<string, string> {
 
   if (greshka.code.startsWith('shop.threshold_')) {
     return { freeShippingThreshold: greshka.message };
-  }
-
-  if (greshka.code === 'shop.invalid_vat_rate') {
-    return { vatRate: greshka.message };
   }
 
   return greshka.code === 'shop.invalid_cutoff_hour' ? { cutOffHour: greshka.message } : {};
@@ -91,7 +87,7 @@ export function MagazinNastroykiPage() {
   }, [data]);
 
   const zapis = useMutation({
-    mutationFn: (telo: ShopSettings) => zapishiNastroykiNaMagazina(telo),
+    mutationFn: (telo: Omit<ShopSettings, 'vatRate'>) => zapishiNastroykiNaMagazina(telo),
     onSuccess: (novi) => {
       const nachalna = otNastroyki(novi);
 
@@ -108,9 +104,9 @@ export function MagazinNastroykiPage() {
       setOtSarvara(poPoleta);
       setProblem(opishiGreshka(greshka));
 
-      // Отказът за поле от „Доставка и данък“ отваря таба: иначе съобщението
-      // стои над друг таб и човекът не вижда кое поле.
-      if (poPoleta.freeShippingThreshold || poPoleta.vatRate || poPoleta.cutOffHour) {
+      // Отказът за поле от „Доставка“ отваря таба: иначе съобщението стои над
+      // друг таб и човекът не вижда кое поле.
+      if (poPoleta.freeShippingThreshold || poPoleta.cutOffHour) {
         setTab('dostavka');
       }
     },
@@ -128,12 +124,9 @@ export function MagazinNastroykiPage() {
     setChernova((predi) => (predi === null ? predi : { ...predi, ...chast }));
   }
 
-  // Ставката е ДЕСЕТИЧНА ДРОБ, не проценти. „20“ вместо „0,20“ е най-честата
-  // печатна грешка тук и екранът я хваща, преди сървърът да я отхвърли.
   const proverka = greshkiNaNastroykite(chernova);
 
   const greshkaPrag = (pokazhi ? proverka.prag : undefined) ?? otSarvara.freeShippingThreshold;
-  const greshkaDDS = (pokazhi ? proverka.dds : undefined) ?? otSarvara.vatRate;
   const greshkaChas = (pokazhi ? proverka.chas : undefined) ?? otSarvara.cutOffHour;
 
   const greshkiVDostavkata = Object.keys(proverka).length;
@@ -155,7 +148,7 @@ export function MagazinNastroykiPage() {
         tabs={[
           {
             id: 'dostavka',
-            label: 'Доставка и данък',
+            label: 'Доставка',
             errors: pokazhi ? greshkiVDostavkata : undefined,
             content: (
               <>
@@ -174,26 +167,6 @@ export function MagazinNastroykiPage() {
                       autoComplete="off"
                       value={chernova.prag}
                       onChange={(sabitie) => postavi({ prag: sabitie.target.value })}
-                      onBlur={() => setPokazhi(true)}
-                    />
-                  )}
-                </Pole>
-
-                <Pole
-                  id="dds"
-                  label="Ставка на ДДС"
-                  hint="Десетична дроб, не проценти: 0,20 за двайсет процента. Цените в каталога се въвеждат С включен данък; разбивката се смята обратно."
-                  error={greshkaDDS}
-                >
-                  {(pole) => (
-                    <input
-                      {...pole}
-                      className="forma__vhod"
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={chernova.dds}
-                      onChange={(sabitie) => postavi({ dds: sabitie.target.value })}
                       onBlur={() => setPokazhi(true)}
                     />
                   )}
@@ -220,9 +193,13 @@ export function MagazinNastroykiPage() {
                 </Pole>
 
                 <p className="forma__podskazka">
-                  Прагът се сравнява с междинната сума <strong>с включено ДДС</strong>,
-                  както цените в целия магазин. Сума точно на прага брои за
-                  достигнат праг.
+                  Прагът се сравнява с междинната сума — крайните цени на продуктите,
+                  както навсякъде в магазина. Сума точно на прага брои за достигнат праг.
+                </p>
+
+                <p className="forma__podskazka">
+                  Регистрацията и ставката на ДДС са в{' '}
+                  <Link to="/nastroyki/danatsi">„Данъци“</Link>.
                 </p>
               </>
             ),
@@ -329,7 +306,7 @@ export function MagazinNastroykiPage() {
             // грешката и слага фокуса на първото грешно поле.
             setTab('dostavka');
 
-            const parvo = (['prag', 'dds', 'chas'] as const).find((pole) => proverka[pole]);
+            const parvo = (['prag', 'chas'] as const).find((pole) => proverka[pole]);
 
             window.setTimeout(() => document.getElementById(parvo ?? 'prag')?.focus(), 0);
 

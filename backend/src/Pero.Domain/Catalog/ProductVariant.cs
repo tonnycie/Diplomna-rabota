@@ -1,4 +1,5 @@
 using Pero.Domain.Common;
+using Pero.Domain.Shipping;
 using Pero.Domain.Stock;
 
 namespace Pero.Domain.Catalog;
@@ -146,6 +147,21 @@ public class ProductVariant : BaseEntity, IAuditable
     public decimal? WidthCm { get; set; }
 
     public decimal? HeightCm { get; set; }
+
+    /// <summary>
+    /// Класът за доставка (Р318); празно — без клас. Надбавката на поръчката е
+    /// най-високата сред класовете на продуктите в нея (Р319).
+    /// </summary>
+    public Guid? ShippingClassId { get; set; }
+
+    public ShippingClass? ShippingClass { get; set; }
+
+    /// <summary>
+    /// Доставната цена за брой, без ДДС — среднопретеглената на получената стока
+    /// (Р327). Вижда се само с политика `Orders` (Р330) и не влиза в дневника.
+    /// Празно значи „не е известна“, не нула: нулата би изглеждала като подарък.
+    /// </summary>
+    public decimal? CostPrice { get; set; }
 
     public bool IsActive { get; set; } = true;
 

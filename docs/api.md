@@ -3368,3 +3368,153 @@ description? · parentId?` (родител — само категориите, 
 | `blog_comment.duplicate` | 409 | същият текст от същия човек под същата статия до 10 минути |
 | `blog_comment.reply_invalid` | 409 | отговор на коментар в спама или кошчето |
 | `blog_comment.status_invalid` | 400 | непознато състояние |
+
+---
+
+## Доставка с карта, данъци и печалба (задача „Доставка с карта, данъци и печалба“)
+
+Решения Р314–Р330. Новите полета в записите, които се четат по позиция, са
+**най-отзад и с подразбиране** — старите тела и отговори минават без промяна.
+
+### Офисът от картата на куриера — `POST /api/orders`
+
+Последно в тялото, незадължително:
+
+```json
+"carrierOffice": {
+  "carrier": "Спиди",
+  "code": "867",
+  "name": "ПЛОВДИВ - МАРИЯ ЛУИЗА",
+  "isAutomat": false,
+  "city": "Пловдив",
+  "address": "ул. Гео Милев No 10"
+}
+```
+
+Превозвачът е точно „Еконт“ или „Спиди“; номерът — 1–20 латински букви, цифри
+или тире; името 1–160, градът 1–120, адресът 1–300 знака, без управляващи
+знаци (`MapOfficeRules`). В поръчката се пазят като стойности (Р316):
+`Carrier`, `OfficeCode` и `OfficeLabel` = „Спиди ПЛОВДИВ - МАРИЯ ЛУИЗА (867) —
+ул. Гео Милев No 10“; в `CourierOffices` не влиза нищо. Дали подхожда на
+метода, казва същото `OfficeRules.Podhozhda` като за локалния офис.
+
+| Код | HTTP | Кога |
+| --- | --- | --- |
+| `checkout.office_ambiguous` | 400 | и `courierOfficeId`, и `carrierOffice` |
+| `checkout.office_invalid` | 400 | непознат превозвач, лош номер, празно или твърде дълго поле |
+| `checkout.office_mismatch` | 400 | автомат при „До офис“ или офис при „До автомат“; превозвач, който методът не вози |
+| `checkout.incompatible_payment` | 400 | наложен платеж с автомат (Р117, Р317) |
+
+Метод без офис (`address`) пренебрегва `carrierOffice`.
+
+### Класовете за доставка — `/api/shipping/classes`
+
+| Метод | Път | Право |
+| --- | --- | --- |
+| `GET` | `/api/shipping/classes` | Staff |
+| `POST` | `/api/shipping/classes` | Admin |
+| `PUT` | `/api/shipping/classes/{id}` | Admin |
+| `DELETE` | `/api/shipping/classes/{id}` | Admin |
+
+Отговор: `[{ "id", "name", "description", "surcharge", "sortOrder", "productCount" }]`.
+Тяло: `{ "name", "description", "surcharge", "sortOrder" }` — име до 60, описание до 200,
+надбавка от 0 до 999,99 € с ДДС. Кодове: `shipping_class.name_taken` (409),
+`shipping_class.not_found` (404), `shipping_class.in_use` (409, „Класът е на 8 продукта.
+Първо им избери друг.“).
+
+В продукта: `shipping.shippingClassId` — последно в `ProductShipping` и в
+`ProductShippingRequest`; при `null` полето не се пише в отговора. Непознат клас —
+`product.shipping_class_unknown` (400). Копието на продукт взема класа, не и доставната цена.
+
+Надбавката (Р319, Р320): **една за поръчката — най-високата** сред продуктите, които
+влизат в сумата; при равни — по-ранното име (`Ordinal`); клас с 0 не дава нищо; при
+достигнат праг и при метод с цена 0 — нищо. Полета: `GET /api/cart` — последни
+`surcharge`, `surchargeName`; `GET /api/checkout/options` → `shipping[]` — последни
+`surcharge`, `surchargeName`, `vatAmount` (ДДС на цялата поръчка с този метод);
+`POST /api/orders/coupon` — последно `vatAmount`. Поръчката пази
+`ShippingSurcharge` (вътре в `ShippingCost`) и `ShippingClassName`; детайлът в панела —
+`dostavka.shippingSurcharge`, `dostavka.shippingClassName`, `dostavka.courierCost`.
+
+### Данъците — `/api/tax` (само Admin)
+
+| Метод | Път | Тяло / отговор |
+| --- | --- | --- |
+| `GET` | `/api/tax/settings` | `{ vat: { registered, rate }, years: [{ year, legalForm, profitRate, dividendRate, isDefault }], example: { year, profit, profitTax, dividendTax, left } }` |
+| `PUT` | `/api/tax/vat` | `{ "registered": false, "rate": null }` — `rate: null` не пипа записаната ставка |
+| `PUT` | `/api/tax/years/{година}` | `{ "legalForm": "Company", "profitRate": 0.10, "dividendRate": 0.05 }` |
+| `DELETE` | `/api/tax/years/{година}` | връща настройките; липсващ запис не е грешка |
+
+Ставките са **дроби** (`0.20`), на екрана — проценти (Р324). ЕТ (`SoleTrader`) пази
+дивидент 0. Кодове: `tax.vat_rate_required`, `tax.invalid_rate` (от 0 до под 1, до 4
+знака), `tax.invalid_year` (2000–2100), `tax.unknown_legal_form` — всички 400. Дневник:
+`tax.vat_changed`, `tax.year_changed`, `tax.year_deleted`.
+
+`Shop.VatRegistered` липсва → „регистрирана“, както досега. Без регистрация новите
+поръчки са със ставка 0 и цената не се сменя (Р321); старите пазят своята (Р322).
+`GET /api/checkout/options` → `vat.rate` е действащата ставка. Писмото пише „ДДС не е
+начислен.“, фактурата — „ДДС не е начислен (чл. 113, ал. 9 от ЗДДС)“.
+
+### Доставна цена и платено на куриера (политика `Orders`)
+
+| Метод | Път | Какво |
+| --- | --- | --- |
+| `GET` | `/api/stock/{variantId}/cost` | `{ productVariantId, costPrice }` |
+| `PUT` | `/api/stock/{variantId}/cost` | `{ "costPrice": 42.00 }`; `null` я чисти; над 0 до 1 000 000, до 2 знака — иначе `stock.invalid_cost` (400) |
+| `GET` | `/api/stock?withoutCost=true` | само вариантите без доставна цена; редът носи последно `costPrice` |
+| `POST` | `/api/stock/{variantId}/receive` | с `unitCost` смята новата средна: `(налични × сегашна + получени × платена) / (налични + получени)`, 4 знака (Р327) |
+| `POST` | `/api/orders/admin/{id}/courier-cost` | `{ "courierCost": 6.40 }`; 0–999,99 или `null`, иначе `order.invalid_courier_cost` (400); дневник `order.courier_cost` без числото |
+
+`/api/shipping/methods` — последно `courierCost` (0–999,99, без ДДС). Поръчката
+преписва `CourierCost` от метода и `UnitCost` на всеки ред от варианта в деня на
+продажбата; по-късна доставка не мени стара печалба. Тези числа **никога** не
+излизат в магазина, в отговор към клиент, при редактора (403) и в дневника.
+
+### „Анализи → Печалба“ — `GET /api/reports/profit` (политика `Orders`)
+
+Параметрите са на „Приходи“: `preset`, `from`, `to`, `compare`, `group`; отказите —
+същите `report.…`.
+
+```
+today, period, comparison | null, group, allowedGroups[], fileGroups[]
+cards { net, shipping, cost, courier, profit } → { value, previous, trend, percent }
+points[] / comparisonPoints[] → { start, end, hour, orders, net, netWithoutCost, shipping, cost, courier, profit }
+totals { rows, orders, net, netWithoutCost, shipping, cost, courier, profit }
+taxes { years[] { year, legalForm, profit, profitRate, profitTax, dividendRate, dividendTax, isDefault },
+        profitTax, dividendTax, left }
+vat                ← „ДДС“ от „Приходи“, само за сведение
+missing { lines, net, productCount, products[] до 20 { productId | null, name }, ordersWithoutCourier }
+```
+
+- Печалба = чисти продажби на редовете с доставна цена + доставка от клиентите −
+  себестойност − платено на куриера; всичко без ДДС (Р325). „Чисти продажби“ и
+  „Доставка“ са числата на „Приходи“.
+- Ред без доставна цена е в `netWithoutCost` и не влиза в печалбата (Р326).
+- Върната поръчка: продажби, доставка и себестойност 0, куриерът остава (печалбата
+  ѝ е отрицателна). Отказаните и кошчето не влизат. `orders` е без върнатите.
+- Данъкът е за **целия избран период, по календарни години** на българския ден, без
+  сравнението: `данък = max(0, печалба) × ставка`, `дивидент = (max(0, печалба) −
+  данък) × ставка за дивидент`, до 2 знака, `AwayFromZero`; загуба — 0 (Р328).
+- Процентът в картата при минус дели на абсолютната стойност: от −50 към 50 е +200%.
+
+`POST /api/reports/profit/export` — тялото на „Приходи“ (`sort`: `date`, `orders`,
+`net`, `netWithoutCost`, `shipping`, `cost`, `courier`, `profit`). Колоните: Дата ·
+Поръчки · Чисти продажби (без ДДС) · Без доставна цена (без ДДС) · Доставка (без ДДС) ·
+Себестойност (без ДДС) · Платено на куриера (без ДДС) · Печалба преди данъци, с „Общо“;
+без данък. В CSV отрицателното число е голо (`-6,40`), без апострофа на защитата от
+формули. Дневник — `report.exported`.
+
+`POST /api/reports/profit/fill-missing` → `{ lines, orders }` — записва **днешната**
+доставна цена на варианта и цената на метода само в празните `UnitCost` и
+`CourierCost`, за всички периоди, в една транзакция; само поръчките, които справките
+броят; ред с изтрит вариант и поръчка с изтрит метод остават празни; попълнено число
+не се сменя. Дневник — `report.costs_filled` с двата броя.
+
+### Измерено (02.01.2027, пробна база, 50 000 поръчки 2019–2026 + 233 примерни, „От началото“)
+
+| Адрес | ms (след загряване; студено) |
+| --- | --- |
+| `GET /api/reports/profit` | 728 (1191) |
+| `GET /api/reports/revenue` | 632 |
+| `GET /api/reports/orders` | 1025 |
+| `POST /api/reports/profit/export`, xlsx по ден | 677 |
+

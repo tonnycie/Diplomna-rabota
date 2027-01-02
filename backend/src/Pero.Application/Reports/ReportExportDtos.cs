@@ -79,6 +79,77 @@ public class ProductReportExportRequestValidator : AbstractValidator<ProductRepo
 /// <summary>Готовият файл и колко реда носи (без заглавния и „Общо“).</summary>
 public record ReportFile(byte[] Content, string ContentType, string FileName, int Rows);
 
+/// <summary>Тялото на `POST /api/reports/profit/export` — като „Приходи“ (Етап 8).</summary>
+public class ProfitExportRequest
+{
+    public string? Preset { get; init; }
+
+    public DateOnly? From { get; init; }
+
+    public DateOnly? To { get; init; }
+
+    public string? Compare { get; init; }
+
+    public string? Group { get; init; }
+
+    /// <summary>`date` (по подразбиране) или някоя от колоните.</summary>
+    public string? Sort { get; init; }
+
+    public bool Desc { get; init; } = true;
+
+    /// <summary>`xlsx`, `csv` или `pdf`.</summary>
+    public string? Format { get; init; }
+
+    /// <summary>Ключовете на колоните. Без тях — всички; първата е винаги вътре.</summary>
+    public List<string>? Columns { get; init; }
+}
+
+/// <summary>Полетата за подредба на „Печалба“ — същото правило като на „Приходи“.</summary>
+public static class ProfitReportSortFields
+{
+    public const string Date = "date";
+
+    public static readonly string[] Vsichki =
+        [Date, "orders", "net", "netWithoutCost", "shipping", "cost", "courier", "profit"];
+
+    public static List<ProfitPointDto> Podredi(IEnumerable<ProfitPointDto> tochki, string pole, bool nizhodyashto)
+    {
+        static int PoData(ProfitPointDto a, ProfitPointDto b)
+        {
+            var den = a.Start.CompareTo(b.Start);
+
+            return den != 0 ? den : (a.Hour ?? 0).CompareTo(b.Hour ?? 0);
+        }
+
+        static decimal Stoynost(ProfitPointDto tochka, string pole) => pole switch
+        {
+            "orders" => tochka.Orders,
+            "net" => tochka.Net,
+            "netWithoutCost" => tochka.NetWithoutCost,
+            "shipping" => tochka.Shipping,
+            "cost" => tochka.Cost,
+            "courier" => tochka.Courier,
+            _ => tochka.Profit,
+        };
+
+        var podredeni = tochki.ToList();
+
+        podredeni.Sort((a, b) =>
+        {
+            if (pole == Date)
+            {
+                return nizhodyashto ? -PoData(a, b) : PoData(a, b);
+            }
+
+            var chislo = Stoynost(a, pole).CompareTo(Stoynost(b, pole));
+
+            return chislo != 0 ? (nizhodyashto ? -chislo : chislo) : -PoData(a, b);
+        });
+
+        return podredeni;
+    }
+}
+
 /// <summary>Полетата, по които се подрежда таблицата на „Приходи“.</summary>
 public static class RevenueReportSortFields
 {
