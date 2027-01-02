@@ -3257,3 +3257,103 @@ totals  { coupons, orders, returned, amount }
 1,00–1,05 s, „Вариации“ 0,90–0,96 s, „Категории“ 0,81–0,84 s, „Кодове“ 0,51–0,53 s
 (преди поправките: 1,05–1,14 · 1,01–1,06 · 0,84–0,85 · 0,52–0,56 s).
 Целите (3 s за страница, 5 s за файл) са изпълнени; индекс и кеш не са добавяни.
+
+## Блог (задача „Блог“)
+
+Две страни. **Панелът** е под политика `Content` (администратор и редактор;
+управителят и клиентът — 403, без вход — 401). **Магазинът** чете без вход, а
+пише коментар само влязъл човек. Никой отговор — на магазина или на панела — не
+носи имейл, потребителско име или ид на човек (решение 14): авторът е само име.
+
+### Публикации в панела, `/api/blog/posts`
+
+| Заявка | |
+| --- | --- |
+| `GET /api/blog/posts?status=&search=&page=&pageSize=` | `PagedResult<BlogPostRow>`: `id · title · slug · status · authorName · categories[] · tags[] · approvedComments · pendingComments · totalComments · publishedAt? · scheduledFor? · updatedAt` (`totalComments` — всички, и в спама и кошчето: толкова падат при „Изтриване завинаги“). Кошчето — само при `status=Trashed`; най-новите отгоре по `publishedAt ?? createdAt`; търсене по заглавие |
+| `GET /api/blog/posts/counts` | `all` (без кошчето) · `published` · `drafts` · `pendingReview` · `scheduled` · `trashed` |
+| `GET /api/blog/posts/{id}` | `BlogPostDetail`: + `contentHtml · authorId · featuredImage { id, alt }? · categoryIds · tagIds · commentsEnabled · createdAt · serverNow` |
+| `POST /api/blog/posts` | 201. `title · slug? · contentHtml? · categoryIds[] · tagIds[] · featuredImageMediaAssetId? · authorId? · commentsEnabled · publish` |
+| `PUT /api/blog/posts/{id}` | същото без `publish` |
+| `POST /api/blog/posts/{id}/status` | `{ status, scheduledFor? }` — `Draft`, `PendingReview`, `Published`, `Scheduled` |
+| `POST /api/blog/posts/trash` · `restore` · `delete` | `{ ids }` → `{ succeeded, skipped[{ id, name, reason }] }`; `delete` само от кошчето |
+| `GET /api/blog/authors` | активните с `policy.content`, `{ id, name }` |
+| `GET /api/blog/product-cards?ids=` | `{ id, name, imageMediaAssetId, price, visible }` — картичката в редактора |
+
+Правила: съдържанието минава през `HtmlSanitizer.CleanBlog` (договорът в
+`Claude outputs/blog/` и `HtmlSanitizerBlogDogovorTests`). Празно кратко име —
+от заглавието, заето — `-2`, `-3`; написано на ръка и заето — 409. Смяна на
+краткото име при статия с `publishedAt` записва 301 (`blog_post.slug_changed`).
+`publishedAt` се слага при първото публикуване и не се мести; всяка смяна на
+статус освен насрочването чисти `scheduledFor`; върнатата от кошчето е чернова.
+`PublishScheduledBlogPostsJob` (Hangfire, всяка минута) публикува узрелите.
+Списъкът — 2 заявки при всеки брой редове.
+
+### Категории и етикети
+
+`GET /api/blog/categories?search=` (всички, в реда на дървото, с `depth` и
+`postsCount`) · `POST` · `PUT {id}` · `POST /api/blog/categories/delete { ids }`;
+`GET /api/blog/tags?search=&page=&pageSize=` · `GET /api/blog/tags/options` ·
+`POST` · `PUT {id}` · `POST /api/blog/tags/delete { ids }`. Полета: `name · slug? ·
+description? · parentId?` (родител — само категориите, до три нива). Изтриването
+минава винаги: разкача се от публикациите, подкатегориите се качват едно ниво
+нагоре; в една транзакция и когато в избора са и родител, и дете. `postsCount` —
+публикациите извън кошчето, закачени направо.
+
+### Магазинът, без вход
+
+| Заявка | |
+| --- | --- |
+| `GET /api/blog/articles?search=&kategoriya=&etiket=&page=&pageSize=` | `PagedResult`: `title · url · excerpt · readingMinutes · image { id, alt }? · authorName · publishedAt · category { name, slug }? · commentsCount`. Само публикуваните, най-новите отгоре; `pageSize` 6 (подразбиране), 12 или 24 — друго е 400; търсене по заглавие и имената на категориите и етикетите; категорията хваща и подкатегориите; непознат филтър — празен списък |
+| `GET /api/blog/sidebar` | `categories[{ name, slug, depth, postsCount }]` (само с публикувани в тях или под тях; броят — всяка статия веднъж) · `latest[5] { title, url, publishedAt }` |
+| `GET /api/blog/articles/{slug}` | `title · url · contentHtml · contents[{ id, text, level }] · readingMinutes · image { id, alt, caption }? · authorName · publishedAt? · updatedAt? · isPublished · categories[] · tags[] · commentsEnabled · commentsCount · related[до 3]`. Публикувана и чернова се отварят; свалената — 410 `blog.article_withdrawn`; останалото — 404 `blog.article_not_found` |
+| `GET /api/blog/articles/{slug}/comments?page=` | одобрените, по 20 горни от най-новия: `id · authorName · isShop · body · createdAt · replies[]` (одобрените, от най-стария) |
+| `POST /api/blog/articles/{slug}/comments` | с вход и с лимит `ratelimit.comment` (5 на 10 минути по адрес). `{ body, parentId?, name? }` → 201 `{ status: "Pending" }` |
+
+`contentHtml` е готов (`BlogContent.ZaMagazina`): без „Прочети повече“, с
+картичките на продуктите (текущата цена; непубликуваният продукт изчезва), с
+връзка към видеото, която работи и без JavaScript, и с `id` на `h2`/`h3`
+(`r-` + краткото име на текста, при повторение `-2`, `-3`). `authorName` е
+пълното име, а без него името на магазина. `updatedAt` е `null`, когато денят
+(по София) е същият като публикуването. `commentsCount` е едно число навсякъде:
+одобрените и отговорите им, които се виждат. Категорията на картата е първата по
+реда на дървото. Броят SQL заявки е постоянен за списъка, лентата и статията
+(тест).
+
+### Коментарите в панела, `/api/blog/comments`
+
+| Заявка | |
+| --- | --- |
+| `GET /api/blog/comments?status=&postId=&search=&page=&pageSize=` | `id · authorName · isShop · body · status · createdAt · postId · postTitle · parentId? · replyTo? · repliesCount`; без `status` — чакащите и одобрените; търсене в текста и името |
+| `GET /api/blog/comments/counts?postId=` | `all` (чакащи + одобрени) · `pending` · `approved` · `spam` · `trashed` |
+| `POST /api/blog/comments/status` | `{ ids, status }` → отчет; непозволеният преход е пропуснат с причина. `ids` — от 1 до 200, иначе 400 (`errors.ids`) |
+| `POST /api/blog/comments/{id}/reply` | `{ body }` → 201 ред. Одобрен, `isShop = true`, авторът е пълното име на служителя (иначе името на магазина); чакащият коментар отгоре се одобрява; отговор на отговор се закача за горния |
+| `POST /api/blog/comments/delete` | `{ ids }` → отчет; само от „Спам“ и „Кошче“, горният — с отговорите си |
+
+Смяната на състояние, изтриването и отговорът са изрични редове в дневника
+(`blog_comment.status_changed`, `blog_comment.deleted`, `blog_comment.replied`) —
+ид, публикация, преди и след, **без текста и без името**. `blog_comment.deleted`
+се пише и за коментарите, които падат с „Изтриване завинаги“ на статията.
+
+Търсенето (`search`) е до 200 знака: в панела по-дълго е 400 (`errors.search`),
+както при продуктите; в магазина (думата идва от адреса) се реже до 200 —
+празен списък, не грешка. Същото в магазина и за `kategoriya` и `etiket`.
+
+### Кодове на грешки
+
+| Код | HTTP | Кога |
+| --- | --- | --- |
+| `blog_post.not_found` · `blog_category.not_found` · `blog_tag.not_found` · `blog_comment.not_found` | 404 | |
+| `blog_post.trashed` | 409 | промяна на публикация в кошчето |
+| `blog_post.slug_taken` · `blog_category.slug_taken` · `blog_tag.slug_taken` | 409 | ръчно кратко име, което е заето |
+| `blog_category.cycle` · `blog_category.depth_limit` | 409 | родител — самата тя или наследник; над три нива |
+| `blog_post.status_invalid` · `blog_post.already_published` · `blog_post.schedule_in_past` · `blog_post.author_invalid` · `blog_post.category_not_found` · `blog_post.tag_not_found` · `media.not_found` | 400 | |
+| `users.has_posts` | 409 | изтриване на потребител, който е автор (и в кошчето) |
+| `blog.article_not_found` · `blog.article_withdrawn` | 404 · 410 | статията в магазина |
+| `blog.page_size_invalid` | 400 | `pageSize` извън 6, 12, 24 |
+| `blog_comment.closed` | 409 | статията не е публикувана или дискусията е изключена |
+| `blog_comment.name_required` | 400, `errors.name` | профилът няма собствено име и `name` липсва |
+| `blog_comment.body_invalid` | 400, `errors.body` | текстът е под 2 или над 2000 знака след чистенето |
+| `blog_comment.parent_invalid` | 400, `errors.parentId` | горният не е одобрен коментар от първо ниво под същата статия |
+| `blog_comment.duplicate` | 409 | същият текст от същия човек под същата статия до 10 минути |
+| `blog_comment.reply_invalid` | 409 | отговор на коментар в спама или кошчето |
+| `blog_comment.status_invalid` | 400 | непознато състояние |
