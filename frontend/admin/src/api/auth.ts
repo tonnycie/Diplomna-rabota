@@ -54,3 +54,38 @@ export function smeniParola(tekushta: string, nova: string): Promise<void> {
     newPassword: nova,
   });
 }
+
+/**
+ * Собственият профил (задача „Потребители“). Същите крайни точки ползва и
+ * витрината — затова са под /api/account, не под /api/users.
+ */
+export interface MoyProfil {
+  email: string;
+  username: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  newsletterSubscribed: boolean;
+  /** Null значи вграденото SVG „човече“ (решение 15). */
+  avatarMediaFileId: string | null;
+}
+
+export function vzemiMoyaProfil(): Promise<MoyProfil> {
+  return api.get<MoyProfil>('/api/account/profile');
+}
+
+/**
+ * Смяна на собственото потребителско име (решение 5): пътят работи само
+ * върху влезлия — чужд профил няма как да бъде посочен. Името не пътува в
+ * токена, затова сесиите остават.
+ */
+export function smeniPotrebitelskoIme(username: string): Promise<MoyProfil> {
+  return api.put<MoyProfil>('/api/account/username', { username });
+}
+
+/** Снимката на собствения профил (решение 15). Null я маха. */
+export function smeniSnimkataNaProfila(
+  avatarMediaFileId: string | null,
+): Promise<MoyProfil> {
+  return api.put<MoyProfil>('/api/account/avatar', { avatarMediaFileId });
+}

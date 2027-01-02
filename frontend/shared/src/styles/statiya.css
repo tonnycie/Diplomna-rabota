@@ -1,0 +1,177 @@
+/* Блоковете на статията (задача „Блог“, 1.3 и 3.1). Един файл за редактора в
+   панела и за магазина, както `tekst-html.css`: каквото се вижда в редактора,
+   това излиза в блога. Класовете са от договора, цветовете — от `tokens.css`. */
+
+/* --- Колони --- */
+
+.tekst-html .koloni {
+  display: grid;
+  gap: 24px;
+  margin: 0 0 1em;
+}
+
+.tekst-html .koloni--50-50 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.tekst-html .koloni--33-66 {
+  grid-template-columns: 1fr 2fr;
+}
+
+.tekst-html .koloni--66-33 {
+  grid-template-columns: 2fr 1fr;
+}
+
+.tekst-html .koloni--33-33-33 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tekst-html .koloni--25-50-25 {
+  grid-template-columns: 1fr 2fr 1fr;
+}
+
+.tekst-html .kolona {
+  min-width: 0;
+}
+
+.tekst-html .kolona > :first-child {
+  margin-top: 0;
+}
+
+.tekst-html .kolona > :last-child {
+  margin-bottom: 0;
+}
+
+/* Под 640 px колоните са една под друга, по реда си. */
+@media (max-width: 640px) {
+  .tekst-html .koloni {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+/* --- Снимка с надпис --- */
+
+.tekst-html figure {
+  margin: 0 0 1em;
+}
+
+.tekst-html figure.snimka img {
+  margin: 0;
+}
+
+.tekst-html figcaption {
+  margin-top: 8px;
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* --- Галерия --- */
+
+.tekst-html .galeriya {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0 0 1em;
+}
+
+.tekst-html .galeriya img {
+  width: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  object-fit: cover;
+}
+
+/* --- Видео: тъмна плочка 16:9 до цъкането --- */
+
+.tekst-html figure.video > :is(a, div, iframe):first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--white);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tekst-html .video__pusni::before {
+  content: '';
+  width: 0;
+  height: 0;
+  margin-left: 6px;
+  border-top: 14px solid transparent;
+  border-bottom: 14px solid transparent;
+  border-left: 22px solid var(--white);
+}
+
+/* --- Бутон --- */
+
+.tekst-html p.buton {
+  margin: 0 0 1em;
+}
+
+.tekst-html p.buton a {
+  display: inline-block;
+  padding: 12px 24px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* --- Продукт от магазина --- */
+
+.tekst-html .produkt-blok {
+  margin: 0 0 1em;
+}
+
+.tekst-html .produkt-blok__karta {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 4px 16px;
+  align-items: center;
+  max-width: 420px;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--card2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tekst-html .produkt-blok__karta:not(:has(img)) {
+  grid-template-columns: 1fr;
+}
+
+.tekst-html .produkt-blok__karta img {
+  grid-row: span 3;
+  width: 96px;
+  height: 96px;
+  margin: 0;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.tekst-html .produkt-blok__ime {
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.tekst-html .produkt-blok__cena {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.tekst-html .produkt-blok__izcherpan {
+  color: var(--burgundy);
+  font-size: 13px;
+  font-weight: 600;
+}

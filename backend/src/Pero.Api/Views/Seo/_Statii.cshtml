@@ -1,0 +1,128 @@
+@using Pero.Application.Blog
+@using Pero.Domain.Blog
+@using Pero.Domain.Seo
+@model BlogListView
+@{
+    var statii = Model.Articles;
+    var filtar = !string.IsNullOrWhiteSpace(Model.Query.Search)
+        || !string.IsNullOrWhiteSpace(Model.Query.Kategoriya)
+        || !string.IsNullOrWhiteSpace(Model.Query.Etiket);
+
+    // Страниците и броят на страница пазят филтрите: връзка „страница 2“, която
+    // ги изпуска, показва друг списък.
+    string Adres(int stranica, int broy)
+    {
+        var parametri = new List<string>();
+
+        void Dobavi(string klyuch, string? stoynost)
+        {
+            if (!string.IsNullOrWhiteSpace(stoynost))
+            {
+                parametri.Add($"{klyuch}={Uri.EscapeDataString(stoynost.Trim())}");
+            }
+        }
+
+        Dobavi("search", Model.Query.Search);
+        Dobavi("kategoriya", Model.Query.Kategoriya);
+        Dobavi("etiket", Model.Query.Etiket);
+
+        if (broy != BlogLimits.ListPageSizeDefault)
+        {
+            parametri.Add($"pageSize={broy}");
+        }
+
+        if (stranica > 1)
+        {
+            parametri.Add($"page={stranica}");
+        }
+
+        return parametri.Count == 0 ? PublicPaths.Blog : PublicPaths.Blog + "?" + string.Join("&", parametri);
+    }
+}
+
+<h1>Блог</h1>
+<p>@Model.Intro</p>
+
+<partial name="_LentaNaBloga" model="@((Model.Sidebar, (BlogArticleQuery?)Model.Query, true))" />
+
+@if (statii is null)
+{
+    <p role="alert">@Model.Problem</p>
+    <p><a href="@PublicPaths.Blog">Всички статии</a></p>
+}
+else if (statii.Total == 0)
+{
+    <p role="status">@(filtar ? "Няма такива статии." : "Още няма статии.")</p>
+
+    @if (filtar)
+    {
+        <p><a href="@PublicPaths.Blog">Всички статии</a></p>
+    }
+}
+else
+{
+    var ot = ((statii.Page - 1) * statii.PageSize) + 1;
+    var do_ = Math.Min(statii.Page * statii.PageSize, statii.Total);
+
+    <p role="status">Показани <strong>@(statii.Items.Count == 0 ? 0 : ot)–@(statii.Items.Count == 0 ? 0 : do_)</strong> от <strong>@statii.Total</strong> @(statii.Total == 1 ? "статия" : "статии")</p>
+
+    @if (filtar)
+    {
+        <p><a href="@PublicPaths.Blog">Всички статии</a></p>
+    }
+
+    <section aria-label="Статии">
+        @foreach (var karta in statii.Items)
+        {
+            <partial name="_StatiyaKarta" model="karta" />
+        }
+    </section>
+
+    @if (statii.Pages > 1)
+    {
+        <nav aria-label="Страници със статии">
+            <ol>
+                @if (statii.Page > 1)
+                {
+                    <li><a href="@Adres(statii.Page - 1, statii.PageSize)" rel="prev">Предишна страница</a></li>
+                }
+
+                @for (var nomer = 1; nomer <= statii.Pages; nomer++)
+                {
+                    <li>
+                        @if (nomer == statii.Page)
+                        {
+                            <span aria-current="page">@nomer</span>
+                        }
+                        else
+                        {
+                            <a href="@Adres(nomer, statii.PageSize)" aria-label="Страница @nomer">@nomer</a>
+                        }
+                    </li>
+                }
+
+                @if (statii.Page < statii.Pages)
+                {
+                    <li><a href="@Adres(statii.Page + 1, statii.PageSize)" rel="next">Следваща страница</a></li>
+                }
+            </ol>
+        </nav>
+    }
+
+    <nav aria-label="Статии на страница">
+        <span>Покажи на страница:</span>
+        @foreach (var broy in BlogLimits.ListPageSizes)
+        {
+            @if (broy == statii.PageSize)
+            {
+                <span aria-current="true">@broy</span>
+            }
+            else
+            {
+                <a href="@Adres(1, broy)">@broy</a>
+            }
+        }
+    </nav>
+}
+
+<partial name="_LentaNaBloga" model="@((Model.Sidebar, (BlogArticleQuery?)Model.Query, false))" />

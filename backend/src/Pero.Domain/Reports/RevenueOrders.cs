@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Pero.Domain.Orders;
 
 namespace Pero.Domain.Reports;
@@ -35,9 +36,45 @@ public static class RevenueOrders
         !Izklyucheni.Contains(sastoyanie, StringComparer.Ordinal);
 
     /// <summary>
+    /// Правилото за заявките към базата (задача „Анализи“, решение 4): Р160 и
+    /// БЕЗ поръчките в кошчето. Кошчето е скриване (Р232) — поръчка се вижда
+    /// или навсякъде, или никъде, а продажба, която не се вижда в списъка, не
+    /// бива да се брои в анализите. Стои до <see cref="Broi(string)"/> по образеца
+    /// на `StockAvailability.ZaProdazhba`, за да не се разминат двете.
+    /// </summary>
+    public static readonly Expression<Func<Order, bool>> ZaZayavka =
+        porachka => !Izklyucheni.Contains(porachka.Status) && porachka.TrashedAt == null;
+
+    /// <summary>Същото като <see cref="ZaZayavka"/>, за вече прочетена поръчка.</summary>
+    public static bool Broi(string sastoyanie, DateTimeOffset? vKoshchetoOt) =>
+        Broi(sastoyanie) && vKoshchetoOt is null;
+
+    /// <summary>
+    /// Правилото на „Приходи“ (задача „Анализи → Приходи“, 2.4): без отказаните
+    /// и без кошчето, но С ВЪРНАТИТЕ — те се виждат като „Върнати“ в деня на
+    /// поръчката. Отказаната не е била продажба; върнатата е била и е отменена,
+    /// а собственикът трябва да вижда и двете страни.
+    /// </summary>
+    public static readonly Expression<Func<Order, bool>> ZaPrihodi =
+        porachka => porachka.Status != OrderStatus.Otkazana && porachka.TrashedAt == null;
+
+    /// <summary>
+    /// Върната ли е поръчката за „Приходи“: само състоянието „Върната“ (Р261).
+    /// „Върнати пари“ в плащането е отделно поле и не се гледа — пари без
+    /// върната стока не правят продажбата върната.
+    /// </summary>
+    public static bool EVarnata(string sastoyanie) =>
+        string.Equals(sastoyanie, OrderStatus.Vrasteno, StringComparison.Ordinal);
+
+    /// <summary>Същото като <see cref="ZaPrihodi"/>, за вече прочетена поръчка.</summary>
+    public static bool ZaPrihodiBroi(string sastoyanie, DateTimeOffset? vKoshchetoOt) =>
+        sastoyanie != OrderStatus.Otkazana && vKoshchetoOt is null;
+
+    /// <summary>
     /// Средната поръчка. Отделно от деленето на място, защото нула поръчки
-    /// е редовно състояние за тих ден, а не особен случай за гледане.
+    /// е редовно състояние за тих ден, а не особен случай за гледане. Правилото
+    /// е общото на средните в „Анализи“ (`ReportAverage`), с два знака.
     /// </summary>
     public static decimal Sredna(decimal oborot, int porachki) =>
-        porachki <= 0 ? 0m : Math.Round(oborot / porachki, 2, MidpointRounding.AwayFromZero);
+        ReportAverage.Smetni(oborot, porachki, ReportAverage.ZnaciZaPari).Pokazana;
 }

@@ -91,11 +91,12 @@ public class ShippingController : ApiControllerBase
         "shipping.not_found" or "payment.not_found" =>
             Fail(StatusCodes.Status404NotFound, kod, greshka),
 
-        // „Зает код“ и „ползва се“ са КОНФЛИКТ, не лоша заявка: заявката е
-        // валидна, състоянието на базата я отказва. Същото правило като при
-        // таксономията от Етап 3.
+        // „Зает код“, „ползва се“ и „заключен код“ са КОНФЛИКТ, не лоша
+        // заявка: заявката е валидна, състоянието на базата я отказва. Същото
+        // правило като при таксономията от Етап 3.
         "shipping.code_taken" or "payment.code_taken"
-            or "shipping.method_in_use" or "payment.method_in_use" =>
+            or "shipping.method_in_use" or "payment.method_in_use"
+            or "shipping.code_locked" or "payment.code_locked" =>
             Fail(StatusCodes.Status409Conflict, kod, greshka),
 
         _ => Fail(StatusCodes.Status400BadRequest, kod, greshka),

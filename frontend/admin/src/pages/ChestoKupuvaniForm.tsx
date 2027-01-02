@@ -36,7 +36,7 @@ export function ChestoKupuvaniForm() {
   const [zapisano, setZapisano] = useState(BANDAL_SASTOYANIYA.chernova as string);
   const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
-  const [kamZapisan, setKamZapisan] = useState<string | null>(null);
+  const [kamSpisaka, setKamSpisaka] = useState(false);
 
   const zapis = useQuery({
     queryKey: ['bandali', 'edin', id],
@@ -59,13 +59,15 @@ export function ChestoKupuvaniForm() {
     [stoynosti, nachalni],
   );
 
-  // Преходът към записания бъндъл, чак когато пазачът няма за какво да пита.
+  // Преходът към списъка след успешен запис, чак когато пазачът няма за какво
+  // да пита. При нов бъндъл адресът се заменя: „Назад“ не бива да връща към
+  // празната форма на „/nov“.
   useEffect(() => {
-    if (kamZapisan !== null && !promeneno) {
-      setKamZapisan(null);
-      navigirai(`/chesto-kupuvani/${kamZapisan}`, { replace: true });
+    if (kamSpisaka && !promeneno) {
+      setKamSpisaka(false);
+      navigirai('/chesto-kupuvani', { replace: nov });
     }
-  }, [kamZapisan, promeneno, navigirai]);
+  }, [kamSpisaka, promeneno, navigirai, nov]);
 
   function postavi(promyana: Partial<BandalStoynosti>) {
     setStoynosti((predishni) => ({ ...predishni, ...promyana }));
@@ -111,12 +113,11 @@ export function ChestoKupuvaniForm() {
       await kesh.invalidateQueries({ queryKey: ['bandali'] });
       await kesh.invalidateQueries({ queryKey: ['produkt-bandali'] });
 
-      if (nov) {
-        // Не направо оттук: пазачът помни последното рендиране и би спрял
-        // прехода, докато `dirty` не е паднало (поуката Д21). Ефектът долу
-        // тръгва, щом промяната вече не се брои за незаписана.
-        setKamZapisan(rezultat.id);
-      }
+      // Всеки успешен запис праща към списъка. Не направо оттук: пазачът
+      // помни последното рендиране и би спрял прехода, докато `dirty` не е
+      // паднало (поуката Д21). Ефектът горе тръгва, щом промяната вече не се
+      // брои за незаписана.
+      setKamSpisaka(true);
     },
     onError: (greshka) => {
       setPoPoleta(greshkiPoPoleta(greshka));
@@ -192,11 +193,9 @@ export function ChestoKupuvaniForm() {
               </p>
             )}
 
-            {/* Празен, но в страницата: четецът съобщава промяна в елемент,
-                който вече е бил там. */}
-            <p className="forma__podskazka chk-publikuvane__uspeh" role="status">
-              {zapazi.isSuccess && !promeneno ? 'Записано.' : ''}
-            </p>
+            {/* Съобщение „Записано.“ няма: успешният запис праща към списъка
+                и самото пренасочване е потвърждението, както при етикетите и
+                категориите. */}
 
             {publikuvan ? (
               <>

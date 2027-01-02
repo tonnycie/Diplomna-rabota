@@ -94,16 +94,28 @@ public class ForgotPasswordRequestValidatorTests
         Assert.True(rezultat.IsValid);
     }
 
+    /// <summary>
+    /// Полето приема и потребителско име (решение 14) — само празното се
+    /// отказва. Непознатата стойност получава неутралния 204 от услугата.
+    /// </summary>
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("nyama-kucheto")]
-    [InlineData("@pero.bg")]
-    public void Nevaliden_imeyl_ne_minava(string imeyl)
+    public void Praznoto_ne_minava(string imeyl)
     {
         var rezultat = _validator.Validate(new ForgotPasswordRequest { Email = imeyl });
 
         Assert.False(rezultat.IsValid);
+    }
+
+    [Theory]
+    [InlineData("nyama-kucheto")]
+    [InlineData("@pero.bg")]
+    public void Potrebitelsko_ime_minava(string imeyl)
+    {
+        var rezultat = _validator.Validate(new ForgotPasswordRequest { Email = imeyl });
+
+        Assert.True(rezultat.IsValid);
     }
 }
 

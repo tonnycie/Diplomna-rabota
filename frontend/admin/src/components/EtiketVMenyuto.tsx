@@ -1,3 +1,5 @@
+import { useChakashtiKomentari } from '../api/blog';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import type { NavIcon, NavItem } from '../navigation';
 
 /* Само очертания, без запълване: `currentColor` взема цвета на записа, затова
@@ -14,9 +16,25 @@ export const OCHERTANIYA: Record<NavIcon, string> = {
  * за обикновения запис, за групата и за децата ѝ: иначе иконка, дадена на
  * запис от друг вид, просто не се вижда.
  */
-export function EtiketVMenyuto({ item }: { item: NavItem }) {
+export function EtiketVMenyuto({ item, sgnata = false }: { item: NavItem; sgnata?: boolean }) {
+  const broy = useBroyVMenyuto(item, sgnata);
+  // Текстът за екранния четец е вътре: на `span` `aria-label` не се чете.
+  const znachka = broy > 0 && (
+    <span className="shell__broy">
+      {broy}
+      <span className="sr"> чакащи</span>
+    </span>
+  );
+
   if (!item.icon) {
-    return <>{item.label}</>;
+    return znachka ? (
+      <span className="shell__etiket">
+        {item.label}
+        {znachka}
+      </span>
+    ) : (
+      <>{item.label}</>
+    );
   }
 
   return (
@@ -27,6 +45,21 @@ export function EtiketVMenyuto({ item }: { item: NavItem }) {
       </svg>
 
       {item.label}
+      {znachka}
     </span>
   );
+}
+
+/**
+ * Броят до записа (6.3): чакащите коментари до „Коментари“, а при сгъната
+ * група — до името ѝ. Чете се само от човек с право „съдържание“; без брояч в
+ * записа заявка не тръгва.
+ */
+function useBroyVMenyuto(item: NavItem, sgnata: boolean): number {
+  const { hasPolicy } = useAuth();
+  const imaBroyach = item.broyach === 'komentari'
+    || (sgnata && (item.children ?? []).some((dete) => dete.broyach === 'komentari'));
+  const chakashti = useChakashtiKomentari(imaBroyach && hasPolicy(POLICIES.content));
+
+  return imaBroyach ? (chakashti.data ?? 0) : 0;
 }

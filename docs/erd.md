@@ -793,3 +793,70 @@ SEO; групата е симетрична и се показва като ре
 | Няма товарителница без пратка | `CK_OrderDocuments_TovaritelnicaSPratka` | тя е документът на пратката; без нея не се знае кой пакет описва |
 | Поръчка с пратка или документ не се трие, пратка с документ също | `Restrict` на трите връзки, не каскада | поръчка не се трие (Р156), а каскадата би оставила файла на диска без запис |
 | Един файл има един запис | уникален индекс върху `StoredPath` | при два записа изтриването на единия оставя другия да сочи към нищо |
+
+## Блог (задача „Блог“)
+
+Миграция: `M0037_Blog` — само шест нови таблици и индексите им; старите таблици не
+се пипат. Категориите и етикетите на блога са **отделни** от каталожните (Р293):
+иначе „Новини“ би излязло в менюто на магазина.
+
+### BlogPosts
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | Guid v7 |
+| `Title` | `nvarchar(200)` | |
+| `Slug` | `nvarchar(200)` | **уникален**; адресът е `/blog/{slug}` |
+| `ContentHtml` | `nvarchar(max)` | минал през `HtmlSanitizer.CleanBlog` (до 200 000 знака) |
+| `Status` | `nvarchar(16)` | `Draft`, `PendingReview`, `Scheduled`, `Published`, `Trashed` |
+| `PublishedAt` | `datetimeoffset?` | при първото публикуване; не се мести (Р294) |
+| `ScheduledFor` | `datetimeoffset?` | само при `Scheduled` |
+| `AuthorId` | `uniqueidentifier` | към `Users`, `Restrict` — автор с публикации не се трие (Р300) |
+| `FeaturedImageMediaAssetId` | `uniqueidentifier?` | картинката на публикацията; файлът в употреба не се трие (`MediaUsageLookup`) |
+| `CommentsEnabled` | `bit` | „Разреши коментари“ |
+| `CreatedAt`, `UpdatedAt` | `datetimeoffset`, `datetimeoffset?` | |
+
+Индекси: `Slug` (уникален), `(Status, PublishedAt)` — списъкът в магазина,
+`(Status, ScheduledFor)` — задачата за насрочените, `FeaturedImageMediaAssetId`.
+В дневника влиза като `blog_post`.
+
+### BlogCategories и BlogTags
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | |
+| `Name` | `nvarchar(200)` | |
+| `Slug` | `nvarchar(200)` | **уникален** (в своята таблица) |
+| `Description` | `nvarchar(2000)?` | |
+| `ParentId` | `uniqueidentifier?` | **само `BlogCategories`**: към себе си, `Restrict`; до три нива |
+| `CreatedAt`, `UpdatedAt` | | |
+
+Без колона `Path` като при продуктовите категории: дървото е десетки реда и се
+смята в паметта (`BlogCategoryTree`), а пътят би се пренаписвал при всяко
+изтриване, което качва подкатегориите. В дневника — `blog_category`, `blog_tag`.
+
+### BlogPostCategories и BlogPostTags
+
+Съставен ключ `(BlogPostId, BlogCategoryId)` / `(BlogPostId, BlogTagId)`, двете
+връзки с `Cascade`: изтритата публикация или термин се разкача сам. Индекс по
+втората колона.
+
+### BlogComments
+
+| Колона | Тип | Бележка |
+| --- | --- | --- |
+| `Id` | `uniqueidentifier` | |
+| `BlogPostId` | `uniqueidentifier` | `Cascade` — с публикацията падат коментарите и отговорите |
+| `ParentId` | `uniqueidentifier?` | горният коментар; `NoAction`; отговорите са на едно ниво |
+| `UserId` | `uniqueidentifier?` | към `Users`, `SetNull`; без навигационно свойство — коментарът не носи профила |
+| `AuthorName` | `nvarchar(60)` | името над коментара, записано в него (`CommentAuthor.Ime`); при изтрит профил — „Изтрит потребител“ |
+| `IsShop` | `bit` | отговор от магазина — знакът се рисува по това, не по името |
+| `Body` | `nvarchar(2000)` | чист текст |
+| `Status` | `nvarchar(16)` | `Pending`, `Approved`, `Spam`, `Trashed` |
+| `ApprovedAt` | `datetimeoffset?` | |
+| `CreatedAt`, `UpdatedAt` | | |
+
+Индекси: `(BlogPostId, Status, CreatedAt)` — списъкът под статията, `Status` —
+броячите в панела. **Не е `IAuditable`** нарочно: текстът на клиента не влиза в
+дневника, който остава и след изтриване на профила. Смяната на състояние,
+изтриването и отговорът са изрични редове (`blog_comment.*`) без текст и име.

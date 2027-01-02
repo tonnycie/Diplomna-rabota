@@ -1,0 +1,76 @@
+/* Попъпът за вход в хедъра (задача „Потребители“, решение 11). */
+
+.vhodp {
+  position: relative;
+  display: flex;
+}
+
+/* Затъмнението покрива целия екран, но стои ПОД хедъра (z-index 40):
+   затъмнява се само страницата под него. Кликът върху него затваря. */
+.vhodp__zatamnenie {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(26 23 18 / 28%);
+}
+
+.vhodp__panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 41;
+  width: 340px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: 0 14px 34px rgb(26 23 18 / 16%);
+}
+
+.vhodp__red {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vhodp__zaglavie {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.vhodp__sazdavane {
+  color: var(--gold-dark);
+  font-size: 13px;
+}
+
+.vhodp__sazdavane:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Тънката разделителна линия под реда „Вход | Създаване на акаунт“. */
+.vhodp__cherta {
+  margin: 10px 0 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Полетата на формата идват от Profil.css; тук само по-сбити отстояния. */
+.vhodp__panel .pf-pole {
+  margin-bottom: 10px;
+}
+
+.vhodp__panel .pf-glaven {
+  width: 100%;
+}
+
+/* На тясна ширина попъп няма (решение 11) — логиката не го отваря, а това
+   е предпазният колан, ако ширината се смени с отворен попъп. */
+@media (max-width: 860px) {
+  .vhodp__panel,
+  .vhodp__zatamnenie {
+    display: none;
+  }
+}

@@ -56,7 +56,12 @@ export function PlashtaneSekciya({
         )}
 
         {nachini.map((nachin) => {
-          const mozhe = vazmozhnoLiE(nachin.incompatibleWith, formata.shippingCode);
+          const mozhe = vazmozhnoLiE(
+            nachin.incompatibleWith,
+            formata.shippingCode,
+            nachin.code,
+            formata.officeIsAutomat,
+          );
 
           return (
             <label
@@ -82,17 +87,18 @@ export function PlashtaneSekciya({
 
                 {!mozhe && (
                   <span className="por-opt__prichina">
-                    {nachin.reason ?? 'Не върви с избраната доставка.'}
+                    {nachin.reason
+                      ?? (formata.officeIsAutomat
+                        ? 'Автоматът не приема пари в брой. Избери друг начин на плащане или офис.'
+                        : 'Не върви с избраната доставка.')}
                   </span>
                 )}
               </span>
 
+              {/* Надценка няма (Р245): сумата не я съдържа, затова и редът не я
+                  показва — „+2.00 €“ до сума без тях беше обещание наопаки (Н9). */}
               <span className="por-opt__p">
-                {nachin.surcharge > 0 ? (
-                  <span className="por-opt__cena">+{nachin.surcharge.toFixed(2)} €</span>
-                ) : (
-                  <span className="por-opt__leva">без такса</span>
-                )}
+                <span className="por-opt__leva">без такса</span>
               </span>
             </label>
           );

@@ -5,6 +5,7 @@ import { Footer } from './components/footer/Footer';
 import { Header } from './components/header/Header';
 import { FooterZaPorachka, HeaderZaPorachka } from './components/porachka/HeaderZaPorachka';
 import { KolichkataProvider } from './kolichka/Kolichkata';
+import { BlogPage } from './pages/BlogPage';
 import { GotovoPage } from './pages/GotovoPage';
 import { KatalogPage } from './pages/KatalogPage';
 import { KolichkaPage } from './pages/KolichkaPage';
@@ -15,6 +16,7 @@ import { PotvardiImeylPage } from './pages/PotvardiImeylPage';
 import { ProduktPage } from './pages/ProduktPage';
 import { ProfilPage } from './pages/ProfilPage';
 import { RegistraciyaPage } from './pages/RegistraciyaPage';
+import { StatiyaPage } from './pages/StatiyaPage';
 import { VhodPage } from './pages/VhodPage';
 import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
 
@@ -28,9 +30,9 @@ import { ZabravenaParolaPage } from './pages/ZabravenaParolaPage';
  * източник на истината за адреса, а вложената рамка на профила е компонент, не
  * маршрут. Остана само пазената зона — един `if`.
  *
- * Адресите, които още нямат изглед (блог), остават на сървърното рендиране:
- * Етап 15 рисува блога. Дотогава React не ги пипа и те изглеждат както
- * сървърът ги е върнал.
+ * Блогът (`/blog` и `/blog/{slug}`, задача „Блог“) вече има изглед и тук: React
+ * чете същите данни, от които сървърът рисува страницата без JavaScript (Р67).
+ * Адрес, който никой изглед не познава, остава на сървърното рендиране.
  *
  * Марката, серията и тагът минават през `KatalogPage` (Р83): те са същият
  * списък с друга основа, значи и същият изглед.
@@ -101,6 +103,14 @@ function Stranicata() {
       adres.path === '/tarsene'
     ) {
       return <KatalogPage adres={adres} />;
+    }
+
+    if (adres.path === '/blog' || adres.path === '/blog/') {
+      return <BlogPage adres={adres} />;
+    }
+
+    if (adres.path.startsWith('/blog/')) {
+      return <StatiyaPage adres={adres} />;
     }
 
     if (adres.path === '/kolichka') {

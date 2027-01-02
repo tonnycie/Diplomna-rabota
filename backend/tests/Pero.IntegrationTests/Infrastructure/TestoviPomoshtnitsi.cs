@@ -164,12 +164,16 @@ public sealed record TrohaTyalo(Guid Id, string Name, string Slug);
 /// <summary>Ред от таблицата с марки.</summary>
 public sealed record MarkaRedTyalo(
     Guid Id,
+    Guid? ParentId,
     string Name,
     string Slug,
+    int Depth,
+    string? ShortDescription,
     Guid? LogoMediaAssetId,
     int SortOrder,
     bool IsActive,
     int SeriesCount,
+    int ProductCount,
     DateTimeOffset CreatedAt);
 
 public sealed record MarkaStranicaTyalo(
@@ -178,6 +182,12 @@ public sealed record MarkaStranicaTyalo(
     int PageSize,
     int Total,
     int Pages);
+
+/// <summary>Пропуснат ред от масово действие върху марки.</summary>
+public sealed record PropusnataMarkaTyalo(Guid Id, string Name, string Reason);
+
+/// <summary>Отговорът на /api/brands/bulk.</summary>
+public sealed record MarkiMasovoTyalo(int Succeeded, PropusnataMarkaTyalo[] Skipped);
 
 /// <summary>Ред от списъка със серии.</summary>
 public sealed record SeriyaRedTyalo(
@@ -193,6 +203,7 @@ public sealed record SeriyaRedTyalo(
 /// <summary>Отговорът на /api/brands/{id}.</summary>
 public sealed record MarkaDetailTyalo(
     Guid Id,
+    Guid? ParentId,
     string Name,
     string Slug,
     string? Description,
@@ -203,7 +214,11 @@ public sealed record MarkaDetailTyalo(
     bool IsActive,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    SeriyaRedTyalo[] Series);
+    SeriyaRedTyalo[] Series,
+    string? BottomDescription,
+    string? FaqTitle,
+    Guid? BannerMediaAssetId,
+    ChzvTyalo[] Faqs);
 
 /// <summary>Отговорът на /api/series/{id}.</summary>
 public sealed record SeriyaDetailTyalo(
@@ -269,6 +284,7 @@ public sealed record StoynostTyalo(
     string? SwatchHex,
     string? SwatchHex2,
     Guid? SwatchMediaAssetId,
+    string? Description,
     int SortOrder,
     bool IsActive);
 
@@ -284,9 +300,39 @@ public sealed record AtributRedTyalo(
     bool IsFilterable,
     string? Unit,
     int ValueCount,
+    string? ValuesPreview,
+    bool ValuesPreviewMore,
     int SortOrder,
     bool IsActive,
     DateTimeOffset CreatedAt);
+
+/// <summary>Ред от таблицата „Конфигуриране на термини“.</summary>
+public sealed record TerminRedTyalo(
+    Guid Id,
+    Guid AttributeId,
+    string Name,
+    string? ShortLabel,
+    string Slug,
+    string? SwatchHex,
+    string? SwatchHex2,
+    Guid? SwatchMediaAssetId,
+    string? Description,
+    int SortOrder,
+    bool IsActive,
+    int ProductCount);
+
+public sealed record TerminiStranicaTyalo(
+    TerminRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Пропуснат ред от масово действие върху термини.</summary>
+public sealed record PropusnatTerminTyalo(Guid Id, string Name, string Reason);
+
+/// <summary>Отговорът на /api/attribute-values/bulk.</summary>
+public sealed record TerminiMasovoTyalo(int Succeeded, PropusnatTerminTyalo[] Skipped);
 
 public sealed record AtributStranicaTyalo(
     AtributRedTyalo[] Items,
@@ -318,6 +364,9 @@ public sealed record AtributDetailTyalo(
 /// <summary>Ред от UrlRedirects, прочетен направо от базата.</summary>
 public sealed record PrenasochvaneRed(string FromPath, string ToPath, int StatusCode);
 
+/// <summary>Ред „въпрос–отговор“ от ЧЗВ на категория.</summary>
+public sealed record ChzvTyalo(string Question, string Answer);
+
 /// <summary>Отговорът на /api/categories/{id}.</summary>
 public sealed record KategoriyaDetailTyalo(
     Guid Id,
@@ -336,7 +385,38 @@ public sealed record KategoriyaDetailTyalo(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     TrohaTyalo[] Breadcrumbs,
-    KategoriyaVazelTyalo[] Children);
+    KategoriyaVazelTyalo[] Children,
+    string? BottomDescription,
+    string? FaqTitle,
+    Guid? BannerMediaAssetId,
+    string? DefaultSort,
+    ChzvTyalo[] Faqs);
+
+/// <summary>Ред от таблицата на категориите (/api/categories/table).</summary>
+public sealed record KategoriyaRedTyalo(
+    Guid Id,
+    Guid? ParentId,
+    string Name,
+    string Slug,
+    int Depth,
+    string? ShortDescription,
+    Guid? ImageMediaAssetId,
+    bool IsActive,
+    bool ShowInMenu,
+    int ProductCount);
+
+public sealed record KategoriyaStranicaTyalo(
+    KategoriyaRedTyalo[] Items,
+    int Page,
+    int PageSize,
+    int Total,
+    int Pages);
+
+/// <summary>Пропуснат ред от масово действие върху категории.</summary>
+public sealed record PropusnataKategoriyaTyalo(Guid Id, string Name, string Reason);
+
+/// <summary>Отговорът на /api/categories/bulk.</summary>
+public sealed record KategoriiMasovoTyalo(int Succeeded, PropusnataKategoriyaTyalo[] Skipped);
 
 /// <summary>Един филтър в категория.</summary>
 public sealed record KategoriyaFiltarTyalo(

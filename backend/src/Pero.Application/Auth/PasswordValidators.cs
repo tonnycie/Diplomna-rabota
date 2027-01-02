@@ -47,10 +47,10 @@ public class ForgotPasswordRequestValidator : AbstractValidator<ForgotPasswordRe
 {
     public ForgotPasswordRequestValidator()
     {
+        // Полето приема и потребителско име (решение 14) — без имейл формат.
         RuleFor(request => request.Email)
-            .NotEmpty().WithMessage("Имейлът е задължителен.")
-            .EmailAddress().WithMessage("Имейлът не е валиден.")
-            .MaximumLength(256).WithMessage("Имейлът е твърде дълъг.");
+            .NotEmpty().WithMessage("Потребителското име или имейлът е задължителен.")
+            .MaximumLength(256).WithMessage("Стойността е твърде дълга.");
     }
 }
 
@@ -101,14 +101,25 @@ public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
 
         RuleFor(request => request.Password).NovaParola();
 
-        // Имената не са задължителни: клиент, който бърза, попълва само имейл
-        // и парола, а името се иска при първата поръчка — куриерът го носи на
-        // товарителницата, не профилът.
+        // Задължителни от Р237 (отменя незадължителните имена от Р91 само за
+        // регистрацията — решение на собственика).
         RuleFor(request => request.FirstName)
+            .NotEmpty().WithMessage("Името е задължително.")
             .MaximumLength(100).WithMessage("Името е твърде дълго.");
 
         RuleFor(request => request.LastName)
+            .NotEmpty().WithMessage("Фамилията е задължителна.")
             .MaximumLength(100).WithMessage("Фамилията е твърде дълга.");
+
+        RuleFor(request => request.Username).PotrebitelskoIme();
+
+        // Полеви грешки на български (решение 10): без тях формата мълчи
+        // и човекът не знае коя отметка е пропуснал.
+        RuleFor(request => request.AcceptTerms)
+            .Equal(true).WithMessage("Трябва да се съгласиш с общите условия.");
+
+        RuleFor(request => request.AcceptPrivacy)
+            .Equal(true).WithMessage("Трябва да потвърдиш, че си запознат с политиката за поверителност.");
     }
 }
 

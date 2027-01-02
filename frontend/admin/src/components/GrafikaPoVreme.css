@@ -1,0 +1,241 @@
+/*
+  Графиката по време в „Анализи“ (задача „Анализи“, Етап 5). Цветовете на
+  линиите са токени (`--grafika-*`); текстът е винаги --ink / --ink2.
+*/
+
+.vizualno-skrito {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.grafika {
+  min-width: 0;
+  border: 1px solid var(--line2);
+  border-top: 0;
+  background: var(--white);
+}
+
+.grafika__gore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line2);
+}
+
+.grafika__zaglavie {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.grafika__legenda {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grafika__otmetka {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.grafika__otmetka input {
+  accent-color: var(--ink);
+}
+
+.grafika__znak {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.grafika__obshto {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.grafika__kontroli {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.grafika__grupa select {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.grafika__vid {
+  display: inline-flex;
+  border-left: 1px solid var(--line2);
+  padding-left: 8px;
+}
+
+.grafika__vid-but {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.grafika__vid-but[aria-pressed='true'] {
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.grafika__vid-but:focus-visible,
+.grafika__grupa select:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
+/* --- Тялото: оста Y стои, рамката се превърта ------------------------------ */
+
+.grafika__tyalo {
+  position: relative;
+  display: flex;
+}
+
+.grafika__os {
+  flex: none;
+}
+
+.grafika__ramka {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  outline: none;
+}
+
+.grafika__ramka--fokus {
+  box-shadow: inset 0 0 0 2px var(--gold-dark);
+}
+
+.grafika__plot {
+  display: block;
+}
+
+.grafika__nadpis {
+  fill: var(--ink2);
+  font-family: var(--font-text);
+  font-size: 11.5px;
+}
+
+.grafika__nadpis--mesec {
+  font-size: 11px;
+}
+
+.grafika__mrezha {
+  stroke: var(--line2);
+  stroke-width: 1;
+}
+
+.grafika__nula {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.grafika__vodach {
+  stroke: var(--ink2);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.grafika__liniya {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* Точка 8 px с бял пръстен. */
+.grafika__tochka {
+  stroke: var(--white);
+  stroke-width: 2;
+  transition: r 120ms ease-out;
+}
+
+.grafika__stalb--aktiven {
+  opacity: 0.85;
+}
+
+.grafika__ivica {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+/* --- Прозорчето --------------------------------------------------------------- */
+
+.grafika__prozorche {
+  position: absolute;
+  top: 10px;
+  z-index: 5;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: 0 6px 18px rgb(20 20 19 / 14%);
+  pointer-events: none;
+  transition: left 90ms ease-out;
+}
+
+.grafika__prozorche-zaglavie {
+  margin: 0 0 6px;
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.grafika__prozorche-red {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.grafika__prozorche-data {
+  color: var(--ink2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grafika__tochka,
+  .grafika__prozorche {
+    transition: none;
+  }
+}

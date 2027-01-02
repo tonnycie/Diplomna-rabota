@@ -23,15 +23,18 @@ function imeNaOfisa(ofis: Office): string {
  * двеста имена не казва нито едно от двете.
  *
  * Търсенето тръгва след кратко изчакване, не при всяка буква: „Пловдив“ са
- * седем заявки, от които шест са за недовършена дума.
+ * седем заявки, от които шест са за недовършена дума. Търси се наново и при
+ * смяна на метода: „до офис“ предлага гишета, „до автомат“ — автомати (Р240).
  */
 export function IzborNaOfis({
+  metod,
   grad,
   izbran,
   greshka,
   smeniGrada,
   izberi,
 }: {
+  metod: string;
   grad: string;
   izbran: string | null;
   greshka?: string;
@@ -40,6 +43,9 @@ export function IzborNaOfis({
 }) {
   const [ofisi, setOfisi] = useState<Office[]>([]);
   const [tarsi, setTarsi] = useState(false);
+
+  const avtomati = metod === 'locker';
+  const kakvo = avtomati ? 'автомат' : 'офис';
 
   useEffect(() => {
     const podryazan = grad.trim();
@@ -57,7 +63,7 @@ export function IzborNaOfis({
     const chasovnik = window.setTimeout(() => {
       void (async () => {
         try {
-          const namereni = await tarsiOfisi(podryazan);
+          const namereni = await tarsiOfisi(podryazan, metod);
 
           if (!otkazano) {
             setOfisi(namereni);
@@ -80,17 +86,19 @@ export function IzborNaOfis({
       otkazano = true;
       window.clearTimeout(chasovnik);
     };
-  }, [grad]);
+  }, [grad, metod]);
 
   return (
     <div className="por-ofis">
       <div className="por-f">
+        {/* „Град“, не „Град или квартал“ (НВ5): сървърът търси по град, а
+            „Лозенец“ не намираше нищо, макар офисът там да го има. */}
         <label htmlFor="por-ofis-grad">
-          Град или квартал{' '}
+          Град{' '}
           <i className="por-f__zvezda" aria-hidden="true">
             *
           </i>
-          <span className="sr"> (задължително)</span>
+          <span className="sr"> (задължително, за да видиш {avtomati ? 'автоматите' : 'офисите'})</span>
         </label>
 
         <input
@@ -114,12 +122,14 @@ export function IzborNaOfis({
           иначе списъкът се сменя под него безшумно. */}
       <div className="por-ofis__spisak" aria-live="polite">
         {grad.trim().length < 2 ? (
-          <p className="por-ofis__prazno">Въведи град, за да видиш офисите.</p>
+          <p className="por-ofis__prazno">
+            Въведи град, за да видиш {avtomati ? 'автоматите' : 'офисите'}.
+          </p>
         ) : tarsi ? (
           <p className="por-ofis__prazno">Търси се…</p>
         ) : ofisi.length === 0 ? (
           <p className="por-ofis__prazno">
-            Няма офис в „{grad.trim()}“. Пробвай с името на града без квартала.
+            Няма {kakvo} в „{grad.trim()}“. Провери името на града.
           </p>
         ) : (
           ofisi.map((ofis) => (

@@ -1,19 +1,35 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { imeNaVid, PODREDBA_ATRIBUTI, tarsiAtributi, VIDOVE } from '../api/atributi';
+import {
+  imeNaVid,
+  iztriyAtribut,
+  PODREDBA_ATRIBUTI,
+  tarsiAtributi,
+  VIDOVE,
+  vidSpored,
+} from '../api/atributi';
 import type { AttributeListItem } from '../api/atributi';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { opishiGreshka } from '../api/greshki';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
+import { Vapros } from '../components/Vapros';
 import { DataTablePage } from '../components/templates/DataTablePage';
 import type { TableColumn } from '../components/templates/DataTablePage';
 import { useOtlozheno } from '../hooks/useOtlozheno';
+import { NovAtributProzorec } from './NovAtributProzorec';
+
+// Ховър действията под името и съобщенията носят листа на продуктите (Р179),
+// както при категориите. Свои стилове за това няма.
+import './Produkti.css';
 
 const PAGE_SIZE = 25;
 
 export function AtributiPage() {
-  const { hasRole } = useAuth();
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const { hasPolicy } = useAuth();
+  const kesh = useQueryClient();
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   const [search, setSearch] = useState('');
   const [vid, setVid] = useState('');
@@ -22,6 +38,10 @@ export function AtributiPage() {
   const [sort, setSort] = useState<string | null>(null);
   const [desc, setDesc] = useState(false);
   const [page, setPage] = useState(1);
+  const [iztrivaneNa, setIztrivaneNa] = useState<AttributeListItem | null>(null);
+  const [dobavyane, setDobavyane] = useState(false);
+  const [saobshtenie, setSaobshtenie] = useState<ReactNode>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const otlozhenoTarsene = useOtlozheno(search);
 
@@ -43,6 +63,41 @@ export function AtributiPage() {
     placeholderData: (predishni) => predishni,
   });
 
+  const iztrivane = useMutation({
+    mutationFn: (red: AttributeListItem) => iztriyAtribut(red.id),
+    onSuccess: async (broyStoynosti, red) => {
+      setIztrivaneNa(null);
+      setProblem(null);
+
+      // Броят идва от DELETE отговора — чак СЛЕД изтриването, за успешното
+      // съобщение. Преди него диалогът пита с valueCount на реда.
+      setSaobshtenie(
+        broyStoynosti > 0
+          ? `„${red.name}“ е изтрит заедно с ${
+              broyStoynosti === 1 ? '1 стойност' : `${broyStoynosti} стойности`
+            }.`
+          : `„${red.name}“ е изтрит.`,
+      );
+
+      await kesh.invalidateQueries({ queryKey: ['atributi'] });
+    },
+    onError: (greshka) => {
+      setIztrivaneNa(null);
+      setSaobshtenie(null);
+
+      // Атрибут в употреба: сървърът отказва с 409 и казва колко варианта и
+      // спецификации го носят — съобщението му се показва, както е.
+      setProblem(opishiGreshka(greshka, 'Атрибутът вече го няма.'));
+    },
+  });
+
+  /** Съобщението стои до следващото действие на човека. */
+  function kamStranica(nomer: number) {
+    setPage(nomer);
+    setSaobshtenie(null);
+    setProblem(null);
+  }
+
   /**
    * Подредбата се сменя на сървъра, не в браузъра. Същият бутон втори път
    * обръща посоката — иначе няма как да се стигне до низходящо.
@@ -55,7 +110,7 @@ export function AtributiPage() {
       setDesc(false);
     }
 
-    setPage(1);
+    kamStranica(1);
   }
 
   const columns: TableColumn<AttributeListItem>[] = [
@@ -64,9 +119,31 @@ export function AtributiPage() {
       header: 'Атрибут',
       sortable: true,
       render: (red) => (
-        <Link to={`/atributi/${red.id}`} className="tabl__vrazka">
-          {red.name}
-        </Link>
+        <div className="prod-ime">
+          <span>
+            <Link to={`/atributi/${red.id}`} className="tabl__vrazka">
+              {red.name}
+            </Link>
+          </span>
+
+          {/* Редът с действията под името, видим при посочване (Р179). */}
+          {mozheDaPishe && (
+            <div className="prod-deystviya">
+              <Link to={`/atributi/${red.id}`} aria-label={`Редактиране: ${red.name}`}>
+                Редактиране
+              </Link>
+
+              <button
+                type="button"
+                className="prod-deystviya__opasno"
+                aria-label={`Изтриване: ${red.name}`}
+                onClick={() => setIztrivaneNa(red)}
+              >
+                Изтриване
+              </button>
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -101,11 +178,45 @@ export function AtributiPage() {
       ),
     },
     {
+      // Броят и прегледът в една колона: „12 — EF, F, M…“. Подредбата е
+      // старата, по броя. Под прегледа, при посочване — вратата към новата
+      // страница с термините.
       key: PODREDBA_ATRIBUTI.values,
-      header: 'Стойности',
+      header: 'Термини',
       sortable: true,
-      align: 'right',
-      render: (red) => (red.valueCount > 0 ? red.valueCount : '—'),
+      render: (red) => {
+        const nosiRechnik = vidSpored(red.inputKind)?.rechnik === true;
+
+        return (
+          <div className="prod-ime">
+            <span>
+              {red.valueCount > 0 ? (
+                <>
+                  {red.valueCount} —{' '}
+                  <span className="prod-otryazan" title={red.valuesPreview ?? undefined}>
+                    {red.valuesPreview}
+                  </span>
+                  {red.valuesPreviewMore && '…'}
+                </>
+              ) : (
+                '—'
+              )}
+            </span>
+
+            {/* Видът без речник няма какво да конфигурира — там връзка няма. */}
+            {nosiRechnik && (
+              <div className="prod-deystviya">
+                <Link
+                  to={`/atributi/${red.id}/termini`}
+                  aria-label={`Конфигуриране на термини: ${red.name}`}
+                >
+                  Конфигуриране на термини
+                </Link>
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'isActive',
@@ -116,95 +227,159 @@ export function AtributiPage() {
   ];
 
   return (
-    <DataTablePage
-      title="Атрибути"
-      description="Свойствата на продуктите: филтрите в магазина и спецификациите."
-      primaryAction={
-        <>
-          <Link to="/atributi/grupi" className="tabl__vrazka">
-            Групи
-          </Link>
-
-          {mozheDaPishe && (
-            <Link to="/atributi/nov" className="tabl__butone">
-              Нов атрибут
+    <>
+      <DataTablePage
+        title="Атрибути"
+        description="Свойствата на продуктите: филтрите в магазина и спецификациите."
+        primaryAction={
+          <>
+            <Link to="/atributi/grupi" className="tabl__vrazka">
+              Групи
             </Link>
-          )}
-        </>
-      }
-      filters={
-        <>
-          <select
-            className="tabl__tarsene"
-            style={{ flex: '0 0 210px', minWidth: 0 }}
-            value={vid}
-            aria-label="Вид на въвеждане"
-            onChange={(event) => {
-              setVid(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Всички видове</option>
-            {VIDOVE.map((edin) => (
-              <option key={edin.kod} value={edin.kod}>
-                {edin.etiket}
-              </option>
-            ))}
-          </select>
 
-          <select
-            className="tabl__tarsene"
-            style={{ flex: '0 0 180px', minWidth: 0 }}
-            value={rolya}
-            aria-label="Роля"
-            onChange={(event) => {
-              setRolya(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Всички роли</option>
-            <option value="filtar">Филтри</option>
-          </select>
+            {/* Бутонът отваря поп-ъпа; прекият адрес /atributi/nov остава жив
+                за отметки и споделени връзки. */}
+            {mozheDaPishe && (
+              <button
+                type="button"
+                className="tabl__butone"
+                onClick={() => setDobavyane(true)}
+              >
+                Нов атрибут
+              </button>
+            )}
+          </>
+        }
+        filters={
+          <>
+            <select
+              className="tabl__tarsene"
+              style={{ flex: '0 0 210px', minWidth: 0 }}
+              value={vid}
+              aria-label="Вид на въвеждане"
+              onChange={(event) => {
+                setVid(event.target.value);
+                kamStranica(1);
+              }}
+            >
+              <option value="">Всички видове</option>
+              {VIDOVE.map((edin) => (
+                <option key={edin.kod} value={edin.kod}>
+                  {edin.etiket}
+                </option>
+              ))}
+            </select>
 
-          <select
-            className="tabl__tarsene"
-            style={{ flex: '0 0 170px', minWidth: 0 }}
-            value={isActive}
-            aria-label="Състояние"
-            onChange={(event) => {
-              setIsActive(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Активни и скрити</option>
-            <option value="true">Само активни</option>
-            <option value="false">Само скрити</option>
-          </select>
-        </>
-      }
-      search={search}
-      onSearchChange={(stoynost) => {
-        setSearch(stoynost);
-        setPage(1);
-      }}
-      searchPlaceholder="Търси по име или адрес…"
-      columns={columns}
-      rows={data?.items ?? []}
-      rowId={(red) => red.id}
-      sortKey={sort}
-      sortAsc={!desc}
-      onSort={podredi}
-      selectable={false}
-      page={data?.page ?? page}
-      pageSize={PAGE_SIZE}
-      total={data?.total ?? 0}
-      onPageChange={setPage}
-      emptyTitle={error ? 'Списъкът не се зареди' : isPending ? 'Зареждане…' : 'Няма атрибути'}
-      emptyHint={
-        error
-          ? 'Опресни страницата. Ако пак не стане, провери дали API-то работи.'
-          : 'Изчисти търсенето или добави първия атрибут — „Дебелина на перото“ е добро начало.'
-      }
-    />
+            <select
+              className="tabl__tarsene"
+              style={{ flex: '0 0 180px', minWidth: 0 }}
+              value={rolya}
+              aria-label="Роля"
+              onChange={(event) => {
+                setRolya(event.target.value);
+                kamStranica(1);
+              }}
+            >
+              <option value="">Всички роли</option>
+              <option value="filtar">Филтри</option>
+            </select>
+
+            <select
+              className="tabl__tarsene"
+              style={{ flex: '0 0 170px', minWidth: 0 }}
+              value={isActive}
+              aria-label="Състояние"
+              onChange={(event) => {
+                setIsActive(event.target.value);
+                kamStranica(1);
+              }}
+            >
+              <option value="">Активни и скрити</option>
+              <option value="true">Само активни</option>
+              <option value="false">Само скрити</option>
+            </select>
+          </>
+        }
+        search={search}
+        onSearchChange={(stoynost) => {
+          setSearch(stoynost);
+          kamStranica(1);
+        }}
+        searchPlaceholder="Търси по име или адрес…"
+        resultsNote={
+          <div className="prod-belezhki">
+            {/* Празният елемент стои винаги: екранният четец чете промяна в
+                област, която вече е била на страницата. */}
+            <p className="prod-saobshtenie" role="status">
+              {saobshtenie}
+            </p>
+
+            {problem && (
+              <p className="forma__greshka" role="alert">
+                {problem}
+              </p>
+            )}
+          </div>
+        }
+        columns={columns}
+        rows={data?.items ?? []}
+        rowId={(red) => red.id}
+        rowLabel={(red) => red.name}
+        sortKey={sort}
+        sortAsc={!desc}
+        onSort={podredi}
+        selectable={false}
+        page={data?.page ?? page}
+        pageSize={PAGE_SIZE}
+        total={data?.total ?? 0}
+        onPageChange={kamStranica}
+        emptyTitle={error ? 'Списъкът не се зареди' : isPending ? 'Зареждане…' : 'Няма атрибути'}
+        emptyHint={
+          error
+            ? 'Опресни страницата. Ако пак не стане, провери дали API-то работи.'
+            : 'Изчисти търсенето или добави първия атрибут — „Дебелина на перото“ е добро начало.'
+        }
+      />
+
+      {/* Диалогът пита с броя стойности ПРЕДИ изтриването — от реда, защото
+          DELETE връща броя чак след него. */}
+      {iztrivaneNa && (
+        <Vapros
+          title={`Изтриване на „${iztrivaneNa.name}“`}
+          text={
+            iztrivaneNa.valueCount > 0
+              ? `Заедно с атрибута си отиват и ${
+                  iztrivaneNa.valueCount === 1
+                    ? '1 стойност'
+                    : `${iztrivaneNa.valueCount} стойности`
+                }. Изтриването е окончателно. Атрибут, който продукти носят, сървърът отказва.`
+              : 'Изтриването е окончателно. Атрибут, който продукти носят, сървърът отказва.'
+          }
+          confirmLabel="Изтрий"
+          busy={iztrivane.isPending}
+          onConfirm={() => iztrivane.mutate(iztrivaneNa)}
+          onClose={() => setIztrivaneNa(null)}
+        />
+      )}
+
+      {mozheDaPishe && (
+        <NovAtributProzorec
+          otvoren={dobavyane}
+          onZatvori={() => setDobavyane(false)}
+          onSazdaden={(zapis) => {
+            setDobavyane(false);
+            setProblem(null);
+            setSaobshtenie(
+              <>
+                Атрибутът „{zapis.name}“ е създаден.{' '}
+                <Link to={`/atributi/${zapis.id}`} className="tabl__vrazka">
+                  Настрой атрибута
+                </Link>
+              </>,
+            );
+          }}
+        />
+      )}
+    </>
   );
 }

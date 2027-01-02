@@ -27,15 +27,20 @@ public class LoginRequestValidatorTests
         Assert.Contains(rezultat.Errors, g => g.PropertyName == nameof(LoginRequest.Email));
     }
 
+    /// <summary>
+    /// Полето приема и потребителско име (решение 5), затова форматът на
+    /// имейл НЕ се проверява: „nyama-kucheto“ е законно име за вход, а
+    /// счупен имейл просто не намира никого и дава неутралния отказ.
+    /// </summary>
     [Theory]
     [InlineData("nyama-kucheto")]
     [InlineData("dve@@pero.bg")]
     [InlineData("@pero.bg")]
-    public void Nevaliden_imeyl_ne_minava(string email)
+    public void Potrebitelsko_ime_ili_krivo_napisan_imeyl_minavat(string email)
     {
         var rezultat = _validator.Validate(Zayavka(email, "Test-Parola-123"));
 
-        Assert.False(rezultat.IsValid);
+        Assert.True(rezultat.IsValid);
     }
 
     [Fact]

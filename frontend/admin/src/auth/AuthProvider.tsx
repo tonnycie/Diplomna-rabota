@@ -9,9 +9,24 @@ export const ROLES = {
   editor: 'Редактор',
 } as const;
 
+/**
+ * Петте политики на сървъра (решение 9). Панелът вече НЕ преписва кои роли
+ * какво могат — пита /api/auth/permissions, където важи същата проверка като
+ * [Authorize]. Така нова роля от екрана „Роли“ вижда правилните менюта без
+ * промяна по панела.
+ */
+export const POLICIES = {
+  admin: 'policy.admin',
+  catalog: 'policy.catalog',
+  orders: 'policy.orders',
+  content: 'policy.content',
+  staff: 'policy.staff',
+} as const;
+
 export interface AuthUser {
   id: string;
   email: string;
+  username: string;
   firstName: string | null;
   lastName: string | null;
   roles: string[];
@@ -23,6 +38,10 @@ interface LoginResponse {
   user: AuthUser;
 }
 
+interface PermissionsResponse {
+  policies: string[];
+}
+
 type AuthStatus = 'checking' | 'anonymous' | 'authenticated';
 
 interface AuthContextValue {
@@ -30,7 +49,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  hasRole: (role: string) => boolean;
+  hasPolicy: (policy: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -38,9 +57,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('checking');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [policies, setPolicies] = useState<string[]>([]);
 
   // При зареждане на панела питаме дали refresh бисквитката още важи.
-  // Ако да — влизаме без екран за вход.
+  // Ако да — влизаме без екран за вход. Политиките се четат ПРЕДИ
+  // състоянието да стане „влязъл“: иначе менюто за миг е празно и подскача.
   useEffect(() => {
     let cancelled = false;
 
@@ -57,10 +78,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       try {
-        const me = await api.get<AuthUser>('/api/auth/me');
+        const [me, prava] = await Promise.all([
+          api.get<AuthUser>('/api/auth/me'),
+          api.get<PermissionsResponse>('/api/auth/permissions'),
+        ]);
 
         if (!cancelled) {
           setUser(me);
+          setPolicies(prava.policies);
           setStatus('authenticated');
         }
       } catch {
@@ -81,6 +106,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await api.post<LoginResponse>('/api/auth/login', { email, password });
 
     setAccessToken(result.accessToken);
+
+    const prava = await api.get<PermissionsResponse>('/api/auth/permissions');
+
+    setPolicies(prava.policies);
     setUser(result.user);
     setStatus('authenticated');
   }, []);
@@ -91,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setAccessToken(null);
       setUser(null);
+      setPolicies([]);
       setStatus('anonymous');
     }
   }, []);
@@ -101,9 +131,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       login,
       logout,
-      hasRole: (role: string) => user?.roles.includes(role) ?? false,
+      hasPolicy: (policy: string) => policies.includes(policy),
     }),
-    [status, user, login, logout],
+    [status, user, policies, login, logout],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

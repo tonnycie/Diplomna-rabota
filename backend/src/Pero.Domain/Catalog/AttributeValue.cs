@@ -9,6 +9,12 @@ public class AttributeValue : BaseEntity, IAuditable
 {
     public const string AuditType = "attribute_value";
 
+    /// <summary>
+    /// Таван на описанието. По-дълго от помощния текст на атрибута (512):
+    /// бъдещата SEO употреба иска абзац, не изречение.
+    /// </summary>
+    public const int DescriptionMaxLength = 1000;
+
     public Guid AttributeId { get; set; }
 
     public ProductAttribute? Attribute { get; set; }
@@ -40,6 +46,13 @@ public class AttributeValue : BaseEntity, IAuditable
     /// категориите: услугата проверява, че снимката я има.
     /// </summary>
     public Guid? SwatchMediaAssetId { get; set; }
+
+    /// <summary>
+    /// Описание на стойността, по образеца на WC „term description“. Залага
+    /// се в базата отсега, но витрината НЕ го чете — SEO употребата му е
+    /// отделна бъдеща задача. Дотогава се вижда само в панела.
+    /// </summary>
+    public string? Description { get; set; }
 
     /// <summary>
     /// Ръчна подредба. EF · F · M · B · BB е по дебелина; азбучният ред би

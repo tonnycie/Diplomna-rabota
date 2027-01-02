@@ -360,20 +360,166 @@ public class RegisterTests
         Assert.Contains("5174", pismo!.Value.Html, StringComparison.Ordinal);
     }
 
+    // --- Задача „Потребители“: съгласията и потребителското име -------------
+
+    /// <summary>
+    /// Критерий 6: без което и да е от задължителните полета/отметки — 400 с
+    /// полева грешка на български.
+    /// </summary>
+    [Fact]
+    public async Task Bez_otmetkite_registraciyata_dava_polevi_greshki()
+    {
+        var klient = await _fabrika.KlientAsync();
+
+        using var otgovor = await klient.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                email = NovImeyl(),
+                password = KlientskaParola,
+                firstName = "Иван",
+                lastName = "Иванов",
+                username = NovoPotrebitelskoIme(),
+                acceptTerms = false,
+                acceptPrivacy = false,
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+
+        var problem = await otgovor.Content.ReadFromJsonAsync<ProblemTyalo>();
+
+        Assert.NotNull(problem?.Errors);
+        Assert.Contains("AcceptTerms", problem!.Errors!.Keys);
+        Assert.Contains("AcceptPrivacy", problem.Errors.Keys);
+        Assert.Contains("условия", problem.Errors["AcceptTerms"][0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bez_ime_familiya_ili_potrebitelsko_ime_dava_polevi_greshki()
+    {
+        var klient = await _fabrika.KlientAsync();
+
+        using var otgovor = await klient.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                email = NovImeyl(),
+                password = KlientskaParola,
+                acceptTerms = true,
+                acceptPrivacy = true,
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+
+        var problem = await otgovor.Content.ReadFromJsonAsync<ProblemTyalo>();
+
+        Assert.NotNull(problem?.Errors);
+        Assert.Contains("FirstName", problem!.Errors!.Keys);
+        Assert.Contains("LastName", problem.Errors.Keys);
+        Assert.Contains("Username", problem.Errors.Keys);
+    }
+
+    /// <summary>Съгласията се записват с датата и часа на регистрацията.</summary>
+    [Fact]
+    public async Task Saglasiyata_se_zapisvat_s_chas_i_byuletinat_po_otmetkata()
+    {
+        var imeyl = NovImeyl();
+
+        using var otgovor = await RegistriraySeAsync(imeyl);
+
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+
+        var profil = await _fabrika.SObhvatAsync(dostavchik =>
+            dostavchik.GetRequiredService<PeroDbContext>()
+                .Users
+                .AsNoTracking()
+                .Where(user => user.Email == imeyl)
+                .Select(user => new
+                {
+                    user.TermsAcceptedAt,
+                    user.PrivacyAcceptedAt,
+                    user.NewsletterSubscribed,
+                })
+                .FirstAsync());
+
+        Assert.NotNull(profil.TermsAcceptedAt);
+        Assert.NotNull(profil.PrivacyAcceptedAt);
+        Assert.Equal(profil.TermsAcceptedAt, profil.PrivacyAcceptedAt);
+        Assert.True(profil.NewsletterSubscribed);
+    }
+
+    /// <summary>
+    /// Заетото потребителско име е ПОЛЕВА грешка — нарочно различно от
+    /// неутралния отказ за зает имейл: без нея формата е неизползваема, а
+    /// имената и без това са публични.
+    /// </summary>
+    [Fact]
+    public async Task Zaeto_potrebitelsko_ime_dava_poleva_greshka()
+    {
+        var ime = NovoPotrebitelskoIme();
+
+        using var parva = await RegistriraySeAsync(NovImeyl(), ime: ime);
+        Assert.Equal(HttpStatusCode.OK, parva.StatusCode);
+
+        using var vtora = await RegistriraySeAsync(NovImeyl(), ime: ime);
+
+        Assert.Equal(HttpStatusCode.BadRequest, vtora.StatusCode);
+
+        var problem = await vtora.Content.ReadFromJsonAsync<ProblemTyalo>();
+
+        Assert.Equal("auth.username_taken", problem?.Code);
+        Assert.NotNull(problem?.Errors);
+        Assert.Contains("Username", problem!.Errors!.Keys);
+    }
+
+    /// <summary>Главни букви и @ не минават (решение 5).</summary>
+    [Theory]
+    [InlineData("Ivan")]
+    [InlineData("ivan@pero")]
+    [InlineData("iv")]
+    public async Task Nevalidno_potrebitelsko_ime_se_otkazva(string ime)
+    {
+        using var otgovor = await RegistriraySeAsync(NovImeyl(), ime: ime);
+
+        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
+
+        var problem = await otgovor.Content.ReadFromJsonAsync<ProblemTyalo>();
+
+        Assert.NotNull(problem?.Errors);
+        Assert.Contains("Username", problem!.Errors!.Keys);
+    }
+
     // --- Помощници ---------------------------------------------------------
 
     private async Task<HttpResponseMessage> RegistriraySeAsync(
         string imeyl,
-        string parola = KlientskaParola)
+        string parola = KlientskaParola,
+        string? ime = null)
     {
         var klient = await _fabrika.KlientAsync();
 
+        // Пълната валидна заявка от задача „Потребители“ (решение 10):
+        // име, фамилия, потребителско име и двете задължителни отметки.
         return await klient.PostAsJsonAsync(
             "/api/auth/register",
-            new { email = imeyl, password = parola, firstName = "Иван", lastName = "Иванов" });
+            new
+            {
+                email = imeyl,
+                password = parola,
+                firstName = "Иван",
+                lastName = "Иванов",
+                username = ime ?? NovoPotrebitelskoIme(),
+                acceptTerms = true,
+                acceptPrivacy = true,
+                newsletter = true,
+            });
     }
 
     private static string NovImeyl() => $"klient-{Guid.CreateVersion7():N}@pero.bg";
+
+    /// <summary>Уникално валидно име: 30 знака, малки букви и цифри.</summary>
+    private static string NovoPotrebitelskoIme() =>
+        $"klient-{Guid.CreateVersion7():N}"[..30];
 
     private static async Task<string?> KodAsync(HttpResponseMessage otgovor)
     {
@@ -461,7 +607,10 @@ public class RegisterTests
                 .AsNoTracking()
                 .AnyAsync(red => red.Action == deystvie && red.UserEmail == imeyl));
 
-    private sealed record ProblemTyalo(string? Code, string? Title);
+    private sealed record ProblemTyalo(
+        string? Code,
+        string? Title,
+        Dictionary<string, string[]>? Errors);
 
     private sealed record PravaTyalo(string[] Policies);
 

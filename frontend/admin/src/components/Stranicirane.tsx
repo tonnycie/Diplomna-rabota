@@ -1,6 +1,4 @@
-import { useState } from 'react';
-
-import { razchetiStranica } from '../izgledNaTablica';
+import { PoleZaStranica } from './PoleZaStranica';
 import './Stranicirane.css';
 
 interface StraniciraneProps {
@@ -13,28 +11,10 @@ interface StraniciraneProps {
 
 /**
  * Страниците над таблицата (Р174): стрелки и число, което се пише. До
- * седмата страница се стига наведнъж, без шест клика.
+ * седмата страница се стига наведнъж, без шест клика. Полето с „от N“ е
+ * общото `PoleZaStranica`.
  */
 export function Stranicirane({ label, page, pages, onPageChange }: StraniciraneProps) {
-  const [tekst, setTekst] = useState(String(page));
-  const [predishna, setPredishna] = useState(page);
-
-  // Страницата се сменя и отдругаде: от бутоните долу, от филтър, от „Назад“.
-  if (page !== predishna) {
-    setPredishna(page);
-    setTekst(String(page));
-  }
-
-  function otvori() {
-    const nomer = razchetiStranica(tekst, pages);
-
-    setTekst(String(nomer ?? page));
-
-    if (nomer !== null && nomer !== page) {
-      onPageChange(nomer);
-    }
-  }
-
   return (
     <div className="stran">
       <span className="stran__broy">{label}</span>
@@ -52,27 +32,7 @@ export function Stranicirane({ label, page, pages, onPageChange }: StraniciraneP
         </svg>
       </button>
 
-      <form
-        className="stran__forma"
-        onSubmit={(event) => {
-          event.preventDefault();
-          otvori();
-        }}
-      >
-        {/* Текст, не `type="number"`: числовото поле връща празно при „12а“ и
-            сменя стойността при превъртане с колелцето. */}
-        <input
-          className="stran__pole"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          aria-label={`Страница, от 1 до ${pages}`}
-          value={tekst}
-          onChange={(event) => setTekst(event.target.value)}
-          onBlur={() => setTekst(String(page))}
-        />
-        <span>от {pages}</span>
-      </form>
+      <PoleZaStranica page={page} pages={pages} onPageChange={onPageChange} />
 
       <button
         type="button"

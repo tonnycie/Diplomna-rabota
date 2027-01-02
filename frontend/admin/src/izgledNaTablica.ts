@@ -53,6 +53,24 @@ export function razchetiBroy(tekst: string): number | null {
   return eBroyRedove(chislo) ? chislo : null;
 }
 
+/** „Редове на страница“ под таблицата в „Анализи“ (Р278). */
+export const OPCII_ZA_REDOVE = [25, 50, 75, 100] as const;
+
+/**
+ * Опциите на падащото меню: 25, 50, 75, 100, а ако от трите точки е избрано
+ * друго число (40), и то — на мястото си по ред. Иначе менюто би показало
+ * число, което не е избраното.
+ */
+export function opciiZaRedove(tekusht: number): number[] {
+  const opcii: number[] = [...OPCII_ZA_REDOVE];
+
+  if (!opcii.includes(tekusht)) {
+    opcii.push(tekusht);
+  }
+
+  return opcii.sort((a, b) => a - b);
+}
+
 /**
  * Написаната страница, или `null`, ако не е страница (Р174). Число след
  * последната отваря последната: „9“ при седем страници значи „накрая“.

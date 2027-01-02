@@ -386,6 +386,9 @@ public class AccountTests
                 password = KlientskaParola,
                 firstName = "Иван",
                 lastName = "Иванов",
+                username = $"account-{Guid.CreateVersion7():N}"[..30],
+                acceptTerms = true,
+                acceptPrivacy = true,
             });
 
         registraciya.EnsureSuccessStatusCode();

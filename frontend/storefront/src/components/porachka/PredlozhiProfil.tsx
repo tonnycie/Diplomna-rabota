@@ -21,7 +21,13 @@ import { Pole } from './Pole';
 export function PredlozhiProfil({ imeyl }: { imeyl: string }) {
   const { registriray } = useVhodat();
 
+  const [ime, setIme] = useState('');
+  const [familiya, setFamiliya] = useState('');
+  const [potrebitelskoIme, setPotrebitelskoIme] = useState('');
   const [parola, setParola] = useState('');
+  const [usloviya, setUsloviya] = useState(false);
+  const [poveritelnost, setPoveritelnost] = useState(false);
+  const [byuletin, setByuletin] = useState(true);
   const [greshka, setGreshka] = useState<string | null>(null);
   const [rabota, setRabota] = useState(false);
   const [gotovo, setGotovo] = useState(false);
@@ -58,6 +64,54 @@ export function PredlozhiProfil({ imeyl }: { imeyl: string }) {
           Профилът ще е на <strong>{imeyl}</strong>
         </p>
 
+        {/* Регистрацията вече иска име, фамилия и потребителско име (Р237).
+            Името не се взема от поръчката: тя го пази слято, а разделянето
+            по интервал греши при двойни имена и фамилии с частици. */}
+        <Pole id="got-ime" etiket="Име" zadalzhitelno>
+          {(opisva) => (
+            <input
+              className="por-inp"
+              id="got-ime"
+              autoComplete="given-name"
+              value={ime}
+              aria-describedby={opisva}
+              onChange={(sabitie) => setIme(sabitie.target.value)}
+            />
+          )}
+        </Pole>
+
+        <Pole id="got-familiya" etiket="Фамилия" zadalzhitelno>
+          {(opisva) => (
+            <input
+              className="por-inp"
+              id="got-familiya"
+              autoComplete="family-name"
+              value={familiya}
+              aria-describedby={opisva}
+              onChange={(sabitie) => setFamiliya(sabitie.target.value)}
+            />
+          )}
+        </Pole>
+
+        <Pole
+          id="got-potrebitelsko"
+          etiket="Потребителско име"
+          zadalzhitelno
+          obyasnenie="Малки латински букви, цифри и . _ - (3–30 знака)."
+        >
+          {(opisva) => (
+            <input
+              className="por-inp"
+              id="got-potrebitelsko"
+              autoComplete="username"
+              maxLength={30}
+              value={potrebitelskoIme}
+              aria-describedby={opisva}
+              onChange={(sabitie) => setPotrebitelskoIme(sabitie.target.value)}
+            />
+          )}
+        </Pole>
+
         <Pole id="got-parola" etiket="Парола" zadalzhitelno greshka={greshka}>
           {(opisva) => (
             <input
@@ -75,6 +129,33 @@ export function PredlozhiProfil({ imeyl }: { imeyl: string }) {
             />
           )}
         </Pole>
+
+        <label className="got__profil-otmetka">
+          <input
+            type="checkbox"
+            checked={usloviya}
+            onChange={(sabitie) => setUsloviya(sabitie.target.checked)}
+          />
+          <span>Съгласен съм с общите условия</span>
+        </label>
+
+        <label className="got__profil-otmetka">
+          <input
+            type="checkbox"
+            checked={poveritelnost}
+            onChange={(sabitie) => setPoveritelnost(sabitie.target.checked)}
+          />
+          <span>Запознах се с политиката за поверителност</span>
+        </label>
+
+        <label className="got__profil-otmetka">
+          <input
+            type="checkbox"
+            checked={byuletin}
+            onChange={(sabitie) => setByuletin(sabitie.target.checked)}
+          />
+          <span>Абонирай ме за бюлетина</span>
+        </label>
 
         <button className="por__but por__but--glaven" type="submit" disabled={rabota}>
           {rabota ? 'Създава се…' : 'Създай профил'}
@@ -101,15 +182,25 @@ export function PredlozhiProfil({ imeyl }: { imeyl: string }) {
       return;
     }
 
+    if (!usloviya || !poveritelnost) {
+      setGreshka('Отбележи общите условия и политиката за поверителност.');
+
+      return;
+    }
+
     setRabota(true);
 
     try {
-      // Името не се пита пак: то е в поръчката. Но профилът го иска по
-      // отделно на малко и фамилно, а поръчката го пази слято (решение 6 на
-      // checkout макета) — затова тук се оставя празно и човекът го допълва
-      // в профила, ако иска. Разделянето на име по интервал греши при двойни
-      // имена и при фамилии с частици.
-      await registriray(imeyl, parola, null, null);
+      await registriray({
+        email: imeyl,
+        password: parola,
+        firstName: ime.trim(),
+        lastName: familiya.trim(),
+        username: potrebitelskoIme.trim(),
+        acceptTerms: usloviya,
+        acceptPrivacy: poveritelnost,
+        newsletter: byuletin,
+      });
 
       setGotovo(true);
     } catch (problem) {

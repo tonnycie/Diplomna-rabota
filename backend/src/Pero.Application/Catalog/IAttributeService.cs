@@ -30,6 +30,24 @@ public interface IAttributeService
         Guid attributeId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Таблицата „Конфигуриране на термини“: страницирани стойности на един
+    /// атрибут с брой продукти на всяка (уникални, по двата пътя, без
+    /// кошчето), търсене и подредба по име или брой.
+    /// </summary>
+    Task<Result<PagedResult<AttributeValueRow>>> GetValuesTableAsync(
+        Guid attributeId,
+        AttributeValueTableQuery query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Масово действие върху стойности. Изтриването минава ред по ред през
+    /// правилата на единичното: стойност в употреба се пропуска с причина.
+    /// </summary>
+    Task<AttributeValueBulkResult> BulkValuesAsync(
+        AttributeValueBulkRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<Result<AttributeValueItem>> CreateValueAsync(
         Guid attributeId,
         AttributeValueCreateRequest request,

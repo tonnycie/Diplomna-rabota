@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Pero.Domain.Blog;
 
 namespace Pero.Domain.Common;
 
@@ -58,6 +59,28 @@ public static class HtmlSanitizer
         };
 
     /// <summary>
+    /// Статията в блога (Р196, задача „Блог“, 1.3): продуктовият списък без
+    /// `h1` — заглавие 1 е заглавието на статията — плюс трите етикета на
+    /// блоковете. Строи се от общите, не от списъка на продукта, за да не се
+    /// разширява заедно с него.
+    /// </summary>
+    private static readonly HashSet<string> RazresheniZaBlog =
+        new(Obshti, StringComparer.OrdinalIgnoreCase)
+        {
+            "h2", "h5", "h6", "blockquote", "del", "hr", Span, Snimka, Div, Figura, "figcaption",
+        };
+
+    /// <summary>Петте разпределения на колоните (1.3).</summary>
+    private static readonly HashSet<string> Razpredeleniya = new(StringComparer.Ordinal)
+    {
+        "50-50", "33-66", "66-33", "33-33-33", "25-50-25",
+    };
+
+    private const string Div = "div";
+
+    private const string Figura = "figure";
+
+    /// <summary>
     /// „Прочети повече“ (Р197): както в WordPress, коментар в самия текст.
     /// </summary>
     public const string ReadMoreMarker = "<!--more-->";
@@ -94,16 +117,28 @@ public static class HtmlSanitizer
     private readonly record struct Otvoren(string Ime, bool Padnal);
 
     /// <summary>Описанието и краткото описание на продукта (Р46, Р196, Р198).</summary>
-    public static string Clean(string? vhod) => Clean(vhod, RazresheniZaProdukt, zaProdukt: true);
+    public static string Clean(string? vhod) =>
+        Clean(vhod, RazresheniZaProdukt, zaProdukt: true, zaBlog: false);
 
     /// <summary>
     /// Описанието на файл в библиотеката (Р190). Без `style` и без „Прочети
     /// повече“: в неговото поле няма бутони за тях.
     /// </summary>
     public static string CleanFileDescription(string? vhod) =>
-        Clean(vhod, RazresheniZaFayl, zaProdukt: false);
+        Clean(vhod, RazresheniZaFayl, zaProdukt: false, zaBlog: false);
 
-    private static string Clean(string? vhod, HashSet<string> razresheni, bool zaProdukt)
+    /// <summary>
+    /// Текстът на статия (задача „Блог“, 1.3): каквото редакторът на блога
+    /// произвежда, това се пази, буква по буква. `style` и „Прочети повече“
+    /// важат както при продукта; `class` и `data-*` на блоковете НЕ се
+    /// преписват, а се пишат наново от познатите стойности, както `HtmlStyle`.
+    /// Влагането не се проверява: списъкът остава плосък, а структурата я пази
+    /// редакторът — самотна колона е безвредна.
+    /// </summary>
+    public static string CleanBlog(string? vhod) =>
+        Clean(vhod, RazresheniZaBlog, zaProdukt: true, zaBlog: true);
+
+    private static string Clean(string? vhod, HashSet<string> razresheni, bool zaProdukt, bool zaBlog)
     {
         if (string.IsNullOrWhiteSpace(vhod))
         {
@@ -168,7 +203,7 @@ public static class HtmlSanitizer
 
             if (nomer + 1 < vhod.Length && char.IsAsciiLetter(vhod[nomer + 1]))
             {
-                nomer = OtvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni, zaProdukt);
+                nomer = OtvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni, zaProdukt, zaBlog);
 
                 continue;
             }
@@ -262,7 +297,8 @@ public static class HtmlSanitizer
         StringBuilder izhod,
         Stack<Otvoren> otvoreni,
         HashSet<string> razresheni,
-        bool zaProdukt)
+        bool zaProdukt,
+        bool zaBlog)
     {
         var sled = ImeNaEtiket(vhod, nachalo + 1, out var ime);
 
@@ -304,12 +340,41 @@ public static class HtmlSanitizer
 
         if (otvoreni.Count >= MaxVlozhenost)
         {
+            // Блогът: паднал над тавана `div` или `figure` се помни като паднал —
+            // иначе затварящият му етикет затваря колоната отвън (1.3). Другите
+            // етикети (и описанията на продукта) — както досега.
+            if (zaBlog && ime.ToLowerInvariant() is Div or Figura)
+            {
+                otvoreni.Push(new Otvoren(ime.ToLowerInvariant(), Padnal: true));
+            }
+
             return prodalzhava;
         }
 
         ime = ime.ToLowerInvariant();
 
-        var stil = zaProdukt
+        if (zaBlog && ime is Div or Figura)
+        {
+            var blok = BlokNaStatiya(ime, atributi);
+
+            // Непознатият блок пада, съдържанието му остава. Помни се като
+            // паднал, както `span` без цвят: иначе затварящият му етикет би
+            // затворил външния блок — чужд `div` би затворил колоната.
+            if (blok is not null)
+            {
+                izhod.Append(blok);
+            }
+
+            otvoreni.Push(new Otvoren(ime, Padnal: blok is null));
+
+            return prodalzhava;
+        }
+
+        // Бутонът е абзац с клас (1.3). Непознат клас пада, абзацът остава; на
+        // бутона подравняване няма — той е блок сам по себе си.
+        var buton = zaBlog && ime == "p" && Izravneno(atributi.GetValueOrDefault("class")) == "buton";
+
+        var stil = zaProdukt && !buton
             ? HtmlStyle.Clean(ime, WebUtility.HtmlDecode(atributi.GetValueOrDefault("style")))
             : null;
 
@@ -323,6 +388,11 @@ public static class HtmlSanitizer
         }
 
         izhod.Append('<').Append(ime);
+
+        if (buton)
+        {
+            izhod.Append(" class=\"buton\"");
+        }
 
         if (stil is not null)
         {
@@ -354,6 +424,56 @@ public static class HtmlSanitizer
 
     private static bool Sashtiyat(string edno, string drugo) =>
         string.Equals(edno, drugo, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Отварящият етикет на блок от статията, написан наново, или `null` за
+    /// непознат. Стойностите се сравняват след декодиране и изравняване на
+    /// интервалите; в изхода влиза само познатото, никога входът.
+    /// </summary>
+    private static string? BlokNaStatiya(string ime, Dictionary<string, string> atributi)
+    {
+        var klas = Izravneno(atributi.GetValueOrDefault("class"));
+
+        if (ime == Figura)
+        {
+            if (klas == "snimka")
+            {
+                return "<figure class=\"snimka\">";
+            }
+
+            return klas == "video"
+                && BlogVideo.Razberi(Izravneno(atributi.GetValueOrDefault("data-video"))) is { } video
+                ? $"<figure class=\"video\" data-video=\"{video.Sayt}:{video.Id}\">"
+                : null;
+        }
+
+        switch (klas)
+        {
+            case "kolona":
+                return "<div class=\"kolona\">";
+
+            case "galeriya":
+                return "<div class=\"galeriya\">";
+
+            case "produkt-blok":
+                return Guid.TryParse(Izravneno(atributi.GetValueOrDefault("data-produkt")), out var produkt)
+                    ? $"<div class=\"produkt-blok\" data-produkt=\"{produkt:D}\">"
+                    : null;
+        }
+
+        const string Koloni = "koloni koloni--";
+
+        return klas.StartsWith(Koloni, StringComparison.Ordinal) && Razpredeleniya.Contains(klas[Koloni.Length..])
+            ? $"<div class=\"{klas}\">"
+            : null;
+    }
+
+    /// <summary>Декодирано, с по един интервал между думите и без интервали в краищата.</summary>
+    private static string Izravneno(string? stoynost) =>
+        string.Join(
+            ' ',
+            WebUtility.HtmlDecode(stoynost ?? string.Empty)
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>
     /// Снимката излиза само с адреса и текста си. При лош адрес пада цялата:

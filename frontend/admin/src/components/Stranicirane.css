@@ -37,21 +37,4 @@
   cursor: not-allowed;
 }
 
-.stran__forma {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.stran__pole {
-  width: 48px;
-  height: 34px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--white);
-  color: var(--ink);
-  font-family: var(--font-text);
-  font-size: 13.5px;
-  text-align: center;
-}
+/* Полето с „от N“ е в `PoleZaStranica.css`. */

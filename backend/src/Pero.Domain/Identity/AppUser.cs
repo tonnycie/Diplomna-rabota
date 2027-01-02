@@ -23,6 +23,23 @@ public class AppUser : IdentityUser<Guid>, IAuditable
     public bool IsActive { get; set; } = true;
 
     /// <summary>
+    /// Снимката на профила — файл от медийната библиотека (задача
+    /// „Потребители“, решение 15). Null значи вграденото SVG „човече“;
+    /// изтрит файл също става null (SetNull в конфигурацията).
+    /// </summary>
+    public Guid? AvatarMediaFileId { get; set; }
+
+    /// <summary>
+    /// Кога са приети общите условия (решение 10). Null за профили отпреди
+    /// промяната и за създадените с покана — панелът пише „няма запис“.
+    /// </summary>
+    public DateTimeOffset? TermsAcceptedAt { get; set; }
+
+    public DateTimeOffset? PrivacyAcceptedAt { get; set; }
+
+    public bool NewsletterSubscribed { get; set; }
+
+    /// <summary>
     /// Кога последно е пратено писмо за потвърждение на имейла (Етап 9).
     /// Нужно е, за да има „изпрати пак“ праг: без него бутонът е машина за
     /// разпращане към чужда пощенска кутия. `null` значи „нито веднъж“ —

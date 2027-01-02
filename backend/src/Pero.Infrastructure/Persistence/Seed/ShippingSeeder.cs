@@ -6,13 +6,13 @@ namespace Pero.Infrastructure.Persistence.Seed;
 /// <summary>
 /// Методите на доставка, начините на плащане и демо офисите (Етап 11).
 ///
-/// Методите и плащанията влизат ВИНАГИ: без тях checkout-ът няма какво да
-/// покаже, а магазин без нито един начин на доставка не е магазин. Офисите
-/// влизат само в Development — те са демо данни (Р107), а в продукция ще дойдат
-/// от синхронизация с куриера.
-///
-/// Идемпотентен по код: съществуващ ред не се пипа. Търговец, който е сменил
-/// цената на „до адрес“, не бива да я получи обратно при следващо пускане.
+/// Методите и плащанията се засяват само в ПРАЗНА таблица (Р249): нова база
+/// тръгва с трите метода и трите плащания, а изтрит метод остава изтрит.
+/// Сеедът по код, какъвто беше, връщаше всеки изтрит вграден метод при
+/// следващото пускане, а след преименуван `locker` добавяше втори. Съществуващ
+/// ред никога не се пипа: търговец, сменил цената на „до адрес“, не я получава
+/// обратно. Офисите влизат само в Development — те са демо данни (Р107), а в
+/// продукция ще дойдат от синхронизация с куриера.
 /// </summary>
 public static class ShippingSeeder
 {
@@ -32,9 +32,10 @@ public static class ShippingSeeder
 
     private static async Task MetodiAsync(PeroDbContext context, CancellationToken cancellationToken)
     {
-        var sashtestvuvashti = await context.ShippingMethods
-            .Select(metod => metod.Code)
-            .ToListAsync(cancellationToken);
+        if (await context.ShippingMethods.AnyAsync(cancellationToken))
+        {
+            return;
+        }
 
         // Трите метода от checkout макета, с неговите цени и срокове.
         // „До офис“ е пръв и е подразбирането: над 400 офиса, най-евтин.
@@ -76,14 +77,7 @@ public static class ShippingSeeder
             },
         };
 
-        var lipsvashti = metodi.Where(metod => !sashtestvuvashti.Contains(metod.Code)).ToList();
-
-        if (lipsvashti.Count == 0)
-        {
-            return;
-        }
-
-        context.ShippingMethods.AddRange(lipsvashti);
+        context.ShippingMethods.AddRange(metodi);
         await context.SaveChangesAsync(cancellationToken);
     }
 
@@ -91,9 +85,10 @@ public static class ShippingSeeder
         PeroDbContext context,
         CancellationToken cancellationToken)
     {
-        var sashtestvuvashti = await context.PaymentMethods
-            .Select(metod => metod.Code)
-            .ToListAsync(cancellationToken);
+        if (await context.PaymentMethods.AnyAsync(cancellationToken))
+        {
+            return;
+        }
 
         var plashtaniya = new List<PaymentMethod>
         {
@@ -128,14 +123,7 @@ public static class ShippingSeeder
             },
         };
 
-        var lipsvashti = plashtaniya.Where(metod => !sashtestvuvashti.Contains(metod.Code)).ToList();
-
-        if (lipsvashti.Count == 0)
-        {
-            return;
-        }
-
-        context.PaymentMethods.AddRange(lipsvashti);
+        context.PaymentMethods.AddRange(plashtaniya);
         await context.SaveChangesAsync(cancellationToken);
     }
 

@@ -623,6 +623,7 @@ function NovaStoynost({ svoystvo, onSazdadena }: NovaStoynostProps) {
         swatchHex: null,
         swatchHex2: null,
         swatchMediaAssetId: null,
+        description: null,
         isActive: true,
       }),
     onSuccess: (nova) => {
@@ -793,6 +794,7 @@ function FormaZaNov({ onDobaven, onZatvori }: FormaZaNovProps) {
             swatchHex: null,
             swatchHex2: null,
             swatchMediaAssetId: null,
+            description: null,
             isActive: true,
           }),
         );

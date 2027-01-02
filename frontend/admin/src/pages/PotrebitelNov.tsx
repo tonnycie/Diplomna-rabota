@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '../api/client';
+import { vzemiRoli } from '../api/roli';
 import { sazdayPotrebitel } from '../api/users';
-import { ROLES } from '../auth/AuthProvider';
 import { Pole } from '../components/Pole';
 import { FormPage } from '../components/templates/FormPage';
 
@@ -13,9 +13,13 @@ export function PotrebitelNov() {
   const kesh = useQueryClient();
 
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [role, setRole] = useState<string>(ROLES.editor);
+  const [role, setRole] = useState('Редактор');
+
+  // Всички роли от базата (решение 2) — включително Клиент и собствените.
+  const roli = useQuery({ queryKey: ['roli'], queryFn: vzemiRoli });
 
   const [greshkiPoPoleta, setGreshkiPoPoleta] = useState<Record<string, string>>({});
   const [obshtaGreshka, setObshtaGreshka] = useState<string | null>(null);
@@ -27,7 +31,10 @@ export function PotrebitelNov() {
   const [kamId, setKamId] = useState<string | null>(null);
 
   const imaVhod =
-    email.trim() !== '' || firstName.trim() !== '' || lastName.trim() !== '';
+    email.trim() !== ''
+    || username.trim() !== ''
+    || firstName.trim() !== ''
+    || lastName.trim() !== '';
 
   const dirty = kamId === null && imaVhod;
 
@@ -41,6 +48,8 @@ export function PotrebitelNov() {
     mutationFn: () =>
       sazdayPotrebitel({
         email: email.trim(),
+        // Празното значи, че сървърът го извежда от имейла (решение 5).
+        username: username.trim() || null,
         firstName: firstName.trim() || null,
         lastName: lastName.trim() || null,
         role,
@@ -98,6 +107,24 @@ export function PotrebitelNov() {
                 )}
               </Pole>
 
+              <Pole
+                id="username"
+                label="Потребителско име"
+                error={greshkiPoPoleta.username}
+                hint="По избор: малки латински букви, цифри и . _ - (3–30 знака). Празно — извежда се от имейла."
+              >
+                {(rekviziti) => (
+                  <input
+                    {...rekviziti}
+                    className="forma__vhod"
+                    autoComplete="off"
+                    maxLength={30}
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                  />
+                )}
+              </Pole>
+
               <Pole id="firstName" label="Име" error={greshkiPoPoleta.firstName}>
                 {(rekviziti) => (
                   <input
@@ -127,7 +154,7 @@ export function PotrebitelNov() {
                 label="Роля"
                 required
                 error={greshkiPoPoleta.role}
-                hint="Администраторът вижда всичко. Управителят — поръчки и каталог. Редакторът — каталог и съдържание."
+                hint="Какво отключва всяка роля се вижда в „Потребители → Роли“."
               >
                 {(rekviziti) => (
                   <select
@@ -136,9 +163,11 @@ export function PotrebitelNov() {
                     value={role}
                     onChange={(event) => setRole(event.target.value)}
                   >
-                    <option value={ROLES.administrator}>{ROLES.administrator}</option>
-                    <option value={ROLES.manager}>{ROLES.manager}</option>
-                    <option value={ROLES.editor}>{ROLES.editor}</option>
+                    {(roli.data ?? []).map((rolya) => (
+                      <option key={rolya.id} value={rolya.name}>
+                        {rolya.name}
+                      </option>
+                    ))}
                   </select>
                 )}
               </Pole>

@@ -36,7 +36,14 @@ public static class RateLimits
     /// </summary>
     public const string Register = "ratelimit.register";
 
-    public static readonly string[] All = [Login, PasswordReset, Token, Register];
+    /// <summary>
+    /// Коментар под статия (задача „Блог“, 6.1). Иска вход, но един профил може
+    /// да бъде и скрипт: пет на десет минути по адрес стигат за човек, който
+    /// пише и отговаря, и спират затрупването на прегледа.
+    /// </summary>
+    public const string Comment = "ratelimit.comment";
+
+    public static readonly string[] All = [Login, PasswordReset, Token, Register, Comment];
 
     /// <summary>
     /// Заглавка, с която интеграционните тестове задават адрес на връзката.

@@ -18,15 +18,21 @@ public record ShippingMethodView(
     bool IsActive,
     int SortOrder);
 
+/// <param name="Price">
+/// Nullable, за да се различи ЛИПСВАЩОТО от нулата (Р239): липсващо поле в
+/// JSON иначе пристига като 0 и прави доставката безплатна за всички, с
+/// отговор „успех“. Липсата е грешка до полето; нулата е „безплатна“.
+/// </param>
+/// <param name="LeadTimeDaysMin">По същата причина: липсата не е „същия ден“.</param>
 public record ShippingMethodInput(
     string Code,
     string Name,
     string? Description,
     string? Carrier,
-    decimal Price,
+    decimal? Price,
     decimal? FreeOver,
-    int LeadTimeDaysMin,
-    int LeadTimeDaysMax,
+    int? LeadTimeDaysMin,
+    int? LeadTimeDaysMax,
     bool RequiresOffice,
     bool IsActive,
     int SortOrder);
@@ -40,10 +46,15 @@ public record PaymentMethodView(
     bool IsActive,
     int SortOrder);
 
+/// <param name="Surcharge">
+/// Липсващата надценка е нула, а всяка друга стойност е отказ (Р119, Р245):
+/// панелът вече не праща полето, а договорът го пази за деня, в който
+/// надценка се въведе и влезе в сметката.
+/// </param>
 public record PaymentMethodInput(
     string Code,
     string Name,
     string? Description,
-    decimal Surcharge,
+    decimal? Surcharge,
     bool IsActive,
     int SortOrder);

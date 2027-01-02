@@ -17,6 +17,10 @@ export interface AttributeValueItem {
   swatchHex: string | null;
   swatchHex2: string | null;
   swatchMediaAssetId: string | null;
+
+  /** Пази се отсега, витрината не го чете — SEO употребата е бъдеща задача. */
+  description: string | null;
+
   sortOrder: number;
   isActive: boolean;
 }
@@ -32,6 +36,13 @@ export interface AttributeListItem {
   isFilterable: boolean;
   unit: string | null;
   valueCount: number;
+
+  /** Първите имена от речника, отрязани сървърно на граница на цяло име. */
+  valuesPreview: string | null;
+
+  /** Има ли стойности отвъд прегледа — тогава колоната добавя „…“. */
+  valuesPreviewMore: boolean;
+
   sortOrder: number;
   isActive: boolean;
   createdAt: string;
@@ -86,6 +97,7 @@ export interface AttributeValueCreate {
   swatchHex: string | null;
   swatchHex2: string | null;
   swatchMediaAssetId: string | null;
+  description: string | null;
   isActive: boolean;
 }
 
@@ -246,6 +258,99 @@ export function redaktirayStoynost(
 
 export function iztriyStoynost(id: string): Promise<void> {
   return api.delete<void>(`/api/attribute-values/${id}`);
+}
+
+/**
+ * Ред от таблицата „Конфигуриране на термини“. `productCount` брои уникалните
+ * продукти през двата пътя (спецификация и ос на вариант), без кошчето.
+ * Описанието идва цяло: поп-ъпът за редакция се пълни от реда.
+ */
+export interface AttributeValueRow {
+  id: string;
+  attributeId: string;
+  name: string;
+  shortLabel: string | null;
+  slug: string;
+  swatchHex: string | null;
+  swatchHex2: string | null;
+  swatchMediaAssetId: string | null;
+  description: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  productCount: number;
+}
+
+/** Ключовете за подредба на термините — каквито ги чака сървърът. */
+export const PODREDBA_TERMINI = {
+  name: 'name',
+  count: 'count',
+} as const;
+
+export interface TerminiFilters {
+  search: string;
+  sort: string | null;
+  desc: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export function tarsiTermini(
+  atributId: string,
+  filtri: TerminiFilters,
+): Promise<PagedResult<AttributeValueRow>> {
+  const zapitvane = new URLSearchParams({
+    page: String(filtri.page),
+    pageSize: String(filtri.pageSize),
+  });
+
+  const tarsene = filtri.search.trim();
+
+  if (tarsene) {
+    zapitvane.set('search', tarsene);
+  }
+
+  if (filtri.sort) {
+    zapitvane.set('sort', filtri.sort);
+
+    if (filtri.desc) {
+      zapitvane.set('desc', 'true');
+    }
+  }
+
+  return api.get<PagedResult<AttributeValueRow>>(
+    `/api/attributes/${atributId}/values/table?${zapitvane}`,
+  );
+}
+
+/** Засега само изтриване — низът е ключът на сървъра, като при категориите. */
+export type TerminiMasovoDeystvie = 'iztriy';
+
+/** Пропуснат ред от масово действие, с причината на български. */
+export interface AttributeValueBulkSkipped {
+  id: string;
+  name: string;
+  reason: string;
+}
+
+export interface AttributeValueBulkResult {
+  succeeded: number;
+  skipped: AttributeValueBulkSkipped[];
+}
+
+/**
+ * Масово действие върху избраните термини. Винаги 200 с отчет: частичният
+ * успех (термин в употреба се пропуска, с причина) е очакваният изход.
+ */
+export function masovoTermini(
+  action: TerminiMasovoDeystvie,
+  ids: string[],
+): Promise<AttributeValueBulkResult> {
+  return api.post<AttributeValueBulkResult>('/api/attribute-values/bulk', { action, ids });
+}
+
+/** „1 термин“, иначе „N термина“ — броячът над таблицата. */
+export function broyTermini(broy: number): string {
+  return broy === 1 ? '1 термин' : `${broy} термина`;
 }
 
 /** Подредбата идва цяла: частичната оставя две стойности с един номер. */

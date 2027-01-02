@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
+using Pero.Domain.Blog;
 using Pero.Domain.Catalog;
 using Pero.Domain.Media;
 using Pero.Domain.Seo;
@@ -70,6 +71,21 @@ public static class MediaUsageLookup
                     VKoshcheto = produkt.Status == ProductStatus.Trashed,
                 }),
             produkt => MediaUsage.OpisanieNaProdukt(produkt.Name, produkt.VKoshcheto));
+
+        // Публикациите в блога (задача „Блог“): картинката им и снимките в
+        // текста — в колона, в галерия, с надпис — по същия начин като в
+        // описанието на продукта. Едно място на публикация.
+        await DobaviAsync(
+            context.BlogPosts
+                .Where(publikaciya => publikaciya.FeaturedImageMediaAssetId == snimka
+                    || EF.Functions.Like(publikaciya.ContentHtml, vOpisanie))
+                .OrderBy(publikaciya => publikaciya.Title)
+                .Select(publikaciya => new
+                {
+                    publikaciya.Title,
+                    VKoshcheto = publikaciya.Status == BlogPostStatus.Trashed,
+                }),
+            publikaciya => MediaUsage.Publikaciya(publikaciya.Title, publikaciya.VKoshcheto));
 
         await DobaviAsync(
             context.Categories

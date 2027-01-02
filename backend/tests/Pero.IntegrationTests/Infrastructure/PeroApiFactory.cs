@@ -195,7 +195,9 @@ public sealed class PeroApiFactory : WebApplicationFactory<global::Program>
 
         var potrebitel = new AppUser
         {
-            UserName = imeyl,
+            // Като сееда: Identity вече не приема имейл за потребителско име
+            // (решение 5), затова името се извежда от местната част.
+            UserName = Usernames.OtImeyl(imeyl),
             Email = imeyl,
             EmailConfirmed = true,
             CreatedAt = DateTimeOffset.UtcNow,

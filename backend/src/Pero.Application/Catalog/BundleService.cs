@@ -106,6 +106,7 @@ public class BundleService : IBundleService
                 bandal.Title,
                 bandal.Status,
                 bandal.CreatedAt,
+                bandal.PrimaryDiscountPercent,
             })
             .ToListAsync(cancellationToken);
 
@@ -142,6 +143,7 @@ public class BundleService : IBundleService
                 bandal.Title,
                 bandal.Status,
                 bandal.CreatedAt,
+                bandal.PrimaryDiscountPercent,
                 zakachaniya
                     .Where(red => red.BundleId == bandal.Id)
                     // По име: „кои продукти го показват“ е списък за четене,

@@ -25,6 +25,18 @@
   --success: #2F6B4F;
   --error: #A23B32;
 
+  /* Графиките в „Анализи“. Двойката „избран период / сравнение“ и петте
+     цвята за сравнение на продукти са проверени за контраст с бялото и за
+     далтонизъм — не се сменят на око, и редът на петте е част от проверката.
+     Текстът до тях е винаги --ink / --ink2, никога цветът на линията. */
+  --grafika-tekusht: #1A7048;
+  --grafika-sravnenie: #3DA575;
+  --grafika-1: #1C7549;
+  --grafika-2: #2F6FB5;
+  --grafika-3: #B7791F;
+  --grafika-4: #A2406B;
+  --grafika-5: #6A4CB8;
+
   /* ── Шрифтове ─────────────────────────────────────────────── */
   --font-head: 'Playfair Display', Georgia, serif;
   --font-text: 'Golos Text', system-ui, -apple-system, 'Segoe UI', sans-serif;

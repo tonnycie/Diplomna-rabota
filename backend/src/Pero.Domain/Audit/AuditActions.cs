@@ -46,6 +46,30 @@ public static class AuditActions
     public const string InviteAccepted = "user.invite_accepted";
     public const string InviteFailed = "user.invite_failed";
 
+    /// <summary>
+    /// Администратор изпрати връзка за смяна на паролата (задача
+    /// „Потребители“, решение 7). Изрично, защото писмото не променя запис —
+    /// автоматичният дневник няма какво да види.
+    /// </summary>
+    public const string UserPasswordResetSent = "user.password_reset_sent";
+
+    /// <summary>
+    /// Смяна на потребителското име от самия собственик (решение 5).
+    /// Изричен, защото казва и защо: автоматичният `user.updated` вече е
+    /// записан от SaveChanges на Identity.
+    /// </summary>
+    public const string UserUsernameChanged = "user.username_changed";
+
+    // --- Роли с права (задача „Потребители“, решение 8) --------------------
+
+    /// <summary>
+    /// Изрични, защото правата живеят в `RolePolicies` — таблица без
+    /// `IAuditable`; записът носи преди/след на правата.
+    /// </summary>
+    public const string RoleCreated = "role.created";
+    public const string RoleUpdated = "role.updated";
+    public const string RoleDeleted = "role.deleted";
+
     // --- Клиентският профил (Етап 9) --------------------------------------
 
     /// <summary>
@@ -114,6 +138,15 @@ public static class AuditActions
     public const string OrderNoteAdded = "order.note_added";
 
     /// <summary>
+    /// Преместване в кошчето (Р232). В одитния дневник, не в историята на
+    /// поръчката: тя пази само статусни преходи, а кошчето не е статус.
+    /// </summary>
+    public const string OrderTrashed = "order.trashed";
+
+    /// <summary>Връщане от кошчето — поръчката се появява в статуса си.</summary>
+    public const string OrderRestored = "order.restored";
+
+    /// <summary>
     /// Поръчки на гост, вързани за профил при потвърждаване на имейла
     /// (Р127, Р155). Записва се, за да може да се обясни как поръчки, които
     /// клиентът не помни да е правил с профил, се появяват в „Моите поръчки“.
@@ -140,6 +173,29 @@ public static class AuditActions
     /// на самия фид; дневникът е за човешки действия.
     /// </summary>
     public const string FeedGenerated = "feed.generated";
+
+    /// <summary>
+    /// Изтеглена справка от „Анализи“ (задача „Анализи → Приходи“, Р271).
+    /// Изрично, както експортът на продукти: изтеглянето не променя нито един
+    /// запис, а кой какви търговски числа е изнесъл е въпрос за одита.
+    /// </summary>
+    public const string ReportExported = "report.exported";
+
+    /// <summary>
+    /// Коментарите на блога (задача „Блог“, 6.1): всяка смяна на състояние,
+    /// всяко изтриване и всеки отговор от панела е изричен ред — ид, публикация,
+    /// преди и след. Без текста и без името: дневникът не пази чужди думи.
+    ///
+    /// Не са в <see cref="Explicit"/>: пространството е на ентитито
+    /// („blog_comment“, като „role.*“ при ролите), а `Explicit` е за
+    /// пространствата без ентити. Панелът ги показва по имената си
+    /// (`api/audit.ts`).
+    /// </summary>
+    public const string BlogCommentStatusChanged = "blog_comment.status_changed";
+
+    public const string BlogCommentDeleted = "blog_comment.deleted";
+
+    public const string BlogCommentReplied = "blog_comment.replied";
 
     /// <summary>Наставките на автоматичните записи.</summary>
     public const string Created = "created";
@@ -179,10 +235,13 @@ public static class AuditActions
         OrderPaymentChanged,
         OrderTracking,
         OrderNoteAdded,
+        OrderTrashed,
+        OrderRestored,
         OrdersLinked,
         ProductsExported,
         ProductsImported,
         FeedGenerated,
+        ReportExported,
     ];
 
     /// <summary>„user“ + „created“ → „user.created“.</summary>

@@ -3,14 +3,19 @@ import type { ReactNode } from 'react';
 import { useAuth } from './AuthProvider';
 
 interface ProtectedRouteProps {
-  roles: string[];
+  /**
+   * Политиката, която отваря екрана (решение 9). Същата проверка важи и на
+   * сървъра с [Authorize] — тук е само за да не се рисува екран, чиито
+   * заявки ще получат 403.
+   */
+  policy: string;
   children: ReactNode;
 }
 
-export function ProtectedRoute({ roles, children }: ProtectedRouteProps) {
-  const { hasRole } = useAuth();
+export function ProtectedRoute({ policy, children }: ProtectedRouteProps) {
+  const { hasPolicy } = useAuth();
 
-  if (!roles.some((role) => hasRole(role))) {
+  if (!hasPolicy(policy)) {
     return (
       <div className="nedostap">
         <h1>Няма достъп</h1>

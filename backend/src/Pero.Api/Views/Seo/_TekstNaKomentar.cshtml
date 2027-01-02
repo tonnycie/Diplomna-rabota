@@ -1,0 +1,18 @@
+@model string
+@*
+    Тялото на коментар и на отговор (6.2): чист текст, екраниран от Razor; новите
+    редове стават `<br />`, връзките не стават за цъкане.
+*@
+@{
+    var redove = Model.Split('\n');
+}
+<p>
+    @for (var nomer = 0; nomer < redove.Length; nomer++)
+    {
+        @if (nomer > 0)
+        {
+            <br />
+        }
+        @redove[nomer]
+    }
+</p>

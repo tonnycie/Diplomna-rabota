@@ -45,10 +45,13 @@ export function LoginPage() {
         </Link>
       }
     >
+      {/* Едно поле за двете (решение 5): стойност с @ се търси по имейл,
+          останалото — по потребителско име. type="text", не "email" —
+          иначе браузърът спира „admin“ още преди сървъра. */}
       <VhodnoPole
         id="email"
-        label="Имейл"
-        type="email"
+        label="Потребителско име или имейл"
+        type="text"
         autoComplete="username"
         value={email}
         onChange={setEmail}

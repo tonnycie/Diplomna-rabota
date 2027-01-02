@@ -18,7 +18,27 @@ public static class PublicPaths
 
     public const string ProductPrefix = "/produkt/";
 
+    /// <summary>Блогът (задача „Блог“): списъкът и всяка статия под него.</summary>
+    public const string Blog = "/blog";
+
+    public const string BlogPostPrefix = "/blog/";
+
     public static string Category(string slug) => CategoryPrefix + slug;
+
+    /// <summary>
+    /// Адресът на статията: плосък, без категорията в него — по същата причина
+    /// като продукта. Пренасочването при смяна на краткото име пази точно него.
+    /// </summary>
+    public static string BlogPost(string slug) => BlogPostPrefix + slug;
+
+    /// <summary>
+    /// Категорията на блога няма своя страница (2.2): тя е филтър на списъка.
+    /// Връзката в лентата, на картата и в трохите е една и съща.
+    /// </summary>
+    public static string BlogCategory(string slug) => $"{Blog}?kategoriya={Uri.EscapeDataString(slug)}";
+
+    /// <summary>Етикетът на блога — също филтър на списъка.</summary>
+    public static string BlogTag(string slug) => $"{Blog}?etiket={Uri.EscapeDataString(slug)}";
 
     public static string Brand(string slug) => BrandPrefix + slug;
 

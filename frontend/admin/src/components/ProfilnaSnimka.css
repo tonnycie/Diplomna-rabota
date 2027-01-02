@@ -1,0 +1,11 @@
+.prof-snimka {
+  flex: 0 0 auto;
+  border-radius: 50%;
+  object-fit: cover;
+  vertical-align: middle;
+}
+
+/* Празното „човече“ не бива да се разтяга от flex родител. */
+.prof-snimka--prazna {
+  display: inline-block;
+}

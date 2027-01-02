@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { opishiGreshka } from '../api/greshki';
+import { ApiError } from '../api/client';
+import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { vzemiNastroykiNaMagazina, zapishiNastroykiNaMagazina } from '../api/magazin';
 import type { ShopSettings } from '../api/magazin';
 import { Pole } from '../components/Pole';
 import { FormPage } from '../components/templates/FormPage';
+import {
+  greshkiNaNastroykite,
+  nastroykiVPoleta,
+  nastroykiZaZapis,
+} from '../dostavkaNastroykiVPole';
 
 import './Nastroyki.css';
 
 /**
- * Търговските настройки (Етап 10, разширени в Етап 11).
+ * Търговските настройки (Етап 10, разширени в Етап 11 и в задача „Доставка“).
  *
- * Числата се пазят като НИЗОВЕ в черновата, не като числа: `<input
- * type="number">` минава през празен низ, докато човекът трие старата
- * стойност, а празното не е нула.
+ * Числата се пазят като НИЗОВЕ в черновата и полетата са текстови: `<input
+ * type="number">` пускаше „1e3“ като 1000, а запетаята — като празно (НП5).
+ * Проверката е същата като на сървъра (`dostavkaNastroykiVPole.ts`).
  */
 interface Chernova {
   prag: string;
@@ -29,15 +35,30 @@ interface Chernova {
 
 function otNastroyki(nastroyki: ShopSettings): Chernova {
   return {
-    prag: String(nastroyki.freeShippingThreshold),
-    dds: String(nastroyki.vatRate),
-    chas: String(nastroyki.cutOffHour),
+    ...nastroykiVPoleta(nastroyki),
     bankaIme: nastroyki.bankName,
     bankaIban: nastroyki.bankIban,
     bankaBic: nastroyki.bankBic,
     bankaPoluchatel: nastroyki.bankHolder,
     googleKategoriya: nastroyki.googleProductCategory,
   };
+}
+
+/** Кодовете на сървъра за трите полета — съобщението отива до своето поле. */
+function poleNaOtkaza(greshka: unknown): Record<string, string> {
+  if (!(greshka instanceof ApiError) || !greshka.code) {
+    return {};
+  }
+
+  if (greshka.code.startsWith('shop.threshold_')) {
+    return { freeShippingThreshold: greshka.message };
+  }
+
+  if (greshka.code === 'shop.invalid_vat_rate') {
+    return { vatRate: greshka.message };
+  }
+
+  return greshka.code === 'shop.invalid_cutoff_hour' ? { cutOffHour: greshka.message } : {};
 }
 
 export function MagazinNastroykiPage() {
@@ -52,6 +73,11 @@ export function MagazinNastroykiPage() {
   const [osnova, setOsnova] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [tab, setTab] = useState('dostavka');
+
+  // Грешките се показват след първия опит за запис или след напускане на
+  // полето — червено под поле, което човекът още пише, е шум.
+  const [pokazhi, setPokazhi] = useState(false);
+  const [otSarvara, setOtSarvara] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!data) {
@@ -72,9 +98,22 @@ export function MagazinNastroykiPage() {
       setChernova(nachalna);
       setOsnova(JSON.stringify(nachalna));
       setProblem(null);
+      setOtSarvara({});
+      setPokazhi(false);
       void opashka.invalidateQueries({ queryKey: ['magazin-nastroyki'] });
     },
-    onError: (greshka) => setProblem(opishiGreshka(greshka)),
+    onError: (greshka) => {
+      const poPoleta = { ...greshkiPoPoleta(greshka), ...poleNaOtkaza(greshka) };
+
+      setOtSarvara(poPoleta);
+      setProblem(opishiGreshka(greshka));
+
+      // Отказът за поле от „Доставка и данък“ отваря таба: иначе съобщението
+      // стои над друг таб и човекът не вижда кое поле.
+      if (poPoleta.freeShippingThreshold || poPoleta.vatRate || poPoleta.cutOffHour) {
+        setTab('dostavka');
+      }
+    },
   });
 
   if (isPending || chernova === null) {
@@ -89,29 +128,16 @@ export function MagazinNastroykiPage() {
     setChernova((predi) => (predi === null ? predi : { ...predi, ...chast }));
   }
 
-  const prag = Number(chernova.prag.replace(',', '.'));
-  const dds = Number(chernova.dds.replace(',', '.'));
-  const chas = Number(chernova.chas);
-
-  const greshkaPrag =
-    chernova.prag.trim() === '' || Number.isNaN(prag) || prag < 0
-      ? 'Въведи число, нула или по-голямо.'
-      : undefined;
-
   // Ставката е ДЕСЕТИЧНА ДРОБ, не проценти. „20“ вместо „0,20“ е най-честата
   // печатна грешка тук и екранът я хваща, преди сървърът да я отхвърли.
-  const greshkaDDS =
-    chernova.dds.trim() === '' || Number.isNaN(dds) || dds < 0 || dds >= 1
-      ? 'Десетична дроб под единица: 0,20 за двайсет процента.'
-      : undefined;
+  const proverka = greshkiNaNastroykite(chernova);
 
-  const greshkaChas =
-    !Number.isInteger(chas) || chas < 0 || chas > 23
-      ? 'Цяло число от 0 до 23.'
-      : undefined;
+  const greshkaPrag = (pokazhi ? proverka.prag : undefined) ?? otSarvara.freeShippingThreshold;
+  const greshkaDDS = (pokazhi ? proverka.dds : undefined) ?? otSarvara.vatRate;
+  const greshkaChas = (pokazhi ? proverka.chas : undefined) ?? otSarvara.cutOffHour;
 
-  const nevalidno =
-    greshkaPrag !== undefined || greshkaDDS !== undefined || greshkaChas !== undefined;
+  const greshkiVDostavkata = Object.keys(proverka).length;
+  const nevalidno = greshkiVDostavkata > 0;
 
   const dirty = JSON.stringify(chernova) !== osnova;
 
@@ -130,24 +156,25 @@ export function MagazinNastroykiPage() {
           {
             id: 'dostavka',
             label: 'Доставка и данък',
+            errors: pokazhi ? greshkiVDostavkata : undefined,
             content: (
               <>
                 <Pole
                   id="prag"
                   label="Праг за безплатна доставка (€)"
-                  hint="Нула изключва лентата „остават още … до безплатна доставка“. Отделен праг за конкретен метод се задава в екрана „Доставка и плащане“."
+                  hint="От 0 до 10 000 €. Нула изключва лентата „остават още … до безплатна доставка“ и надписа в горната лента. Отделен праг за конкретен метод се задава в екрана „Доставка и плащане“."
                   error={greshkaPrag}
                 >
                   {(pole) => (
                     <input
                       {...pole}
                       className="forma__vhod"
-                      type="number"
-                      min={0}
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       value={chernova.prag}
                       onChange={(sabitie) => postavi({ prag: sabitie.target.value })}
+                      onBlur={() => setPokazhi(true)}
                     />
                   )}
                 </Pole>
@@ -162,13 +189,12 @@ export function MagazinNastroykiPage() {
                     <input
                       {...pole}
                       className="forma__vhod"
-                      type="number"
-                      min={0}
-                      max={0.99}
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       value={chernova.dds}
                       onChange={(sabitie) => postavi({ dds: sabitie.target.value })}
+                      onBlur={() => setPokazhi(true)}
                     />
                   )}
                 </Pole>
@@ -176,19 +202,19 @@ export function MagazinNastroykiPage() {
                 <Pole
                   id="chas"
                   label="Час на приключване"
-                  hint="След този час поръчката тръгва на следващия работен ден. 16 значи „до 15:59 включително тръгва днес“."
+                  hint="По българско време. След този час поръчката тръгва на следващия работен ден. 16 значи „до 15:59 включително тръгва днес“."
                   error={greshkaChas}
                 >
                   {(pole) => (
                     <input
                       {...pole}
                       className="forma__vhod"
-                      type="number"
-                      min={0}
-                      max={23}
-                      step={1}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
                       value={chernova.chas}
                       onChange={(sabitie) => postavi({ chas: sabitie.target.value })}
+                      onBlur={() => setPokazhi(true)}
                     />
                   )}
                 </Pole>
@@ -295,14 +321,23 @@ export function MagazinNastroykiPage() {
         dirty={dirty}
         saving={zapis.isPending}
         onSave={() => {
-          if (nevalidno || chernova === null) {
+          setPokazhi(true);
+          setOtSarvara({});
+
+          if (nevalidno) {
+            // „Запази“ с грешка в друг таб не мълчи (НП5): отваря таба с
+            // грешката и слага фокуса на първото грешно поле.
+            setTab('dostavka');
+
+            const parvo = (['prag', 'dds', 'chas'] as const).find((pole) => proverka[pole]);
+
+            window.setTimeout(() => document.getElementById(parvo ?? 'prag')?.focus(), 0);
+
             return;
           }
 
           zapis.mutate({
-            freeShippingThreshold: prag,
-            vatRate: dds,
-            cutOffHour: chas,
+            ...nastroykiZaZapis(chernova),
             bankName: chernova.bankaIme,
             bankIban: chernova.bankaIban,
             bankBic: chernova.bankaBic,
@@ -313,6 +348,8 @@ export function MagazinNastroykiPage() {
         onCancel={() => {
           setChernova(otNastroyki(data));
           setProblem(null);
+          setOtSarvara({});
+          setPokazhi(false);
         }}
       />
     </>

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Email;
@@ -96,7 +96,7 @@ public class LowStockNoticeJob
 
         foreach (var poluchatel in poluchateli)
         {
-            _pisma.Enqueue(poluchatel, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+            await _pisma.EnqueueAsync(poluchatel, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
         }
 
         await ZapishiDenyaAsync(dnes, cancellationToken);

@@ -15,7 +15,11 @@ foreach ($fayl in $faylove) {
     $redove = $tekst -split "`n"
 
     for ($i = 0; $i -lt $redove.Length; $i++) {
-        foreach ($sreshtnato in $dumi.Matches($redove[$i])) {
+        # Escape posledovatelnostite ne sa bukvi: "\nRed" v niz e nov red +
+        # "Red", ne duma "nRed". Mahat se predi tarseneto, za da ne gi broi.
+        $red = $redove[$i] -replace '\\[ntr]', ' '
+
+        foreach ($sreshtnato in $dumi.Matches($red)) {
             $d = $sreshtnato.Value
 
             if ($latinica.IsMatch($d) -and $kirilica.IsMatch($d)) {

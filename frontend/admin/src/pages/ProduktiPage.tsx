@@ -22,7 +22,7 @@ import {
   vzemiBroyachite,
 } from '../api/produkti';
 import type { ProductCounts, ProductListItem } from '../api/produkti';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import { EksportImportProzorec } from '../components/eksport-import/EksportImportProzorec';
 import type { EksportImportTab } from '../components/eksport-import/EksportImportProzorec';
 import { NastroykiNaIzgleda } from '../components/NastroykiNaIzgleda';
@@ -289,8 +289,8 @@ function kolonaProdukt(
 }
 
 export function ProduktiPage() {
-  const { hasRole, user } = useAuth();
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const { hasPolicy, user } = useAuth();
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
 
   // Прозорецът „Експорт / Импорт“: null значи затворен, инак табът, с който
   // се отваря — „Експортиране“ и „Импортиране“ са два входа към едно място.

@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Localization;
@@ -127,11 +128,14 @@ var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>
 
 builder.Services.AddCors(options =>
 {
+    // Изнесените заглавки: без тях браузърът не дава на панела името на
+    // свалания файл и броя редове, когато панелът и API-то са на различни адреси.
     options.AddDefaultPolicy(policy => policy
         .WithOrigins(corsOrigins)
         .AllowAnyHeader()
         .AllowAnyMethod()
-        .AllowCredentials());
+        .AllowCredentials()
+        .WithExposedHeaders("Content-Disposition", "X-Export-Rows", "X-Export-Products"));
 });
 
 builder.Services.AddProblemDetails(options =>
@@ -181,17 +185,22 @@ builder.Services
         };
     });
 
-// Политиките се регистрират от същата таблица, която казва кои роли ги
-// удовлетворяват (Policies.RolesByPolicy). Така регистрацията и проверката
-// в /api/auth/permissions не могат да се разминат.
+// Политиките се оценяват срещу картата роля→политики ОТ БАЗАТА, с кеш
+// (решение 8): така нова роля от екрана „Роли“ получава права без промяна по
+// кода. Статичната Policies.RolesByPolicy остана само като източник за
+// сееда. /api/auth/permissions минава през същия handler и не може да се
+// размине с [Authorize].
 var authorization = builder.Services.AddAuthorizationBuilder();
 
-foreach (var (politika, roli) in Policies.RolesByPolicy)
+foreach (var politika in Policies.All)
 {
     authorization.AddPolicy(politika, nastroyka => nastroyka
         .RequireAuthenticatedUser()
-        .RequireRole(roli));
+        .AddRequirements(new RolePolicyRequirement(politika)));
 }
+
+// Scoped, защото чете базата през DbContext-а на заявката.
+builder.Services.AddScoped<IAuthorizationHandler, RolePolicyHandler>();
 
 // Kartata na sayta se pazi v pametta za chas (SitemapOptions.CacheMinutes).
 // Nastroykata e nula v testovete: test, koyto sazdade produkt i vednaga
@@ -262,6 +271,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(
         RateLimits.Register,
         context => Dyal(context, ogranicheniya, ogranicheniya.Register));
+
+    options.AddPolicy(
+        RateLimits.Comment,
+        context => Dyal(context, ogranicheniya, ogranicheniya.Comment));
 });
 
 var app = builder.Build();
@@ -459,6 +472,13 @@ if (hangfireVklyuchen)
     // (Р225). Самата логика е в ProductService и тестовете я викат направо.
     zadachi.AddOrUpdate<PublishScheduledProductsJob>(
         "publikuvane-na-nasrocheni",
+        job => job.RunAsync(CancellationToken.None),
+        Cron.Minutely);
+
+    // И статиите от блога, по същата причина (задача „Блог“). Логиката е в
+    // BlogPostService — тестовете я викат направо.
+    zadachi.AddOrUpdate<PublishScheduledBlogPostsJob>(
+        "publikuvane-na-nasrocheni-statii",
         job => job.RunAsync(CancellationToken.None),
         Cron.Minutely);
 

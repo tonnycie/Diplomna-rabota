@@ -42,7 +42,58 @@
   background: var(--error);
 }
 
+/* --- Табовете над лентата (решение 1) ------------------------------------ */
+
+/* Бутон с дрехите на връзка от реда на състоянията: състоянието на страницата
+   е в паметта, не в адреса, затова табът не е <a>. */
+.por-tab {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* --- Списъкът ----------------------------------------------------------- */
+
+/* „Поръчка“: номерът и името са една връзка, на един ред. */
+.por-sp__porachka {
+  white-space: nowrap;
+}
+
+/* Иконките „Преглед“ и „Документи“ — бутон колкото окото му. */
+.por-ikonka {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.por-ikonka:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.por-ikonka:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
+.por-ikonka:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Търсенето вдясно, в края на реда с менютата (както при марките). */
+.por-sp__tarsene {
+  flex: 0 1 280px;
+  margin-left: auto;
+}
 
 .por-sp__drebno {
   font-size: 12.5px;
@@ -244,6 +295,87 @@
   margin: 2px 0 0;
   font-size: 13.5px;
   white-space: pre-wrap;
+}
+
+/* --- Попъпът „Преглед“ (решение 8) ------------------------------------------ */
+
+.por-pregled {
+  width: min(640px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.por-pregled::backdrop {
+  background: rgb(20 20 19 / 35%);
+}
+
+.por-pregled__glava {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.por-pregled__zaglavie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 18px;
+}
+
+.por-pregled__zatvori {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.por-pregled__zatvori:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.por-pregled__koloni {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 24px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 560px) {
+  .por-pregled__koloni {
+    grid-template-columns: 1fr;
+  }
+}
+
+.por-pregled__red {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.por-pregled__obshto {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.por-pregled__dolu {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 /* --- Лентата с действия ----------------------------------------------------- */

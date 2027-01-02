@@ -37,32 +37,15 @@ export function NastroykiNaIzgleda({
   const idNaPanela = `${id}-panel`;
 
   const [otvoreni, setOtvoreni] = useState(false);
-  const [broy, setBroy] = useState(String(view.pageSize));
-  const [greshka, setGreshka] = useState<string>();
+
+  // Всяко отваряне и затваряне рисува съдържанието наново: неприложено число
+  // не чака следващото отваряне, защото полето тогава би показвало брой,
+  // който таблицата не ползва.
+  const [otvaryaniya, setOtvaryaniya] = useState(0);
 
   function otvoriIliZatvori() {
-    // Неприложено число не чака следващото отваряне: полето тогава би
-    // показвало брой, който таблицата не ползва.
-    setBroy(String(view.pageSize));
-    setGreshka(undefined);
+    setOtvaryaniya((predi) => predi + 1);
     setOtvoreni((predi) => !predi);
-  }
-
-  function prilozhi() {
-    const chislo = razchetiBroy(broy);
-
-    if (chislo === null) {
-      setGreshka(GRESHEN_BROY);
-
-      return;
-    }
-
-    setGreshka(undefined);
-    setBroy(String(chislo));
-
-    if (chislo !== view.pageSize) {
-      onPageSizeChange(chislo);
-    }
   }
 
   return (
@@ -85,60 +68,107 @@ export function NastroykiNaIzgleda({
       </div>
 
       <div className="izgled__panel" id={idNaPanela} hidden={!otvoreni}>
-        <fieldset className="izgled__grupa">
-          <legend className="izgled__zaglavie">Колони</legend>
-
-          <div className="izgled__otmetki">
-            {columns.map((kolona) => (
-              <label className="izgled__otmetka" key={kolona.key}>
-                <input
-                  type="checkbox"
-                  checked={view.columns[kolona.key] ?? false}
-                  onChange={(event) => onColumnToggle(kolona.key, event.target.checked)}
-                />
-                {kolona.header}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        {/* Отметките са извън формата: Enter върху отметка би я изпратил.
-            `noValidate`, защото съобщението е наше, не на браузъра. */}
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            prilozhi();
-          }}
-        >
-          <fieldset className="izgled__grupa">
-            <legend className="izgled__zaglavie">Странициране</legend>
-
-            <Pole id={`${id}-broy`} label={`${pageSizeLabel}:`} error={greshka}>
-              {(rekviziti) => (
-                // Текст, не `type="number"`: числовото поле връща празно при
-                // „12а“ и сменя стойността при превъртане с колелцето.
-                <input
-                  {...rekviziti}
-                  className="forma__vhod"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={broy}
-                  onChange={(event) => {
-                    setBroy(event.target.value);
-                    setGreshka(undefined);
-                  }}
-                />
-              )}
-            </Pole>
-
-            <button type="submit" className="forma__but">
-              Прилагане
-            </button>
-          </fieldset>
-        </form>
+        <SadarzhanieNaIzgleda
+          key={otvaryaniya}
+          columns={columns}
+          view={view}
+          pageSizeLabel={pageSizeLabel}
+          onColumnToggle={onColumnToggle}
+          onPageSizeChange={onPageSizeChange}
+        />
       </div>
     </div>
+  );
+}
+
+/**
+ * Съдържанието на панела — колоните и броят на страница. Общо за зъбното
+ * колело над таблица и за менюто с трите точки в „Анализи“ (задача „Анализи“).
+ */
+export function SadarzhanieNaIzgleda({
+  columns,
+  view,
+  pageSizeLabel,
+  onColumnToggle,
+  onPageSizeChange,
+}: NastroykiNaIzgledaProps) {
+  const id = useId();
+
+  const [broy, setBroy] = useState(String(view.pageSize));
+  const [greshka, setGreshka] = useState<string>();
+
+  function prilozhi() {
+    const chislo = razchetiBroy(broy);
+
+    if (chislo === null) {
+      setGreshka(GRESHEN_BROY);
+
+      return;
+    }
+
+    setGreshka(undefined);
+    setBroy(String(chislo));
+
+    if (chislo !== view.pageSize) {
+      onPageSizeChange(chislo);
+    }
+  }
+
+  return (
+    <>
+      <fieldset className="izgled__grupa">
+        <legend className="izgled__zaglavie">Колони</legend>
+
+        <div className="izgled__otmetki">
+          {columns.map((kolona) => (
+            <label className="izgled__otmetka" key={kolona.key}>
+              <input
+                type="checkbox"
+                checked={view.columns[kolona.key] ?? false}
+                onChange={(event) => onColumnToggle(kolona.key, event.target.checked)}
+              />
+              {kolona.header}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {/* Отметките са извън формата: Enter върху отметка би я изпратил.
+          `noValidate`, защото съобщението е наше, не на браузъра. */}
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          prilozhi();
+        }}
+      >
+        <fieldset className="izgled__grupa">
+          <legend className="izgled__zaglavie">Странициране</legend>
+
+          <Pole id={`${id}-broy`} label={`${pageSizeLabel}:`} error={greshka}>
+            {(rekviziti) => (
+              // Текст, не `type="number"`: числовото поле връща празно при
+              // „12а“ и сменя стойността при превъртане с колелцето.
+              <input
+                {...rekviziti}
+                className="forma__vhod"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={broy}
+                onChange={(event) => {
+                  setBroy(event.target.value);
+                  setGreshka(undefined);
+                }}
+              />
+            )}
+          </Pole>
+
+          <button type="submit" className="forma__but">
+            Прилагане
+          </button>
+        </fieldset>
+      </form>
+    </>
   );
 }

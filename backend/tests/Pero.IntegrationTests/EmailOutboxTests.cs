@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Common.Interfaces;
@@ -123,7 +123,7 @@ public class EmailOutboxTests
 
             var predi = await baza.AuditLogs.CountAsync();
 
-            opashka.Enqueue(Polucatel(), Vid, "Без следа", "<p>Без следа</p>", "Без следа");
+            await opashka.EnqueueAsync(Polucatel(), Vid, "Без следа", "<p>Без следа</p>", "Без следа");
             await baza.SaveChangesAsync();
 
             var sled = await baza.AuditLogs.CountAsync();
@@ -177,7 +177,7 @@ public class EmailOutboxTests
             var baza = dostavchik.GetRequiredService<PeroDbContext>();
             var opashka = dostavchik.GetRequiredService<IEmailQueue>();
 
-            opashka.Enqueue(polucatel, Vid, zaglavie, $"<p>{tekst}</p>", tekst);
+            await opashka.EnqueueAsync(polucatel, Vid, zaglavie, $"<p>{tekst}</p>", tekst);
 
             await baza.SaveChangesAsync();
         });
@@ -193,7 +193,14 @@ public class EmailOutboxTests
     /// </summary>
     private async Task PusniZadachataAsync()
     {
-        for (var krag = 0; krag < 20; krag++)
+        // Докато НАМАЛЯВА, не фиксиран брой кръгове: колко чака в опашката
+        // зависи от това колко писма са натрупали другите тестове в набора, а
+        // твърдата граница се оказа надбягване с тях — задачата „Поръчки“ я
+        // прескочи с новите писма при всяка смяна. Спира се и когато нищо не
+        // намалява: остават само провалените, чийто следващ опит е в бъдещето.
+        var predishni = int.MaxValue;
+
+        while (true)
         {
             var ostanali = await _fabrika.SObhvatAsync(async dostavchik =>
             {
@@ -205,10 +212,12 @@ public class EmailOutboxTests
                     .CountAsync(pismo => pismo.SentAt == null);
             });
 
-            if (ostanali == 0)
+            if (ostanali == 0 || ostanali >= predishni)
             {
                 return;
             }
+
+            predishni = ostanali;
         }
     }
 

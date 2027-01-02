@@ -1,0 +1,177 @@
+/*
+  „Анализи → Продукти“ (задача „Анализи“). Подредбата е по образеца на
+  WooCommerce → Analytics → Products; цветовете и шрифтовете са нашите токени.
+
+  Общото за справките (карти, значки, лента, трите точки, таблицата,
+  грешката) е в `components/analizi/Analizi.css`; тук е само продуктовото.
+*/
+
+/* --- Показване и чипчетата ----------------------------------------------------- */
+
+.anl-pokazvane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.anl-pokazvane__etiket {
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.anl-pokazvane__izbor {
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.anl-pokazvane__izbor:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 1px;
+}
+
+.anl-chipove {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.anl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--cream);
+  font-size: 13px;
+}
+
+.anl-chip > span:not(.grafika__znak) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anl-chip__mahni {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.anl-chip__mahni:hover {
+  background: var(--white);
+  color: var(--ink);
+}
+
+/* --- Лентата над таблицата ------------------------------------------------------ */
+
+.anl-sravni {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.anl-sravni__zashto {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+.anl-sravni__zashto:empty {
+  display: none;
+}
+
+.anl-tarsachka {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 200px;
+  color: var(--placeholder);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* --- Таблицата ------------------------------------------------------------------------ */
+
+.anl-produkt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.anl-produkt__ime {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 110px;
+  max-width: 320px;
+  white-space: normal;
+}
+
+.anl-produkt__ime a,
+.anl-kategorii a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.anl-belezhka {
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+/* Шаблонът е `nowrap`; категориите се пренасят на нов ред. */
+.anl-kategorii {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 110px;
+  max-width: 220px;
+  white-space: normal;
+}
+
+.anl-oshte {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.anl-oshte:hover {
+  background: var(--line2);
+}
+
+/* --- Под 860 px: търсачката на цял ред ------------------------------------------- */
+
+@media (max-width: 860px) {
+  .anl-tarsachka {
+    flex-basis: 100%;
+    order: 5;
+  }
+}

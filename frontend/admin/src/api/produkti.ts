@@ -338,6 +338,8 @@ export interface ProductFilters {
   desc: boolean;
   page: number;
   pageSize: number;
+  /** Само продуктите в група вариации (Р221) — попъпът на „Анализи → Вариации“. */
+  hasVariations?: boolean;
 }
 
 export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<ProductListItem>> {
@@ -380,6 +382,10 @@ export function tarsiProdukti(filtri: ProductFilters): Promise<PagedResult<Produ
 
   if (filtri.lowStock) {
     zapitvane.set('lowStock', filtri.lowStock);
+  }
+
+  if (filtri.hasVariations) {
+    zapitvane.set('hasVariations', 'true');
   }
 
   if (filtri.sort) {

@@ -38,13 +38,27 @@ public static class PaymentCompatibility
     /// правилото знае само забраните, които може да докаже.
     /// </summary>
     public static bool Varvi(string plashtane, string dostavka) =>
-        !(plashtane == PaymentCodes.NalozhenPlatezh && dostavka == ShippingCodes.DoAvtomat);
+        Varvi(plashtane, dostavka, kamAvtomat: false);
+
+    /// <summary>
+    /// Същото, когато вече е известен избраният обект (Р241, разширява Р117).
+    ///
+    /// Автоматът не приема пари, каквото и да пише в кода на метода: собствен
+    /// метод с офис може да предложи и автомат, а там наложеният платеж е
+    /// също толкова невъзможен, колкото при `locker`.
+    /// </summary>
+    public static bool Varvi(string plashtane, string dostavka, bool kamAvtomat) =>
+        !(plashtane == PaymentCodes.NalozhenPlatezh
+            && (dostavka == ShippingCodes.DoAvtomat || kamAvtomat));
 
     /// <summary>
     /// Защо не върви — за съобщението до клиента. Null, когато върви.
     /// </summary>
     public static string? Prichina(string plashtane, string dostavka) =>
-        Varvi(plashtane, dostavka)
+        Prichina(plashtane, dostavka, kamAvtomat: false);
+
+    public static string? Prichina(string plashtane, string dostavka, bool kamAvtomat) =>
+        Varvi(plashtane, dostavka, kamAvtomat)
             ? null
             : "Автоматът не приема пари в брой. Избери друг начин на плащане или доставка до офис.";
 }

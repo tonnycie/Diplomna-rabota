@@ -21,10 +21,12 @@ namespace Pero.Api.Controllers;
 public class OrdersAdminController : ApiControllerBase
 {
     private readonly IOrderAdminService _porachki;
+    private readonly IWaybillService _tovaritelnici;
 
-    public OrdersAdminController(IOrderAdminService porachki)
+    public OrdersAdminController(IOrderAdminService porachki, IWaybillService tovaritelnici)
     {
         _porachki = porachki;
+        _tovaritelnici = tovaritelnici;
     }
 
     [HttpGet]
@@ -33,18 +35,69 @@ public class OrdersAdminController : ApiControllerBase
         [FromQuery] string? status,
         [FromQuery] string? paymentState,
         [FromQuery] string? shippingCode,
-        [FromQuery] DateOnly? from,
-        [FromQuery] DateOnly? to,
+        [FromQuery] string? email,
+        [FromQuery] bool trashed = false,
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
+        [FromQuery] string? sort = null,
+        [FromQuery] bool desc = true,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         CancellationToken cancellationToken = default) =>
         Ok(await _porachki.ListAsync(
-            new OrderAdminFilters(q, status, paymentState, shippingCode, from, to, page, pageSize),
+            new OrderAdminFilters(
+                q,
+                status,
+                paymentState,
+                shippingCode,
+                email,
+                trashed,
+                from,
+                to,
+                sort,
+                desc,
+                page,
+                pageSize),
             cancellationToken));
+
+    /// <summary>
+    /// Броячите на табовете. Независими от филтрите, както `/api/products/counts`:
+    /// числото на таба казва колко има изобщо.
+    /// </summary>
+    [HttpGet("counts")]
+    public async Task<IActionResult> Counts(CancellationToken cancellationToken) =>
+        Ok(await _porachki.CountsAsync(cancellationToken));
+
+    /// <summary>Търсенето за филтъра „Клиент“ — по самите поръчки (решение 6).</summary>
+    [HttpGet("customers")]
+    public async Task<IActionResult> Customers(
+        [FromQuery] string? q,
+        CancellationToken cancellationToken) =>
+        Ok(await _porachki.CustomersAsync(q ?? string.Empty, cancellationToken));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Detail(Guid id, CancellationToken cancellationToken) =>
         Otgovor(await _porachki.DetailAsync(id, cancellationToken));
+
+    // --- Масовите действия (Етап 2) -------------------------------------------
+
+    [HttpPost("bulk/trash")]
+    public async Task<IActionResult> BulkTrash(
+        BulkOrderIdsRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _porachki.TrashAsync(request, cancellationToken));
+
+    [HttpPost("bulk/restore")]
+    public async Task<IActionResult> BulkRestore(
+        BulkOrderIdsRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _porachki.RestoreAsync(request, cancellationToken));
+
+    [HttpPost("bulk/status")]
+    public async Task<IActionResult> BulkStatus(
+        BulkOrderStatusRequest request,
+        CancellationToken cancellationToken) =>
+        Otgovor(await _porachki.BulkStatusAsync(request, cancellationToken));
 
     [HttpPost("{id:guid}/status")]
     public async Task<IActionResult> Status(
@@ -74,6 +127,25 @@ public class OrdersAdminController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _porachki.AddNoteAsync(id, request, cancellationToken));
 
+    /// <summary>
+    /// PDF товарителницата (Р235). Първото искане я издава и записва; после
+    /// се връща записаният файл — издаден документ не се издава наново.
+    /// </summary>
+    [HttpGet("{id:guid}/waybill")]
+    public async Task<IActionResult> Waybill(Guid id, CancellationToken cancellationToken)
+    {
+        var rezultat = await _tovaritelnici.GetAsync(id, cancellationToken);
+
+        if (!rezultat.Succeeded)
+        {
+            return Otkaz(rezultat.Code, rezultat.Error);
+        }
+
+        var fayl = rezultat.Value!;
+
+        return File(fayl.Content, fayl.ContentType, fayl.FileName);
+    }
+
     private IActionResult Otgovor<T>(Result<T> rezultat) =>
         rezultat.Succeeded
             ? Ok(rezultat.Value)
@@ -86,7 +158,8 @@ public class OrdersAdminController : ApiControllerBase
         // 409, не 400: заявката е валидна, състоянието на поръчката я отказва.
         // Екранът показва това съобщение до бутона, затова съобщението казва
         // КАКВО да се направи вместо това.
-        "order.invalid_transition" or "order.tracking_required" or "order.cancel_too_late" =>
+        "order.invalid_transition" or "order.tracking_required" or "order.cancel_too_late"
+            or "order.trashed" =>
             Fail(StatusCodes.Status409Conflict, kod, greshka),
 
         _ => Fail(StatusCodes.Status400BadRequest, kod, greshka),

@@ -167,3 +167,36 @@
   justify-content: flex-end;
   margin-top: 18px;
 }
+
+/* --- Редакторът на ЧЗВ (поп-ъпът и пълната форма) --- */
+
+.chzv__red {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--cream);
+}
+
+.chzv__poleta {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Полетата в реда са по-сбити от тези на формата: редът е част от списък. */
+.chzv__poleta .forma__pole {
+  margin-bottom: 8px;
+}
+
+.chzv__poleta .forma__pole:last-child {
+  margin-bottom: 0;
+}
+
+.chzv__butoni {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

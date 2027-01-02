@@ -1,19 +1,24 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { kogaKratko, kogaPalno, opishiDeystvie } from '../api/audit';
 import { ApiError } from '../api/client';
+import { vzemiRoli } from '../api/roli';
 import {
+  iztriyPotrebitel,
   izpratiPokanaOtnovo,
+  izpratiVrazkaZaParola,
   otmeniSesiite,
   redaktirayPotrebitel,
   smeniAktivnost,
+  vzemiAdresite,
   vzemiPotrebitel,
 } from '../api/users';
 import { SASTOYANIE_TEKST, sastoyanieNaProfil } from '../api/users';
-import type { SastoyanieKod, UserChange, UserDetail } from '../api/users';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import type { AdresNaKlient, SastoyanieKod, UserChange, UserDetail } from '../api/users';
+import { useAuth } from '../auth/AuthProvider';
+import { PoleSnimka } from '../components/PoleSnimka';
 import { DetailPage, DetailRed } from '../components/templates/DetailPage';
 import type { DetailAction, StatusTon } from '../components/templates/DetailPage';
 import '../components/templates/FormPage.css';
@@ -27,6 +32,7 @@ interface Zadacha {
 export function PotrebitelDetail() {
   const { id = '' } = useParams();
   const kesh = useQueryClient();
+  const navigate = useNavigate();
   const { user: azSam } = useAuth();
 
   const [belezhka, setBelezhka] = useState<string | null>(null);
@@ -37,18 +43,36 @@ export function PotrebitelDetail() {
     queryFn: () => vzemiPotrebitel(id),
   });
 
+  // Адресната книга — само за четене (решение от заданието): админът вижда
+  // фирмените данни за фактура, но не пипа чужди адреси.
+  const adresi = useQuery({
+    queryKey: ['potrebitel', id, 'adresi'],
+    queryFn: () => vzemiAdresite(id),
+  });
+
   const deystvie = useMutation({
     mutationFn: (zadacha: Zadacha) => zadacha.izpalni(),
     onSuccess: async (_, zadacha) => {
       setPotvarzhdavano(null);
       setBelezhka(zadacha.uspeh);
 
-      // И детайлът, и списъкът остаряват: ролята и състоянието се виждат и
-      // в таблицата, а човекът често се връща там веднага.
       await Promise.all([
         kesh.invalidateQueries({ queryKey: ['potrebitel', id] }),
         kesh.invalidateQueries({ queryKey: ['potrebiteli'] }),
       ]);
+    },
+    onError: (problem: unknown) => {
+      setPotvarzhdavano(null);
+      setBelezhka(opishiGreshka(problem));
+    },
+  });
+
+  // Изтриването напуска екрана: при успех детайлът вече не съществува.
+  const iztrivane = useMutation({
+    mutationFn: () => iztriyPotrebitel(id),
+    onSuccess: async () => {
+      await kesh.invalidateQueries({ queryKey: ['potrebiteli'] });
+      void navigate('/potrebiteli');
     },
     onError: (problem: unknown) => {
       setPotvarzhdavano(null);
@@ -74,12 +98,12 @@ export function PotrebitelDetail() {
     <DetailPage
       backTo="/potrebiteli"
       backLabel="Потребители"
-      title={data.fullName || data.email}
+      title={data.username}
       status={badzh(data)}
       meta={
         <>
-          {data.email} · създаден {kogaPalno(data.createdAt)} · активни сесии:{' '}
-          {data.activeSessions}
+          {data.fullName || 'без име'} · създаден {kogaPalno(data.createdAt)} · поръчки:{' '}
+          {data.orders}
         </>
       }
       sections={[
@@ -91,8 +115,7 @@ export function PotrebitelDetail() {
               key={data.id}
               potrebitel={data}
               // Собствената роля не се сменя оттук: сървърът го отказва с
-              // 409 (`users.self_role_change`), за да не може последният
-              // администратор да си отнеме достъпа с едно щракване.
+              // 409 (`users.self_role_change`).
               rolyataEZaklyuchena={tovaSamAz}
               zapazva={deystvie.isPending}
               zapishi={(promyana) =>
@@ -103,6 +126,46 @@ export function PotrebitelDetail() {
               }
             />
           ),
+        },
+        {
+          id: 'imeyl',
+          title: 'Имейл',
+          content: (
+            <>
+              <dl style={{ margin: 0 }}>
+                <DetailRed label="Имейл">{data.email}</DetailRed>
+              </dl>
+              <p className="forma__podskazka" style={{ marginTop: 8 }}>
+                Смяната на имейл иска потвърждение на новия адрес — идва с Етап 24.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: 'saglasiya',
+          title: 'Съгласия',
+          content: (
+            <dl style={{ margin: 0 }}>
+              <DetailRed label="Общи условия">
+                {data.termsAcceptedAt
+                  ? `приети на ${kogaPalno(data.termsAcceptedAt)}`
+                  : 'няма запис'}
+              </DetailRed>
+              <DetailRed label="Поверителност">
+                {data.privacyAcceptedAt
+                  ? `приета на ${kogaPalno(data.privacyAcceptedAt)}`
+                  : 'няма запис'}
+              </DetailRed>
+              <DetailRed label="Бюлетин">
+                {data.newsletterSubscribed ? 'да' : 'не'}
+              </DetailRed>
+            </dl>
+          ),
+        },
+        {
+          id: 'adresi',
+          title: 'Адреси',
+          content: <AdresnaKniga adresi={adresi.data} greshka={adresi.error} />,
         },
         {
           id: 'dostap',
@@ -123,12 +186,14 @@ export function PotrebitelDetail() {
         potrebitel: data,
         tovaSamAz,
         potvarzhdavano,
+        iztriva: iztrivane.isPending,
         zapochniPotvarzhdenie: (kakvo) => {
           setBelezhka(null);
           setPotvarzhdavano(kakvo);
         },
         otkazhi: () => setPotvarzhdavano(null),
         pusni: (zadacha) => deystvie.mutate(zadacha),
+        iztriy: () => iztrivane.mutate(),
       })}
       history={data.recentActivity.map((red) => ({
         id: red.id,
@@ -140,27 +205,84 @@ export function PotrebitelDetail() {
   );
 }
 
+/** Адресите само за четене, с фирмените полета за българска фактура. */
+function AdresnaKniga({
+  adresi,
+  greshka,
+}: {
+  adresi: AdresNaKlient[] | undefined;
+  greshka: unknown;
+}) {
+  if (greshka) {
+    return (
+      <p role="alert" style={{ color: 'var(--error)', margin: 0 }}>
+        Адресите не се заредиха. Опресни страницата.
+      </p>
+    );
+  }
+
+  if (!adresi) {
+    return <p style={{ color: 'var(--ink2)', margin: 0 }}>Зареждане…</p>;
+  }
+
+  if (adresi.length === 0) {
+    return <p style={{ color: 'var(--ink2)', margin: 0 }}>Клиентът няма запазени адреси.</p>;
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {adresi.map((adres) => (
+        <dl key={adres.id} style={{ margin: 0 }}>
+          <DetailRed label="Етикет">
+            {adres.label}
+            {adres.isDefaultShipping && ' · по подразбиране за доставка'}
+            {adres.isDefaultBilling && ' · по подразбиране за фактуриране'}
+          </DetailRed>
+          <DetailRed label="Получател">{adres.recipientName || '—'}</DetailRed>
+          <DetailRed label="Телефон">{adres.phone || '—'}</DetailRed>
+          <DetailRed label="Адрес">
+            {[adres.postalCode, adres.city, adres.line1, adres.line2]
+              .filter(Boolean)
+              .join(', ') || '—'}
+          </DetailRed>
+          {adres.isCompany && (
+            <>
+              <DetailRed label="Фирма">{adres.companyName ?? '—'}</DetailRed>
+              <DetailRed label="ЕИК">{adres.companyRegistrationNumber ?? '—'}</DetailRed>
+              <DetailRed label="ДДС №">{adres.companyVatNumber ?? '—'}</DetailRed>
+              <DetailRed label="МОЛ">{adres.companyResponsiblePerson ?? '—'}</DetailRed>
+            </>
+          )}
+        </dl>
+      ))}
+    </div>
+  );
+}
+
 interface DeystviyaProps {
   potrebitel: UserDetail;
   tovaSamAz: boolean;
   potvarzhdavano: string | null;
+  iztriva: boolean;
   zapochniPotvarzhdenie: (kakvo: string) => void;
   otkazhi: () => void;
   pusni: (zadacha: Zadacha) => void;
+  iztriy: () => void;
 }
 
 /**
  * Опасните действия минават през потвърждение в самата карта, вместо през
- * `confirm()`: прозорецът на браузъра изглежда като чужд на панела и се
- * затваря с Enter, тоест точно с клавиша, с който човек приключва форма.
+ * `confirm()`: прозорецът на браузъра изглежда чужд на панела.
  */
 function deystviya({
   potrebitel,
   tovaSamAz,
   potvarzhdavano,
+  iztriva,
   zapochniPotvarzhdenie,
   otkazhi,
   pusni,
+  iztriy,
 }: DeystviyaProps): DetailAction[] {
   const otkaz: DetailAction = { label: 'Откажи', onClick: otkazhi };
 
@@ -194,11 +316,21 @@ function deystviya({
     ];
   }
 
+  if (potvarzhdavano === 'iztrij') {
+    return [
+      {
+        label: iztriva ? 'Изтриване…' : 'Да, изтрий профила',
+        variant: 'opasen',
+        onClick: iztriy,
+      },
+      otkaz,
+    ];
+  }
+
   const spisak: DetailAction[] = [];
 
   if (potrebitel.isActive) {
-    // Собственият профил не се изключва — сървърът отказва с 409. Бутон,
-    // който винаги връща грешка, е по-лош от липсващ бутон.
+    // Собственият профил не се изключва — сървърът отказва с 409.
     if (!tovaSamAz) {
       spisak.push({
         label: 'Изключи профила',
@@ -225,10 +357,19 @@ function deystviya({
     });
   }
 
-  // Нова покана има смисъл само докато профилът няма парола. На профил с
-  // парола сървърът отказва с 409 — администратор не бива да издава връзка
-  // за достъп до чуждо действащо профилче.
-  if (!potrebitel.hasPassword) {
+  if (potrebitel.hasPassword) {
+    // Р9: админът не вижда и не задава парола — праща връзка за смяна по
+    // потока на забравената парола (решение 7).
+    spisak.push({
+      label: 'Изпрати връзка за смяна на паролата',
+      onClick: () =>
+        pusni({
+          izpalni: () => izpratiVrazkaZaParola(potrebitel.id),
+          uspeh: `Връзката е изпратена на ${potrebitel.email}. Важи един час.`,
+        }),
+    });
+  } else {
+    // Нова покана има смисъл само докато профилът няма парола.
     spisak.push({
       label: 'Изпрати поканата отново',
       onClick: () =>
@@ -236,6 +377,16 @@ function deystviya({
           izpalni: () => izpratiPokanaOtnovo(potrebitel.id),
           uspeh: 'Поканата е изпратена отново. Старата връзка вече не важи.',
         }),
+    });
+  }
+
+  // Изтриване (решение 6): не себе си — сървърът отказва с 409, а бутон,
+  // който винаги връща грешка, е по-лош от липсващ.
+  if (!tovaSamAz) {
+    spisak.push({
+      label: 'Изтрий профила',
+      variant: 'opasen',
+      onClick: () => zapochniPotvarzhdenie('iztrij'),
     });
   }
 
@@ -257,22 +408,38 @@ function RedakciyaNaProfil({
 }: RedakciyaProps) {
   const [firstName, setFirstName] = useState(potrebitel.firstName ?? '');
   const [lastName, setLastName] = useState(potrebitel.lastName ?? '');
-  const [role, setRole] = useState(potrebitel.role ?? ROLES.editor);
+  const [role, setRole] = useState(potrebitel.role ?? '');
+  const [snimka, setSnimka] = useState<string | null>(potrebitel.avatarMediaFileId);
+
+  // Всички роли от базата (решение 2) — включително Клиент и собствените.
+  const roli = useQuery({ queryKey: ['roli'], queryFn: vzemiRoli });
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     zapishi({
-      // Празното поле значи „без име“, не низ от нула знака: иначе в базата
-      // остава стойност, която изглежда като попълнена.
+      // Празното поле значи „без име“, не низ от нула знака.
       firstName: firstName.trim() || null,
       lastName: lastName.trim() || null,
       role,
+      avatarMediaFileId: snimka,
     });
   }
 
   return (
     <form className="forma" onSubmit={onSubmit}>
+      <div className="forma__pole">
+        <label className="forma__etiket" htmlFor="username">
+          Потребителско име
+        </label>
+        <input id="username" className="forma__vhod" value={potrebitel.username} disabled />
+        {/* Сървърно правило, не само изключено поле: заявката за редакция
+            изобщо няма такова поле (решение 5). */}
+        <p className="forma__podskazka">
+          Сменя го само самият потребител от своя профил.
+        </p>
+      </div>
+
       <div className="forma__pole">
         <label className="forma__etiket" htmlFor="firstName">
           Име
@@ -310,9 +477,13 @@ function RedakciyaNaProfil({
           disabled={rolyataEZaklyuchena}
           onChange={(event) => setRole(event.target.value)}
         >
-          <option value={ROLES.administrator}>{ROLES.administrator}</option>
-          <option value={ROLES.manager}>{ROLES.manager}</option>
-          <option value={ROLES.editor}>{ROLES.editor}</option>
+          {/* Профил с отнета роля показва празен избор, докато не се избере. */}
+          {role === '' && <option value="">— без роля —</option>}
+          {(roli.data ?? []).map((rolya) => (
+            <option key={rolya.id} value={rolya.name}>
+              {rolya.name}
+            </option>
+          ))}
         </select>
 
         {rolyataEZaklyuchena ? (
@@ -323,6 +494,13 @@ function RedakciyaNaProfil({
           </p>
         )}
       </div>
+
+      <PoleSnimka
+        label="Снимка на профила"
+        izbrano={snimka}
+        hint="От медийната библиотека. Без снимка се показва неутралното „човече“."
+        onSmyana={setSnimka}
+      />
 
       <button type="submit" className="detayl__but detayl__but--glaven" disabled={zapazva}>
         {zapazva ? 'Записване…' : 'Запиши промените'}
@@ -353,8 +531,7 @@ function opishiGreshka(problem: unknown): string {
     return 'Такъв профил няма. Може да е изтрит, докато страницата е била отворена.';
   }
 
-  // 409 и 400 носят съобщение, съставено от сървъра: „Не можеш да
-  // деактивираш собствения си профил“ и подобните. То е по-точно от всичко,
-  // което панелът би могъл да отгатне.
+  // 409 и 400 носят съобщение, съставено от сървъра — то е по-точно от
+  // всичко, което панелът би могъл да отгатне.
   return problem.message;
 }

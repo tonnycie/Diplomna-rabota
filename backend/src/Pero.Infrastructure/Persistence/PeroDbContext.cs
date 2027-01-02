@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pero.Application.Common.Interfaces;
 using Pero.Domain.Audit;
+using Pero.Domain.Blog;
 using Pero.Domain.Common;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
@@ -80,11 +81,16 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    /// <summary>Правата на ролите (задача „Потребители“, решение 8).</summary>
+    public DbSet<RolePolicy> RolePolicies => Set<RolePolicy>();
+
     public DbSet<SiteSetting> SiteSettings => Set<SiteSetting>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public DbSet<OutboxEmail> EmailOutbox => Set<OutboxEmail>();
+
+    public DbSet<EmailSetting> EmailSettings => Set<EmailSetting>();
 
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
 
@@ -93,6 +99,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<Category> Categories => Set<Category>();
 
     public DbSet<Brand> Brands => Set<Brand>();
+
+    public DbSet<BrandFaq> BrandFaqs => Set<BrandFaq>();
 
     public DbSet<ProductSeries> ProductSeries => Set<ProductSeries>();
 
@@ -105,6 +113,8 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
     public DbSet<AttributeValue> AttributeValues => Set<AttributeValue>();
 
     public DbSet<CategoryAttribute> CategoryAttributes => Set<CategoryAttribute>();
+
+    public DbSet<CategoryFaq> CategoryFaqs => Set<CategoryFaq>();
 
     public DbSet<UrlRedirect> UrlRedirects => Set<UrlRedirect>();
 
@@ -193,6 +203,19 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
 
     public DbSet<FeedFetchLog> FeedFetchLogs => Set<FeedFetchLog>();
 
+    /// <summary>Блогът (задача „Блог“): шестте таблици от M0037.</summary>
+    public DbSet<BlogPost> BlogPosts => Set<BlogPost>();
+
+    public DbSet<BlogCategory> BlogCategories => Set<BlogCategory>();
+
+    public DbSet<BlogTag> BlogTags => Set<BlogTag>();
+
+    public DbSet<BlogPostCategory> BlogPostCategories => Set<BlogPostCategory>();
+
+    public DbSet<BlogPostTag> BlogPostTags => Set<BlogPostTag>();
+
+    public DbSet<BlogComment> BlogComments => Set<BlogComment>();
+
     public IDbContextTransaction? CurrentTransaction => Database.CurrentTransaction;
 
     public Task<IDbContextTransaction> BeginTransactionAsync(
@@ -237,12 +260,29 @@ public class PeroDbContext : IdentityDbContext<AppUser, AppRole, Guid>, IPeroDbC
         // Дневникът се събира ПРЕДИ записа — докато ChangeTracker-ът още пази
         // старите стойности — и влиза в същия `SaveChanges`, тоест в същата
         // транзакция като промяната, която описва.
-        foreach (var red in SabiraDnevnika(sega))
+        var dnevnik = SabiraDnevnika(sega);
+
+        foreach (var red in dnevnik)
         {
             AuditLogs.Add(red);
         }
 
-        return await base.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Неуспешният запис не бива да остави редовете си в паметта: услуга,
+            // която опитва пак (следващата наставка на зает адрес), иначе би
+            // записала дневника два пъти — веднъж за опита, който не е станал.
+            foreach (var red in dnevnik)
+            {
+                Entry(red).State = EntityState.Detached;
+            }
+
+            throw;
+        }
     }
 
     private List<AuditLog> SabiraDnevnika(DateTimeOffset sega)

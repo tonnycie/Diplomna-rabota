@@ -80,6 +80,7 @@ public sealed record KatalogStranicaTyalo(
     string? BelowContent,
     string Path,
     Guid? CategoryId,
+    Guid? LogoMediaAssetId,
     KatalogTrohaTyalo[] Breadcrumbs,
     KatalogPlochkaTyalo[] Subcategories,
     KatalogPlochkaTyalo[] Siblings,

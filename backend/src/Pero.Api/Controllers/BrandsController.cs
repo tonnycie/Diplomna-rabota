@@ -56,6 +56,18 @@ public class BrandsController : ApiControllerBase
         CancellationToken cancellationToken) =>
         Otgovor(await _marki.UpdateAsync(id, request, cancellationToken));
 
+    /// <summary>
+    /// Масово действие върху избраните редове. Винаги 200 с отчет: частичният
+    /// успех (някои редове пропуснати, с причина) е очакваният изход, не
+    /// грешка на заявката.
+    /// </summary>
+    [HttpPost("bulk")]
+    [Authorize(Policy = Policies.Catalog)]
+    public async Task<IActionResult> Bulk(
+        BrandBulkRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _marki.BulkAsync(request, cancellationToken));
+
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = Policies.Catalog)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)

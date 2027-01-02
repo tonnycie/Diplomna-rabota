@@ -93,10 +93,11 @@ public class UsersTests
     }
 
     [Fact]
-    public async Task Nepoznata_rolya_vav_filtara_dava_400()
+    public async Task Nepoznata_rolya_vav_filtara_dava_prazen_spisak()
     {
-        // Иначе филтърът връща празен списък и изглежда като „няма такива
-        // потребители“, вместо като сгрешен филтър.
+        // Ролите вече са редове в базата (решение 8) и валидаторът не държи
+        // списък. Непозната роля дава празен списък — а филтърът в панела
+        // идва от броячите, които пращат само съществуващи роли.
         var klient = await _fabrika.KlientAsync();
         var sesiya = await klient.VlezAsync(PeroApiFactory.AdminImeyl);
 
@@ -105,8 +106,12 @@ public class UsersTests
 
         using var otgovor = await klient.SendAsync(zayavka);
 
-        Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
-        Assert.Equal("validation_failed", (await otgovor.ProblemAsync())?.Code);
+        Assert.Equal(HttpStatusCode.OK, otgovor.StatusCode);
+
+        var stranica = await otgovor.Content.ReadFromJsonAsync<PotrebitelStranicaTyalo>();
+
+        Assert.NotNull(stranica);
+        Assert.Empty(stranica!.Items);
     }
 
     [Fact]

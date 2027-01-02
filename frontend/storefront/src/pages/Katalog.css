@@ -47,6 +47,14 @@
   margin: 0 0 8px;
 }
 
+/* Логото на марковата страница: скелет — размерът идва от атрибута, тук е
+   само отстоянието до заглавието. */
+.katalog__logo {
+  display: block;
+  width: auto;
+  margin: 0 0 10px;
+}
+
 .katalog__vavedenie {
   margin: 0;
   max-width: 760px;

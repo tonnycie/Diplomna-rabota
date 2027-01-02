@@ -33,6 +33,13 @@ public static class MediaUsage
     public static string Spin360(string ime, bool vKoshcheto) =>
         $"360° изглед на продукт „{ime}“" + (vKoshcheto ? " (в кошчето)" : string.Empty);
 
+    /// <summary>
+    /// Публикация в блога (задача „Блог“): картинката ѝ или снимка в текста — едно
+    /// място на публикация. Статията в кошчето също държи снимката.
+    /// </summary>
+    public static string Publikaciya(string ime, bool vKoshcheto) =>
+        $"публикация „{ime}“" + (vKoshcheto ? " (в кошчето)" : string.Empty);
+
     public static string Kategoriya(string ime) => $"категория „{ime}“";
 
     public static string Marka(string ime) => $"марка „{ime}“";

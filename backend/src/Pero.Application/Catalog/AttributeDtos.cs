@@ -22,6 +22,7 @@ public record AttributeValueItem(
     string? SwatchHex,
     string? SwatchHex2,
     Guid? SwatchMediaAssetId,
+    string? Description,
     int SortOrder,
     bool IsActive);
 
@@ -32,6 +33,7 @@ public record AttributeValueCreateRequest(
     string? SwatchHex,
     string? SwatchHex2,
     Guid? SwatchMediaAssetId,
+    string? Description,
     bool IsActive = true);
 
 public record AttributeValueUpdateRequest(
@@ -41,8 +43,81 @@ public record AttributeValueUpdateRequest(
     string? SwatchHex,
     string? SwatchHex2,
     Guid? SwatchMediaAssetId,
+    string? Description,
     int? SortOrder,
     bool IsActive);
+
+/// <summary>
+/// Ред от таблицата „Конфигуриране на термини“. Описанието е ЦЯЛОТО, не
+/// отрязано: поп-ъпът за редакция се пълни от реда, а отрязан текст би се
+/// записал отрязан. Панелът го реже само визуално.
+/// </summary>
+public record AttributeValueRow(
+    Guid Id,
+    Guid AttributeId,
+    string Name,
+    string? ShortLabel,
+    string Slug,
+    string? SwatchHex,
+    string? SwatchHex2,
+    Guid? SwatchMediaAssetId,
+    string? Description,
+    int SortOrder,
+    bool IsActive,
+
+    // Уникални продукти, свързани със стойността през КОЙТО И ДА Е от двата
+    // пътя — спецификация или ос на вариант — без кошчето.
+    int ProductCount);
+
+public class AttributeValueTableQuery
+{
+    /// <summary>Търси в името, краткия етикет и адреса, без регистър.</summary>
+    public string? Search { get; set; }
+
+    /// <summary>Празно значи редът на речника: по <c>SortOrder</c>.</summary>
+    public string? Sort { get; set; }
+
+    public bool Desc { get; set; }
+
+    public int Page { get; set; } = 1;
+
+    public int PageSize { get; set; } = 25;
+}
+
+public static class AttributeValueSortFields
+{
+    public const string Name = "name";
+    public const string Count = "count";
+
+    public static readonly string[] All = [Name, Count];
+}
+
+/// <summary>Масово действие върху списък стойности (термини).</summary>
+public record AttributeValueBulkRequest(string Action, IReadOnlyList<Guid> Ids);
+
+/// <summary>Пропуснат ред от масово действие — с причината, на български.</summary>
+public record AttributeValueBulkSkipped(Guid Id, string Name, string Reason);
+
+/// <summary>
+/// Отчетът на масовото действие: колко минаха и кой ред защо е пропуснат.
+/// Нарочно 200, не 409: частичният успех е очакваният изход — стойност в
+/// употреба се пропуска, а панелът показва отчета, не грешка.
+/// </summary>
+public record AttributeValueBulkResult(
+    int Succeeded,
+    IReadOnlyList<AttributeValueBulkSkipped> Skipped);
+
+/// <summary>
+/// Засега само изтриване: скриването е една отметка в поп-ъпа, а друго масово
+/// действие върху термини няма. Низ като при категориите, за да е един
+/// шаблонът на панела.
+/// </summary>
+public static class AttributeValueBulkActions
+{
+    public const string Delete = "iztriy";
+
+    public static readonly string[] All = [Delete];
+}
 
 /// <summary>
 /// Подредбата идва цяла, не по един ред. Частичната оставя дупки и две
@@ -63,6 +138,15 @@ public record AttributeListItem(
     bool IsFilterable,
     string? Unit,
     int ValueCount,
+
+    // Колоната „Термини“: първите имена от речника, съединени с „, “ и
+    // отрязани сървърно на граница на цяло име (~100 знака). Null при вид
+    // без речник или празен речник.
+    string? ValuesPreview,
+
+    // Има ли стойности отвъд прегледа — панелът тогава добавя „…“.
+    bool ValuesPreviewMore,
+
     int SortOrder,
     bool IsActive,
     DateTimeOffset CreatedAt);

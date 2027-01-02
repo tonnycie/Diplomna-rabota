@@ -69,6 +69,12 @@ public static class DependencyInjection
 
                 options.User.RequireUniqueEmail = true;
 
+                // Истинско потребителско име (задача „Потребители“, решение
+                // 5): малки латински букви, цифри и ._- , без @ — входът
+                // различава име от имейл точно по този знак. Дължината 3–30
+                // е в нашите валидатори; Identity пази само знаците.
+                options.User.AllowedUserNameCharacters = Usernames.PozvoleniZnatsi;
+
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 
@@ -104,6 +110,11 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+
+        // Картата роля→политики от базата, с кеш (решение 8). Scoped, защото
+        // чете през DbContext-а на заявката; самият кеш е общият IMemoryCache.
+        services.AddScoped<IRolePolicyStore, RolePolicyStore>();
+        services.AddMemoryCache();
 
         // Дневникът пише през DbContext-а на заявката, значи е scoped.
         services.AddScoped<IAuditLog, AuditLogWriter>();
@@ -150,6 +161,9 @@ public static class DependencyInjection
 
         // Публикуването на насрочените продукти (Р225).
         services.AddScoped<PublishScheduledProductsJob>();
+
+        // И на насрочените статии (задача „Блог“).
+        services.AddScoped<PublishScheduledBlogPostsJob>();
 
         // Импортът (задача „Експорт/импорт“): тегличът на снимки със свой
         // HttpClient с кратък таймаут — едно бавно чуждо CDN не бива да държи

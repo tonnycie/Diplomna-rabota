@@ -51,6 +51,24 @@ const DEYSTVIYA: Record<string, string> = {
   'export_profile.created': 'Създаден експортен профил',
   'export_profile.updated': 'Променен експортен профил',
   'export_profile.deleted': 'Изтрит експортен профил',
+
+  // Задача „Анализи → Приходи“ (Р271).
+  'report.exported': 'Изтеглена справка',
+
+  // Задача „Блог“: публикациите и термините минават през автоматичния запис,
+  // коментарите — само изрично, без текста и без името (6.1).
+  'blog_post.created': 'Създадена публикация',
+  'blog_post.updated': 'Променена публикация',
+  'blog_post.deleted': 'Изтрита публикация',
+  'blog_category.created': 'Създадена категория на блога',
+  'blog_category.updated': 'Променена категория на блога',
+  'blog_category.deleted': 'Изтрита категория на блога',
+  'blog_tag.created': 'Създаден етикет на блога',
+  'blog_tag.updated': 'Променен етикет на блога',
+  'blog_tag.deleted': 'Изтрит етикет на блога',
+  'blog_comment.status_changed': 'Сменено състояние на коментар',
+  'blog_comment.replied': 'Отговор на коментар',
+  'blog_comment.deleted': 'Изтрит коментар',
 };
 
 export function opishiDeystvie(action: string): string {

@@ -15,8 +15,8 @@ import { vRedaktora } from './html';
  * Интервалите се пазят: иначе „дума “ с интервал накрая се брои за друг документ и
  * курсорът скача.
  */
-export function razcheti(html: string, schema: Schema): Vazel {
-  const { body } = new DOMParser().parseFromString(vRedaktora(html), 'text/html');
+export function razcheti(html: string, schema: Schema, statiya = false): Vazel {
+  const { body } = new DOMParser().parseFromString(vRedaktora(html, statiya), 'text/html');
 
   return KamDokument.fromSchema(schema).parse(body, { preserveWhitespace: true });
 }
@@ -72,6 +72,14 @@ const ETIKETI: Record<string, string> = {
   bold: 'STRONG',
   italic: 'EM',
   strike: 'DEL',
+
+  // Блоковете на статията. В схемата на продукта ги няма и редовете не значат нищо.
+  koloni: 'DIV',
+  kolona: 'DIV',
+  galeriya: 'DIV',
+  produkt: 'DIV',
+  video: 'FIGURE',
+  buton: 'P',
 };
 
 function etiketNa(vazel: Vazel): string {

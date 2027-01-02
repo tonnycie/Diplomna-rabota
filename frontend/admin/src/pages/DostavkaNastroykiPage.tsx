@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { opishiGreshka } from '../api/greshki';
+import { evro } from '@shared/pari';
+
+import { ApiError } from '../api/client';
+import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import {
   iztriyMetodNaDostavka,
   iztriyNachinNaPlashtane,
@@ -19,6 +23,31 @@ import type {
   ShippingMethodInput,
 } from '../api/magazin';
 import { Pole } from '../components/Pole';
+import { Vapros } from '../components/Vapros';
+import {
+  PREVOZVACHI,
+  REDAT_NA_METODA,
+  REDAT_NA_PLASHTANETO,
+  TEKST,
+  VGRADENI_DOSTAVKA,
+  VGRADENI_PLASHTANE,
+  eposledenVklyuchen,
+  greshkiNaMetoda,
+  greshkiNaPlashtaneto,
+  iskaOfisPoKod,
+  metodVPoleta,
+  metodZaZapis,
+  normaliziraiKod,
+  plashtaneVPoleta,
+  plashtaneZaZapis,
+  slednaPodredba,
+} from '../dostavkaNastroykiVPole';
+import type {
+  GreshkiNaMetoda,
+  GreshkiNaPlashtaneto,
+  MetodVPoleta,
+  PlashtaneVPoleta,
+} from '../dostavkaNastroykiVPole';
 
 // ДВА чужди листа, и двата нарочно.
 //
@@ -40,31 +69,15 @@ import './TaksonomiyaForma.css';
 
 import './Nastroyki.css';
 
-const PRAZEN_METOD: ShippingMethodInput = {
-  code: '',
-  name: '',
-  description: null,
-  carrier: null,
-  price: 0,
-  freeOver: null,
-  leadTimeDaysMin: 1,
-  leadTimeDaysMax: 1,
-  requiresOffice: false,
-  isActive: true,
-  sortOrder: 0,
-};
-
-const PRAZNO_PLASHTANE: PaymentMethodInput = {
-  code: '',
-  name: '',
-  description: null,
-  surcharge: 0,
-  isActive: true,
-  sortOrder: 0,
-};
+/** Какво чака потвърждение: изтриване или запис, който изключва последния включен. */
+type Vapros_ =
+  | { vid: 'iztriy-metod'; metod: ShippingMethod }
+  | { vid: 'iztriy-plashtane'; nachin: PaymentMethod }
+  | { vid: 'izklyuchi-metod'; id: string | null; telo: ShippingMethodInput }
+  | { vid: 'izklyuchi-plashtane'; id: string | null; telo: PaymentMethodInput };
 
 /**
- * Доставка и плащане (Етап 11).
+ * Доставка и плащане (Етап 11, задача „Доставка“).
  *
  * Един екран за двете, не два: търговецът ги пипа заедно — включването на нов
  * метод на доставка почти винаги идва с въпроса „а как се плаща за него“. Два
@@ -88,25 +101,33 @@ export function DostavkaNastroykiPage() {
   const [redaktiranoPlashtane, setRedaktiranoPlashtane] = useState<PaymentMethod | 'nov' | null>(
     null,
   );
+  const [vapros, setVapros] = useState<Vapros_ | null>(null);
 
   const zapisNaMetod = useMutation({
     mutationFn: ({ id, telo }: { id: string | null; telo: ShippingMethodInput }) =>
       id === null ? sazdayMetodNaDostavka(telo) : zapishiMetodNaDostavka(id, telo),
     onSuccess: () => {
       setRedaktiran(null);
+      setVapros(null);
       setProblem(null);
       void opashka.invalidateQueries({ queryKey: ['metodi-dostavka'] });
     },
-    onError: (greshka) => setProblem(opishiGreshka(greshka)),
+    // Отказът остава В ДИАЛОГА (НП2): там е въведеното, а страницата е зад
+    // модалния прозорец и съобщението там не се вижда.
+    onError: () => setVapros(null),
   });
 
   const iztrivaneNaMetod = useMutation({
     mutationFn: (id: string) => iztriyMetodNaDostavka(id),
     onSuccess: () => {
+      setVapros(null);
       setProblem(null);
       void opashka.invalidateQueries({ queryKey: ['metodi-dostavka'] });
     },
-    onError: (greshka) => setProblem(opishiGreshka(greshka)),
+    onError: (greshka) => {
+      setVapros(null);
+      setProblem(opishiGreshka(greshka));
+    },
   });
 
   const zapisNaPlashtane = useMutation({
@@ -114,19 +135,24 @@ export function DostavkaNastroykiPage() {
       id === null ? sazdayNachinNaPlashtane(telo) : zapishiNachinNaPlashtane(id, telo),
     onSuccess: () => {
       setRedaktiranoPlashtane(null);
+      setVapros(null);
       setProblem(null);
       void opashka.invalidateQueries({ queryKey: ['nachini-plashtane'] });
     },
-    onError: (greshka) => setProblem(opishiGreshka(greshka)),
+    onError: () => setVapros(null),
   });
 
   const iztrivaneNaPlashtane = useMutation({
     mutationFn: (id: string) => iztriyNachinNaPlashtane(id),
     onSuccess: () => {
+      setVapros(null);
       setProblem(null);
       void opashka.invalidateQueries({ queryKey: ['nachini-plashtane'] });
     },
-    onError: (greshka) => setProblem(opishiGreshka(greshka)),
+    onError: (greshka) => {
+      setVapros(null);
+      setProblem(opishiGreshka(greshka));
+    },
   });
 
   if (metodi.isPending || plashtaniya.isPending) {
@@ -139,6 +165,36 @@ export function DostavkaNastroykiPage() {
         {opishiGreshka(metodi.error ?? plashtaniya.error)}
       </p>
     );
+  }
+
+  const spisakMetodi = metodi.data ?? [];
+  const spisakPlashtaniya = plashtaniya.data ?? [];
+
+  /** Изключва ли записът последния включен ред — тогава първо се пита. */
+  function izklyuchvaPosledniya(
+    spisak: readonly { id: string; isActive: boolean }[],
+    id: string | null,
+    shteEVklyuchen: boolean,
+  ): boolean {
+    return !shteEVklyuchen && id !== null && eposledenVklyuchen(spisak, id);
+  }
+
+  function zapishiMetod(id: string | null, telo: ShippingMethodInput) {
+    if (izklyuchvaPosledniya(spisakMetodi, id, telo.isActive)) {
+      setVapros({ vid: 'izklyuchi-metod', id, telo });
+      return;
+    }
+
+    zapisNaMetod.mutate({ id, telo });
+  }
+
+  function zapishiPlashtane(id: string | null, telo: PaymentMethodInput) {
+    if (izklyuchvaPosledniya(spisakPlashtaniya, id, telo.isActive)) {
+      setVapros({ vid: 'izklyuchi-plashtane', id, telo });
+      return;
+    }
+
+    zapisNaPlashtane.mutate({ id, telo });
   }
 
   return (
@@ -168,25 +224,26 @@ export function DostavkaNastroykiPage() {
             <th>Безплатна над</th>
             <th>Срок</th>
             <th>Офис</th>
+            <th>Подредба</th>
             <th>Състояние</th>
             <th aria-label="Действия" />
           </tr>
         </thead>
         <tbody>
-          {(metodi.data ?? []).map((metod) => (
+          {spisakMetodi.map((metod) => (
             <tr key={metod.id}>
               <td>
                 <strong>{metod.name}</strong>
                 {metod.description && <div className="nastr__dreben">{metod.description}</div>}
               </td>
               <td><code>{metod.code}</code></td>
-              <td>{metod.price.toFixed(2)} €</td>
+              <td>{metod.price === 0 ? 'безплатна' : evro(metod.price)}</td>
               <td>
                 {metod.freeOver === null
                   ? <span className="nastr__dreben">общия праг</span>
                   : metod.freeOver === 0
                     ? 'винаги'
-                    : `${metod.freeOver.toFixed(2)} €`}
+                    : evro(metod.freeOver)}
               </td>
               <td>
                 {metod.leadTimeDaysMin === metod.leadTimeDaysMax
@@ -194,6 +251,7 @@ export function DostavkaNastroykiPage() {
                   : `${metod.leadTimeDaysMin}–${metod.leadTimeDaysMax} р.д.`}
               </td>
               <td>{metod.requiresOffice ? 'да' : '—'}</td>
+              <td>{metod.sortOrder}</td>
               <td>{metod.isActive ? 'включен' : 'изключен'}</td>
               <td className="nastr__deystviya">
                 <button type="button" onClick={() => setRedaktiran(metod)}>
@@ -202,7 +260,7 @@ export function DostavkaNastroykiPage() {
                 <button
                   type="button"
                   className="nastr__opasno-but"
-                  onClick={() => iztrivaneNaMetod.mutate(metod.id)}
+                  onClick={() => setVapros({ vid: 'iztriy-metod', metod })}
                 >
                   Изтрий
                 </button>
@@ -223,29 +281,29 @@ export function DostavkaNastroykiPage() {
           <tr>
             <th>Име</th>
             <th>Код</th>
-            <th>Надценка</th>
+            <th>Подредба</th>
             <th>Състояние</th>
             <th aria-label="Действия" />
           </tr>
         </thead>
         <tbody>
-          {(plashtaniya.data ?? []).map((metod) => (
-            <tr key={metod.id}>
+          {spisakPlashtaniya.map((nachin) => (
+            <tr key={nachin.id}>
               <td>
-                <strong>{metod.name}</strong>
-                {metod.description && <div className="nastr__dreben">{metod.description}</div>}
+                <strong>{nachin.name}</strong>
+                {nachin.description && <div className="nastr__dreben">{nachin.description}</div>}
               </td>
-              <td><code>{metod.code}</code></td>
-              <td>{metod.surcharge === 0 ? '—' : `${metod.surcharge.toFixed(2)} €`}</td>
-              <td>{metod.isActive ? 'включен' : 'изключен'}</td>
+              <td><code>{nachin.code}</code></td>
+              <td>{nachin.sortOrder}</td>
+              <td>{nachin.isActive ? 'включен' : 'изключен'}</td>
               <td className="nastr__deystviya">
-                <button type="button" onClick={() => setRedaktiranoPlashtane(metod)}>
+                <button type="button" onClick={() => setRedaktiranoPlashtane(nachin)}>
                   Промени
                 </button>
                 <button
                   type="button"
                   className="nastr__opasno-but"
-                  onClick={() => iztrivaneNaPlashtane.mutate(metod.id)}
+                  onClick={() => setVapros({ vid: 'iztriy-plashtane', nachin })}
                 >
                   Изтрий
                 </button>
@@ -272,50 +330,157 @@ export function DostavkaNastroykiPage() {
       {redaktiran !== null && (
         <MetodDialog
           metod={redaktiran === 'nov' ? null : redaktiran}
+          podredbaNaNov={slednaPodredba(spisakMetodi)}
           zapazva={zapisNaMetod.isPending}
-          onOtkaz={() => setRedaktiran(null)}
-          onZapis={(telo) =>
-            zapisNaMetod.mutate({ id: redaktiran === 'nov' ? null : redaktiran.id, telo })
-          }
+          otkaz={zapisNaMetod.error}
+          onOtkaz={() => {
+            zapisNaMetod.reset();
+            setRedaktiran(null);
+          }}
+          onZapis={(telo) => zapishiMetod(redaktiran === 'nov' ? null : redaktiran.id, telo)}
         />
       )}
 
       {redaktiranoPlashtane !== null && (
         <PlashtaneDialog
-          metod={redaktiranoPlashtane === 'nov' ? null : redaktiranoPlashtane}
+          nachin={redaktiranoPlashtane === 'nov' ? null : redaktiranoPlashtane}
+          podredbaNaNov={slednaPodredba(spisakPlashtaniya)}
           zapazva={zapisNaPlashtane.isPending}
-          onOtkaz={() => setRedaktiranoPlashtane(null)}
+          otkaz={zapisNaPlashtane.error}
+          onOtkaz={() => {
+            zapisNaPlashtane.reset();
+            setRedaktiranoPlashtane(null);
+          }}
           onZapis={(telo) =>
-            zapisNaPlashtane.mutate({
-              id: redaktiranoPlashtane === 'nov' ? null : redaktiranoPlashtane.id,
-              telo,
-            })
+            zapishiPlashtane(redaktiranoPlashtane === 'nov' ? null : redaktiranoPlashtane.id, telo)
           }
+        />
+      )}
+
+      {vapros !== null && (
+        <Vapros
+          {...tekstNaVaprosa(vapros, spisakMetodi, spisakPlashtaniya)}
+          busy={
+            zapisNaMetod.isPending
+            || zapisNaPlashtane.isPending
+            || iztrivaneNaMetod.isPending
+            || iztrivaneNaPlashtane.isPending
+          }
+          onClose={() => setVapros(null)}
+          onConfirm={() => {
+            switch (vapros.vid) {
+              case 'iztriy-metod':
+                iztrivaneNaMetod.mutate(vapros.metod.id);
+                break;
+              case 'iztriy-plashtane':
+                iztrivaneNaPlashtane.mutate(vapros.nachin.id);
+                break;
+              case 'izklyuchi-metod':
+                zapisNaMetod.mutate({ id: vapros.id, telo: vapros.telo });
+                break;
+              case 'izklyuchi-plashtane':
+                zapisNaPlashtane.mutate({ id: vapros.id, telo: vapros.telo });
+                break;
+            }
+          }}
         />
       )}
     </section>
   );
 }
 
+/**
+ * Текстът на въпроса. Името е вътре (НП3): „Да изтрия ли метода?“ без име
+ * праща човека да проверява кой ред е натиснал.
+ */
+function tekstNaVaprosa(
+  vapros: Vapros_,
+  metodi: readonly ShippingMethod[],
+  plashtaniya: readonly PaymentMethod[],
+): { title: string; text: string; confirmLabel: string } {
+  switch (vapros.vid) {
+    case 'iztriy-metod': {
+      const posleden = eposledenVklyuchen(metodi, vapros.metod.id);
+
+      return {
+        title: 'Изтриване на метод',
+        text: `Да изтрия ли „${vapros.metod.name}“? Това не се връща.${posleden ? ` ${TEKST.posledenVklyuchen}` : ''}`,
+        confirmLabel: 'Изтрий',
+      };
+    }
+    case 'iztriy-plashtane': {
+      const posleden = eposledenVklyuchen(plashtaniya, vapros.nachin.id);
+
+      return {
+        title: 'Изтриване на начин на плащане',
+        text: `Да изтрия ли „${vapros.nachin.name}“? Това не се връща.${posleden ? ` ${TEKST.posledenVklyuchen}` : ''}`,
+        confirmLabel: 'Изтрий',
+      };
+    }
+    case 'izklyuchi-metod':
+    case 'izklyuchi-plashtane':
+      return {
+        title: 'Изключване на последния включен',
+        text: `${TEKST.posledenVklyuchen} Да запиша ли все пак?`,
+        confirmLabel: 'Запиши',
+      };
+  }
+}
+
+/**
+ * Отказът на сървъра в диалога: заетият или заключеният код — до кода,
+ * правилото за офиса — до отметката, полевите грешки — по полетата,
+ * останалото — отгоре.
+ */
+function otkazVDialoga(otkaz: unknown): { obsht: string | null; poPoleta: Record<string, string> } {
+  if (otkaz === null || otkaz === undefined) {
+    return { obsht: null, poPoleta: {} };
+  }
+
+  const poPoleta = greshkiPoPoleta(otkaz);
+
+  if (otkaz instanceof ApiError) {
+    if (otkaz.code?.endsWith('.code_taken') || otkaz.code?.endsWith('.code_locked')) {
+      return { obsht: null, poPoleta: { ...poPoleta, code: otkaz.message } };
+    }
+
+    if (otkaz.code === 'shipping.office_rule') {
+      return { obsht: null, poPoleta: { ...poPoleta, requiresOffice: otkaz.message } };
+    }
+  }
+
+  return {
+    obsht: Object.keys(poPoleta).length > 0 ? 'Сървърът не прие записа. Виж полетата.' : opishiGreshka(otkaz),
+    poPoleta,
+  };
+}
+
+/** Фокус на първото грешно поле, в реда на екрана. */
+function fokusirai(prefiks: string, redat: readonly string[], greshki: Record<string, string | undefined>) {
+  const parvo = redat.find((pole) => greshki[pole]);
+
+  if (parvo !== undefined) {
+    document.getElementById(`${prefiks}-${parvo}`)?.focus();
+  }
+}
+
 function MetodDialog({
   metod,
+  podredbaNaNov,
   zapazva,
+  otkaz,
   onZapis,
   onOtkaz,
 }: {
   metod: ShippingMethod | null;
+  podredbaNaNov: number;
   zapazva: boolean;
+  otkaz: unknown;
   onZapis: (telo: ShippingMethodInput) => void;
   onOtkaz: () => void;
 }) {
-  const [chernova, setChernova] = useState<ShippingMethodInput>(
-    metod === null ? PRAZEN_METOD : { ...metod },
-  );
-
-  /** Празно поле значи „ползвай общия праг“; нула значи „винаги безплатна“. */
-  const [pragTekst, setPragTekst] = useState(
-    metod === null || metod.freeOver === null ? '' : String(metod.freeOver),
-  );
+  const [poleta, setPoleta] = useState<MetodVPoleta>(() => metodVPoleta(metod, podredbaNaNov));
+  const [pokazhi, setPokazhi] = useState(false);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -326,144 +491,266 @@ function MetodDialog({
     dialogRef.current?.showModal();
   }, []);
 
-  function postavi(chast: Partial<ShippingMethodInput>) {
-    setChernova((predi) => ({ ...predi, ...chast }));
+  const zaklyuchenKod = metod !== null && (VGRADENI_DOSTAVKA as readonly string[]).includes(metod.code);
+  const zadadenOfis = iskaOfisPoKod(poleta.code);
+
+  const proverka = greshkiNaMetoda(poleta);
+  const sarvar = otkazVDialoga(otkaz);
+
+  // Отказът на сървъра за поле (зает код, правилото за офиса) мести фокуса
+  // там, както грешката от екрана: иначе той остава на бутона.
+  useEffect(() => {
+    if (otkaz !== null && otkaz !== undefined) {
+      fokusirai('m', REDAT_NA_METODA, otkazVDialoga(otkaz).poPoleta);
+    }
+  }, [otkaz]);
+  const greshki: GreshkiNaMetoda = { ...(pokazhi ? proverka : {}), ...sarvar.poPoleta };
+
+  // Записаният превозвач, ако не е от списъка, остава избираем: иначе само
+  // отварянето на диалога би го сменило.
+  const prevozvachi = [...PREVOZVACHI] as string[];
+
+  if (poleta.carrier !== '' && !prevozvachi.includes(poleta.carrier)) {
+    prevozvachi.push(poleta.carrier);
+  }
+
+  function postavi(chast: Partial<MetodVPoleta>) {
+    setPoleta((predi) => ({ ...predi, ...chast }));
+  }
+
+  function zapazi(sabitie: FormEvent) {
+    sabitie.preventDefault();
+
+    if (zapazva) {
+      return;
+    }
+
+    setPokazhi(true);
+
+    if (Object.keys(proverka).length > 0) {
+      fokusirai('m', REDAT_NA_METODA, proverka);
+      return;
+    }
+
+    onZapis(metodZaZapis(poleta));
   }
 
   return (
     <dialog
       className="taks-forma__dialog"
       ref={dialogRef}
-      onCancel={onOtkaz}
+      onCancel={(sabitie) => {
+        // Вложеният въпрос бълбука синтетично до тук; затваря се само своят.
+        if (sabitie.target === sabitie.currentTarget) {
+          onOtkaz();
+        }
+      }}
       aria-label={metod === null ? 'Нов метод на доставка' : 'Промяна на метод'}
     >
-      <div>
-        <h2>{metod === null ? 'Нов метод на доставка' : chernova.name}</h2>
+      <form onSubmit={zapazi} noValidate>
+        <h2>{metod === null ? 'Нов метод на доставка' : metod.name}</h2>
 
-        <Pole id="m-kod" label="Код" required hint="По него правилата познават метода: office, address, locker.">
+        {sarvar.obsht && (
+          <p className="taks-forma__problem" role="alert">
+            {sarvar.obsht}
+          </p>
+        )}
+
+        <Pole
+          id="m-code"
+          label="Код"
+          required
+          hint={
+            zaklyuchenKod
+              ? 'Кодът е заключен: по него работят правилата, доставчиците и писмата.'
+              : 'Латински букви, цифри и тирета. По кода правилата познават метода: office, address, locker.'
+          }
+          error={greshki.code}
+        >
           {(pole) => (
             <input
               {...pole}
               className="forma__vhod"
-              value={chernova.code}
+              value={poleta.code}
+              disabled={zaklyuchenKod}
+              maxLength={60}
               onChange={(sabitie) => postavi({ code: sabitie.target.value })}
             />
           )}
         </Pole>
 
-        <Pole id="m-ime" label="Име" required>
+        <Pole id="m-name" label="Име" required error={greshki.name}>
           {(pole) => (
             <input
               {...pole}
               className="forma__vhod"
-              value={chernova.name}
+              value={poleta.name}
               onChange={(sabitie) => postavi({ name: sabitie.target.value })}
             />
           )}
         </Pole>
 
-        <Pole id="m-opisanie" label="Ред под името" hint="„над 400 офиса“, „куриерът звъни преди това“.">
+        <Pole
+          id="m-description"
+          label="Ред под името"
+          hint="„над 400 офиса“, „куриерът звъни преди това“."
+          error={greshki.description}
+        >
           {(pole) => (
             <input
               {...pole}
               className="forma__vhod"
-              value={chernova.description ?? ''}
-              onChange={(sabitie) => postavi({ description: sabitie.target.value || null })}
+              value={poleta.description}
+              onChange={(sabitie) => postavi({ description: sabitie.target.value })}
             />
           )}
         </Pole>
 
         <div className="forma__dve">
-          <Pole id="m-cena" label="Цена (€)">
-            {(pole) => (
-              <input
-                {...pole}
-                className="forma__vhod"
-                type="number"
-                min={0}
-                step="0.01"
-                value={chernova.price}
-                onChange={(sabitie) => postavi({ price: Number(sabitie.target.value) })}
-              />
-            )}
-          </Pole>
-
           <Pole
-            id="m-prag"
-            label="Безплатна над (€)"
-            hint="Празно: ползва общия праг. Нула: винаги безплатна."
+            id="m-price"
+            label="Цена (€)"
+            required
+            hint="Нула значи безплатна доставка."
+            error={greshki.price}
           >
             {(pole) => (
               <input
                 {...pole}
                 className="forma__vhod"
-                type="number"
-                min={0}
-                step="0.01"
-                value={pragTekst}
-                onChange={(sabitie) => {
-                  const stoynost = sabitie.target.value;
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={poleta.price}
+                onChange={(sabitie) => postavi({ price: sabitie.target.value })}
+              />
+            )}
+          </Pole>
 
-                  setPragTekst(stoynost);
-                  postavi({ freeOver: stoynost.trim() === '' ? null : Number(stoynost) });
-                }}
+          <Pole
+            id="m-freeOver"
+            label="Безплатна над (€)"
+            hint="Празно: ползва общия праг. Нула: винаги безплатна."
+            error={greshki.freeOver}
+          >
+            {(pole) => (
+              <input
+                {...pole}
+                className="forma__vhod"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={poleta.freeOver}
+                onChange={(sabitie) => postavi({ freeOver: sabitie.target.value })}
               />
             )}
           </Pole>
         </div>
 
         <div className="forma__dve">
-          <Pole id="m-srok-min" label="Срок, най-малко (работни дни)">
+          <Pole
+            id="m-leadTimeDaysMin"
+            label="Срок, най-малко (работни дни)"
+            error={greshki.leadTimeDaysMin}
+          >
             {(pole) => (
               <input
                 {...pole}
                 className="forma__vhod"
-                type="number"
-                min={0}
-                value={chernova.leadTimeDaysMin}
-                onChange={(sabitie) => postavi({ leadTimeDaysMin: Number(sabitie.target.value) })}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={poleta.leadTimeDaysMin}
+                onChange={(sabitie) => postavi({ leadTimeDaysMin: sabitie.target.value })}
               />
             )}
           </Pole>
 
-          <Pole id="m-srok-max" label="Срок, най-много">
+          <Pole id="m-leadTimeDaysMax" label="Срок, най-много" error={greshki.leadTimeDaysMax}>
             {(pole) => (
               <input
                 {...pole}
                 className="forma__vhod"
-                type="number"
-                min={0}
-                value={chernova.leadTimeDaysMax}
-                onChange={(sabitie) => postavi({ leadTimeDaysMax: Number(sabitie.target.value) })}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={poleta.leadTimeDaysMax}
+                onChange={(sabitie) => postavi({ leadTimeDaysMax: sabitie.target.value })}
               />
             )}
           </Pole>
         </div>
 
-        <Pole id="m-prevozvach" label="Превозвач" hint="„Еконт“, „Спиди“ или празно.">
-          {(pole) => (
-            <input
-              {...pole}
-              className="forma__vhod"
-              value={chernova.carrier ?? ''}
-              onChange={(sabitie) => postavi({ carrier: sabitie.target.value || null })}
-            />
-          )}
-        </Pole>
+        <div className="forma__dve">
+          <Pole
+            id="m-carrier"
+            label="Превозвач"
+            hint="С превозвач клиентът вижда само неговите офиси."
+            error={greshki.carrier}
+          >
+            {(pole) => (
+              <select
+                {...pole}
+                className="forma__vhod"
+                value={poleta.carrier}
+                onChange={(sabitie) => postavi({ carrier: sabitie.target.value })}
+              >
+                <option value="">Без превозвач</option>
+                {prevozvachi.map((ime) => (
+                  <option key={ime} value={ime}>
+                    {ime}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Pole>
+
+          <Pole
+            id="m-sortOrder"
+            label="Подредба"
+            hint={TEKST.podredbaPodskazka}
+            error={greshki.sortOrder}
+          >
+            {(pole) => (
+              <input
+                {...pole}
+                className="forma__vhod"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={poleta.sortOrder}
+                onChange={(sabitie) => postavi({ sortOrder: sabitie.target.value })}
+              />
+            )}
+          </Pole>
+        </div>
 
         <label className="forma__kutiyka">
           <input
+            id="m-requiresOffice"
             type="checkbox"
-            checked={chernova.requiresOffice}
+            checked={zadadenOfis ?? poleta.requiresOffice}
+            disabled={zadadenOfis !== null}
+            aria-describedby="m-requiresOffice-podskazka"
             onChange={(sabitie) => postavi({ requiresOffice: sabitie.target.checked })}
           />
           Иска избран офис
         </label>
+        <p className="forma__podskazka" id="m-requiresOffice-podskazka">
+          {zadadenOfis === true
+            ? `Кодът „${normaliziraiKod(poleta.code)}“ винаги иска офис: по него витрината предлага ${
+                normaliziraiKod(poleta.code) === 'locker' ? 'автомати' : 'гишета'
+              }.`
+            : zadadenOfis === false
+              ? 'Доставката до адрес не иска офис.'
+              : 'Методът с офис предлага гишета и автомати; с превозвач — само неговите.'}
+        </p>
+        {greshki.requiresOffice && <p className="forma__greshka">{greshki.requiresOffice}</p>}
 
         <label className="forma__kutiyka">
           <input
             type="checkbox"
-            checked={chernova.isActive}
+            checked={poleta.isActive}
             onChange={(sabitie) => postavi({ isActive: sabitie.target.checked })}
           />
           Включен
@@ -473,34 +760,32 @@ function MetodDialog({
           <button type="button" className="forma__but forma__but--tih" onClick={onOtkaz}>
             Откажи
           </button>
-          <button
-            type="button"
-            className="forma__but forma__but--glaven"
-            disabled={zapazva || chernova.code.trim() === '' || chernova.name.trim() === ''}
-            onClick={() => onZapis(chernova)}
-          >
+          <button type="submit" className="forma__but forma__but--glaven" disabled={zapazva}>
             {zapazva ? 'Записваме…' : 'Запази'}
           </button>
         </div>
-      </div>
+      </form>
     </dialog>
   );
 }
 
 function PlashtaneDialog({
-  metod,
+  nachin,
+  podredbaNaNov,
   zapazva,
+  otkaz,
   onZapis,
   onOtkaz,
 }: {
-  metod: PaymentMethod | null;
+  nachin: PaymentMethod | null;
+  podredbaNaNov: number;
   zapazva: boolean;
+  otkaz: unknown;
   onZapis: (telo: PaymentMethodInput) => void;
   onOtkaz: () => void;
 }) {
-  const [chernova, setChernova] = useState<PaymentMethodInput>(
-    metod === null ? PRAZNO_PLASHTANE : { ...metod },
-  );
+  const [poleta, setPoleta] = useState<PlashtaneVPoleta>(() => plashtaneVPoleta(nachin, podredbaNaNov));
+  const [pokazhi, setPokazhi] = useState(false);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -508,75 +793,132 @@ function PlashtaneDialog({
     dialogRef.current?.showModal();
   }, []);
 
-  function postavi(chast: Partial<PaymentMethodInput>) {
-    setChernova((predi) => ({ ...predi, ...chast }));
+  const zaklyuchenKod = nachin !== null && (VGRADENI_PLASHTANE as readonly string[]).includes(nachin.code);
+
+  const proverka = greshkiNaPlashtaneto(poleta);
+  const sarvar = otkazVDialoga(otkaz);
+
+  useEffect(() => {
+    if (otkaz !== null && otkaz !== undefined) {
+      fokusirai('p', REDAT_NA_PLASHTANETO, otkazVDialoga(otkaz).poPoleta);
+    }
+  }, [otkaz]);
+  const greshki: GreshkiNaPlashtaneto = { ...(pokazhi ? proverka : {}), ...sarvar.poPoleta };
+
+  function postavi(chast: Partial<PlashtaneVPoleta>) {
+    setPoleta((predi) => ({ ...predi, ...chast }));
+  }
+
+  function zapazi(sabitie: FormEvent) {
+    sabitie.preventDefault();
+
+    if (zapazva) {
+      return;
+    }
+
+    setPokazhi(true);
+
+    if (Object.keys(proverka).length > 0) {
+      fokusirai('p', REDAT_NA_PLASHTANETO, proverka);
+      return;
+    }
+
+    onZapis(plashtaneZaZapis(poleta));
   }
 
   return (
     <dialog
       className="taks-forma__dialog"
       ref={dialogRef}
-      onCancel={onOtkaz}
-      aria-label={metod === null ? 'Нов начин на плащане' : 'Промяна на начин'}
+      onCancel={(sabitie) => {
+        if (sabitie.target === sabitie.currentTarget) {
+          onOtkaz();
+        }
+      }}
+      aria-label={nachin === null ? 'Нов начин на плащане' : 'Промяна на начин'}
     >
-      <div>
-        <h2>{metod === null ? 'Нов начин на плащане' : chernova.name}</h2>
+      <form onSubmit={zapazi} noValidate>
+        <h2>{nachin === null ? 'Нов начин на плащане' : nachin.name}</h2>
 
-        <Pole id="p-kod" label="Код" required hint="cod, bank или card.">
-          {(pole) => (
-            <input
-              {...pole}
-              className="forma__vhod"
-              value={chernova.code}
-              onChange={(sabitie) => postavi({ code: sabitie.target.value })}
-            />
-          )}
-        </Pole>
-
-        <Pole id="p-ime" label="Име" required>
-          {(pole) => (
-            <input
-              {...pole}
-              className="forma__vhod"
-              value={chernova.name}
-              onChange={(sabitie) => postavi({ name: sabitie.target.value })}
-            />
-          )}
-        </Pole>
-
-        <Pole id="p-opisanie" label="Ред под името">
-          {(pole) => (
-            <input
-              {...pole}
-              className="forma__vhod"
-              value={chernova.description ?? ''}
-              onChange={(sabitie) => postavi({ description: sabitie.target.value || null })}
-            />
-          )}
-        </Pole>
+        {sarvar.obsht && (
+          <p className="taks-forma__problem" role="alert">
+            {sarvar.obsht}
+          </p>
+        )}
 
         <Pole
-          id="p-nadcenka"
-          label="Надценка (€)"
-          hint="Нула. Страницата обещава „без такси след този екран“ — всяко друго число нарушава обещанието."
+          id="p-code"
+          label="Код"
+          required
+          hint={
+            zaklyuchenKod
+              ? 'Кодът е заключен: по него работят правилата, доставчиците и писмата.'
+              : 'Латински букви, цифри и тирета. Вградените са cod, bank и card.'
+          }
+          error={greshki.code}
         >
           {(pole) => (
             <input
               {...pole}
               className="forma__vhod"
-              type="number"
-              min={0}
-              step="0.01"
-              value={chernova.surcharge}
-              onChange={(sabitie) => postavi({ surcharge: Number(sabitie.target.value) })}
+              value={poleta.code}
+              disabled={zaklyuchenKod}
+              maxLength={60}
+              onChange={(sabitie) => postavi({ code: sabitie.target.value })}
             />
           )}
         </Pole>
 
+        <Pole id="p-name" label="Име" required error={greshki.name}>
+          {(pole) => (
+            <input
+              {...pole}
+              className="forma__vhod"
+              value={poleta.name}
+              onChange={(sabitie) => postavi({ name: sabitie.target.value })}
+            />
+          )}
+        </Pole>
+
+        <Pole id="p-description" label="Ред под името" error={greshki.description}>
+          {(pole) => (
+            <input
+              {...pole}
+              className="forma__vhod"
+              value={poleta.description}
+              onChange={(sabitie) => postavi({ description: sabitie.target.value })}
+            />
+          )}
+        </Pole>
+
+        <Pole
+          id="p-sortOrder"
+          label="Подредба"
+          hint="По-малкото е по-напред. Първият възможен начин е избран по подразбиране за клиента."
+          error={greshki.sortOrder}
+        >
+          {(pole) => (
+            <input
+              {...pole}
+              className="forma__vhod"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={poleta.sortOrder}
+              onChange={(sabitie) => postavi({ sortOrder: sabitie.target.value })}
+            />
+          )}
+        </Pole>
+
+        <p className="forma__podskazka">
+          Начинът на плащане е без надценка: страницата обещава „без такси след
+          този екран“.
+        </p>
+
         <label className="forma__kutiyka">
           <input
             type="checkbox"
-            checked={chernova.isActive}
+            checked={poleta.isActive}
             onChange={(sabitie) => postavi({ isActive: sabitie.target.checked })}
           />
           Включен
@@ -586,16 +928,11 @@ function PlashtaneDialog({
           <button type="button" className="forma__but forma__but--tih" onClick={onOtkaz}>
             Откажи
           </button>
-          <button
-            type="button"
-            className="forma__but forma__but--glaven"
-            disabled={zapazva || chernova.code.trim() === '' || chernova.name.trim() === ''}
-            onClick={() => onZapis(chernova)}
-          >
+          <button type="submit" className="forma__but forma__but--glaven" disabled={zapazva}>
             {zapazva ? 'Записваме…' : 'Запази'}
           </button>
         </div>
-      </div>
+      </form>
     </dialog>
   );
 }

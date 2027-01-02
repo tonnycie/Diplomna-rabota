@@ -67,15 +67,12 @@ export function Rezyume({
   const vazhi = kupon?.applies === true;
 
   // Числата идват от сървъра: с купон — от проверката му, без купон — от
-  // количката плюс метода. Събирането е единствената сметка на екрана, и то
-  // по стойности, които сървърът вече е дал — включително в лева. Курсът НЕ
-  // се прилага тук: две закръгляния на две места се разминават с една
-  // стотинка и клиентът вижда различна сума в количката и в плащането.
+  // метода, който носи готовата обща сума и левовете ѝ (Р246). В браузъра не
+  // остава събиране: сборът от закръглените левове на двете части се
+  // разминаваше със стотинка с поръчката (Н11).
   const dostavka = vazhi ? kupon!.shippingCost : metod?.price ?? 0;
-  const obshto = vazhi ? kupon!.total : kolichka.subtotal + dostavka;
-  const obshtoLeva = vazhi
-    ? kupon!.totalLeva
-    : kolichka.subtotalLeva + (metod?.priceLeva ?? 0);
+  const obshto = vazhi ? kupon!.total : metod?.total ?? kolichka.subtotal;
+  const obshtoLeva = vazhi ? kupon!.totalLeva : metod?.totalLeva ?? kolichka.subtotalLeva;
 
   return (
     <aside className="por-rez" aria-label="Резюме на поръчката">

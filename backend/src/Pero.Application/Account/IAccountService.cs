@@ -26,6 +26,25 @@ public interface IAccountService
         UpdateProfileRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Смяна на потребителското име — само върху себе си (решение 5):
+    /// `userId` идва от токена, друг профил няма как да бъде посочен.
+    /// Името не пътува в claims, затова сесиите остават.
+    /// </summary>
+    Task<Result<AccountProfile>> ChangeUsernameAsync(
+        Guid userId,
+        ChangeUsernameRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Снимката на профила (решение 15). Null маха снимката. Контролерът я
+    /// пази с политика „служител“ — качване от витрината не влиза сега.
+    /// </summary>
+    Task<Result<AccountProfile>> SetAvatarAsync(
+        Guid userId,
+        ChangeAvatarRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<Result<IReadOnlyList<CustomerAddressItem>>> AddressesAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

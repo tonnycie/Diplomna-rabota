@@ -39,6 +39,12 @@ public sealed class RateLimitOptions
     /// петте — затова не са три.
     /// </summary>
     public RateLimitRule Register { get; set; } = new() { PermitLimit = 5, WindowMinutes = 60 };
+
+    /// <summary>
+    /// Пет коментара на десет минути по адрес (задача „Блог“, 6.1): всеки чака
+    /// преглед от човек, тоест всеки излишен е работа за някого.
+    /// </summary>
+    public RateLimitRule Comment { get; set; } = new() { PermitLimit = 5, WindowMinutes = 10 };
 }
 
 /// <summary>Колко заявки за колко време.</summary>

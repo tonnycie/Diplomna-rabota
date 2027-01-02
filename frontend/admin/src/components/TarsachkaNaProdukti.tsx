@@ -202,6 +202,108 @@ function PopapZaIzbor({
   );
 }
 
+interface PopapZaAnalizaProps {
+  /** „Един продукт“: клик избира и затваря. „Сравнение“: клик добавя, попъпът остава. */
+  mnogo: boolean;
+  /** Вече избраните — при „Сравнение“ стоят с „Добавено“. */
+  izbrani: readonly string[];
+  /** Таванът при „Сравнение“; стигнат ли е, другите редове чакат. */
+  maks: number;
+  onPick: (produkt: ProductListItem) => void;
+  /** „Зареди всички резултати“: анализът за всички съвпадения. */
+  onLoadAll?: (duma: string) => void;
+  onClose: () => void;
+  /**
+   * „Анализи → Вариации“ (задача „Анализи → четири справки“, 6.2): само
+   * продуктите в група и своите заглавия. Без него — „Продукти“, както досега.
+   */
+  variacii?: boolean;
+}
+
+/**
+ * Режимът на „Анализи“ (задача „Анализи“, Етап 6): същият попъп със снимки.
+ * „Един продукт“ избира и затваря; „Сравнение“ трупа до `maks` продукта и
+ * остава отворен, като избора в „Свързани продукти“ (Р215).
+ */
+export function PopapZaAnaliza({ mnogo, izbrani, maks, onPick, onLoadAll, onClose, variacii = false }: PopapZaAnalizaProps) {
+  const stignat = izbrani.length >= maks;
+  const zaglavie = variacii
+    ? mnogo ? `Сравнение: избери от 2 до ${maks} вариации` : 'Анализ на един модел'
+    : mnogo ? `Сравнение: избери от 2 до ${maks} продукта` : 'Анализ на един продукт';
+
+  return (
+    <Popap
+      title={zaglavie}
+      showTitle
+      sort="name"
+      desc={false}
+      samoSVariacii={variacii}
+      onClose={onClose}
+      note={mnogo && izbrani.length > 0 ? `Избрани: ${izbrani.length} от ${maks}.` : undefined}
+      renderRow={(red) => {
+        const zaet = izbrani.includes(red.id);
+        const chaka = mnogo && !zaet && stignat;
+
+        return (
+          // `aria-disabled`, не `disabled`: фокусът остава на реда.
+          <button
+            type="button"
+            className="tars-prod__red"
+            aria-disabled={zaet || chaka || undefined}
+            onClick={(sabitie) => {
+              if (zaet || chaka) {
+                return;
+              }
+
+              onPick(red);
+
+              if (!mnogo) {
+                sabitie.currentTarget.closest('dialog')?.close();
+              }
+            }}
+          >
+            <Red red={red} taken={mnogo && zaet} />
+          </button>
+        );
+      }}
+      loadAll={onLoadAll}
+    />
+  );
+}
+
+interface PopapZaVmakvaneProps {
+  onPick: (produkt: ProductListItem) => void;
+  onClose: () => void;
+}
+
+/**
+ * Блокът „Продукт“ в статията (задача „Блог“, 3.2): търсене по име, клик избира
+ * един продукт и затваря. Цената и видимостта после се четат от продукта.
+ */
+export function PopapZaVmakvane({ onPick, onClose }: PopapZaVmakvaneProps) {
+  return (
+    <Popap
+      title="Вмъкни продукт"
+      showTitle
+      sort="name"
+      desc={false}
+      onClose={onClose}
+      renderRow={(red) => (
+        <button
+          type="button"
+          className="tars-prod__red"
+          onClick={(sabitie) => {
+            onPick(red);
+            sabitie.currentTarget.closest('dialog')?.close();
+          }}
+        >
+          <Red red={red} />
+        </button>
+      )}
+    />
+  );
+}
+
 interface PopapProps {
   title: string;
   /** Заглавието се и вижда: при избор трябва да се знае към кой от списъците. */
@@ -215,6 +317,8 @@ interface PopapProps {
   renderRow: (red: ProductListItem) => ReactNode;
   /** „Зареди всички резултати“. Без него бутонът го няма и Enter не прави нищо. */
   loadAll?: (duma: string) => void;
+  /** Само продуктите в група вариации (`hasVariations`). */
+  samoSVariacii?: boolean;
 }
 
 /** Общото за двата режима: полето, търсенето и списъкът. */
@@ -228,6 +332,7 @@ function Popap({
   note,
   renderRow,
   loadAll,
+  samoSVariacii = false,
 }: PopapProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const poleRef = useRef<HTMLInputElement>(null);
@@ -245,7 +350,9 @@ function Popap({
   // Във всички продукти без кошчето, без филтрите на таблицата: забравен
   // филтър не бива да скрива съществуващ продукт (Р175).
   const nameren = useQuery({
-    queryKey: ['produkti', 'tarsachka', otlozhena, sort, desc],
+    queryKey: samoSVariacii
+      ? ['produkti', 'tarsachka', otlozhena, sort, desc, 'variacii']
+      : ['produkti', 'tarsachka', otlozhena, sort, desc],
     queryFn: () =>
       tarsiProdukti({
         search: otlozhena,
@@ -260,6 +367,7 @@ function Popap({
         desc,
         page: 1,
         pageSize: NAY_MNOGO_REZULTATI,
+        hasVariations: samoSVariacii || undefined,
       }),
     enabled: otlozhena.length >= NAY_MALKO_ZNACI,
   });

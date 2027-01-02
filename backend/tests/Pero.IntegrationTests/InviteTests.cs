@@ -186,8 +186,10 @@ public class InviteTests
 
         using var otgovor = await IzprateiSazdavaneAsync(klient, sesiya, NovImeyl(), "Boss");
 
+        // Кодът вече е на услугата, не на валидатора: ролите са редове в
+        // базата (решение 8) и само тя знае кои съществуват.
         Assert.Equal(HttpStatusCode.BadRequest, otgovor.StatusCode);
-        Assert.Equal("validation_failed", (await otgovor.ProblemAsync())?.Code);
+        Assert.Equal("users.unknown_role", (await otgovor.ProblemAsync())?.Code);
     }
 
     [Theory]

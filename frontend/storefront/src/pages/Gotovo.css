@@ -330,3 +330,19 @@
     padding: 16px;
   }
 }
+
+/* Отметките на регистрацията след поръчка (задача „Потребители“, Р237). */
+.got__profil-otmetka {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.got__profil-otmetka input {
+  flex: 0 0 auto;
+  translate: 0 1px;
+}

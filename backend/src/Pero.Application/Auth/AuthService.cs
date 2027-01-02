@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Pero.Application.Common.Interfaces;
 using Pero.Application.Carts;
@@ -58,7 +58,7 @@ public class AuthService : IAuthService
         Guid? guestCartId = null,
         CancellationToken cancellationToken = default)
     {
-        var user = await _userManager.FindByEmailAsync(request.Email);
+        var user = await NameriPoImeIliImeylAsync(request.Email);
 
         // Едно и също съобщение за непознат имейл и за грешна парола. Иначе
         // формата за вход се превръща в справочник кои имейли съществуват.
@@ -134,12 +134,22 @@ public class AuthService : IAuthService
             userEmail: user.Email);
 
         // IssueAsync прави SaveChangesAsync — записът влиза с него.
-        var izdaden = await IssueAsync(user, ip, cancellationToken);
+        var izdaden = await IssueAsync(user, ip, cancellationToken, persistent: request.RememberMe);
 
         await SliyKolichkataAsync(guestCartId, user.Id, cancellationToken);
 
         return Result<AuthResult>.Success(izdaden);
     }
+
+    /// <summary>
+    /// Стойност с @ се търси по имейл, останалото — по потребителско име
+    /// (решение 5). Потребителско име не може да съдържа @, значи двете
+    /// множества не се застъпват и редът на проверките няма значение.
+    /// </summary>
+    private async Task<AppUser?> NameriPoImeIliImeylAsync(string identifikator) =>
+        identifikator.Contains('@')
+            ? await _userManager.FindByEmailAsync(identifikator)
+            : await _userManager.FindByNameAsync(identifikator);
 
     public async Task<Result<AuthResult>> RefreshAsync(
         string? refreshToken,
@@ -306,7 +316,7 @@ public class AuthService : IAuthService
         await RevokeAllForUserAsync(user.Id, sega, cancellationToken, tekushtHash);
 
         var pismo = EmailTemplates.PasswordChanged(sega, null);
-        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         _audit.Add(
             AuditActions.PasswordChanged,
@@ -324,7 +334,9 @@ public class AuthService : IAuthService
         ForgotPasswordRequest request,
         CancellationToken cancellationToken = default)
     {
-        var user = await _userManager.FindByEmailAsync(request.Email);
+        // Приема и потребителско име (решение 14); писмото винаги отива на
+        // имейла на профила.
+        var user = await NameriPoImeIliImeylAsync(request.Email);
 
         // Непознат или изключен профил: записва се в дневника, но отговорът е
         // същият. Иначе формата става справочник кои имейли съществуват.
@@ -352,7 +364,7 @@ public class AuthService : IAuthService
             vrazka,
             SecurityDefaults.PasswordResetTokenLifespan);
 
-        _emails.Enqueue(user.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         _audit.Add(
             AuditActions.PasswordResetRequested,
@@ -483,7 +495,7 @@ public class AuthService : IAuthService
         await RevokeAllForUserAsync(user.Id, sega, cancellationToken);
 
         var pismo = EmailTemplates.PasswordChanged(sega, null);
-        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         _audit.Add(
             AuditActions.PasswordReset,
@@ -548,6 +560,18 @@ public class AuthService : IAuthService
         CancellationToken cancellationToken = default)
     {
         var imeyl = request.Email.Trim();
+
+        // Заетото потребителско име е ПОЛЕВА грешка, нарочно различна от
+        // неутралния отказ за зает имейл: без нея формата е неизползваема
+        // (човекът няма как да познае кое име е свободно), а имената, за
+        // разлика от имейлите, и без това са публични — списъкът ги показва.
+        if (await _userManager.FindByNameAsync(request.Username) is not null)
+        {
+            return Result<AuthResult>.Failure(
+                "auth.username_taken",
+                "Потребителското име е заето. Избери друго.");
+        }
+
         var zaet = await _userManager.FindByEmailAsync(imeyl);
 
         // Зает имейл НЕ се казва на непознат (критерий 2): формата за
@@ -576,12 +600,17 @@ public class AuthService : IAuthService
         var user = new AppUser
         {
             Id = Guid.CreateVersion7(),
-            UserName = imeyl,
+            UserName = request.Username.Trim(),
             Email = imeyl,
             FirstName = Podrjazan(request.FirstName),
             LastName = Podrjazan(request.LastName),
             CreatedAt = sega,
             IsActive = true,
+
+            // Съгласията се записват с часа на регистрацията (решение 10).
+            TermsAcceptedAt = sega,
+            PrivacyAcceptedAt = sega,
+            NewsletterSubscribed = request.Newsletter,
         };
 
         var sazdaden = await _userManager.CreateAsync(user, request.Password);
@@ -785,7 +814,7 @@ public class AuthService : IAuthService
             vrazka,
             SecurityDefaults.EmailConfirmationTokenLifespan);
 
-        _emails.Enqueue(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody);
+        await _emails.EnqueueAsync(user.Email!, pismo.Kind, pismo.Subject, pismo.HtmlBody, pismo.TextBody, cancellationToken);
 
         user.EmailConfirmationSentAt = sega;
 
@@ -893,12 +922,18 @@ public class AuthService : IAuthService
         AppUser user,
         string? ip,
         CancellationToken cancellationToken,
-        RefreshToken? replacing = null)
+        RefreshToken? replacing = null,
+        bool persistent = true)
     {
         var roles = await _userManager.GetRolesAsync(user);
         var access = _tokens.CreateAccessToken(user.Id, user.Email ?? string.Empty, roles);
         var refresh = _tokens.CreateRefreshToken();
         var now = _clock.Now;
+
+        // Изборът „Запомни ме“ пътува по веригата от токени (решение 13):
+        // ротацията при /api/auth/refresh наследява стойността от стария,
+        // иначе първото подновяване би направило сесийната бисквитка постоянна.
+        var zapomni = replacing?.Persistent ?? persistent;
 
         _context.RefreshTokens.Add(new RefreshToken
         {
@@ -907,6 +942,7 @@ public class AuthService : IAuthService
             ExpiresAt = refresh.ExpiresAt,
             CreatedAt = now,
             CreatedByIp = ip,
+            Persistent = zapomni,
         });
 
         if (replacing is not null)
@@ -924,6 +960,7 @@ public class AuthService : IAuthService
             access.ExpiresAt,
             refresh.Token,
             refresh.ExpiresAt,
+            zapomni,
             Map(user, roles));
     }
 
@@ -952,5 +989,11 @@ public class AuthService : IAuthService
     }
 
     private static UserDto Map(AppUser user, IList<string> roles) =>
-        new(user.Id, user.Email ?? string.Empty, user.FirstName, user.LastName, [.. roles]);
+        new(
+            user.Id,
+            user.Email ?? string.Empty,
+            user.UserName ?? string.Empty,
+            user.FirstName,
+            user.LastName,
+            [.. roles]);
 }

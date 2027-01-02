@@ -16,7 +16,10 @@ public record BundleListItem(
     string Status,
     DateTimeOffset CreatedAt,
 
-    // „Продукти, съдържащи този бъндъл“ — закачанията.
+    // Основният процент — колоната „Намаление“ (И2).
+    int PrimaryDiscountPercent,
+
+    // „Закачен към“ — закачанията: продуктите, показващи този бъндъл.
     IReadOnlyList<BundleProductRef> Containing,
 
     // „Бъндълът включва“ — съставът.

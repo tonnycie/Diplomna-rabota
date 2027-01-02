@@ -7,12 +7,12 @@ import { Vrazka } from '../navigaciya';
 import './Profil.css';
 
 /**
- * Забравена парола (Етап 9). Крайната точка съществува от Етап 1; дотук нямаше
- * къде да се покаже на клиент.
+ * Изгубена парола (решение 14): полето приема потребителско име ИЛИ имейл —
+ * писмото винаги отива на имейла на профила.
  *
- * Отговорът е ЕДИН и същ, независимо дали имейлът съществува — така е от
+ * Отговорът е ЕДИН и същ, независимо дали профилът съществува — така е от
  * Етап 1 и екранът не бива да го разваля: съобщението казва „ако имаме такъв
- * имейл“, а не „изпратихме ви писмо“.
+ * профил“, а не „изпратихме ви писмо“.
  */
 export function ZabravenaParolaPage({ adres }: { adres: Adres }) {
   const [imeyl, setImeyl] = useState('');
@@ -38,10 +38,12 @@ export function ZabravenaParolaPage({ adres }: { adres: Adres }) {
 
   return (
     <main className="wrap pf-wrap" id="sadarzhanie">
-      <Karta zaglavie="Забравена парола">
+      <Karta zaglavie="Изгубена парола">
         {gotovo ? (
           <>
-            <Uspeh tekst={`Ако имаме профил с ${imeyl}, изпратихме връзка за нова парола.`} />
+            <Uspeh
+              tekst={`Ако имаме профил с „${imeyl}“, изпратихме връзка за нова парола на имейла му.`}
+            />
             <p className="pf-uvod">
               Връзката важи един час. Ако не си получил писмо, провери и папката със спам.
             </p>
@@ -53,19 +55,16 @@ export function ZabravenaParolaPage({ adres }: { adres: Adres }) {
           </>
         ) : (
           <>
-            <p className="pf-uvod">
-              Напиши имейла си и ще ти изпратим връзка за нова парола.
-            </p>
+            <p className="pf-uvod">Въведете вашето потребителско име или имейл адрес.</p>
 
             <Greshka tekst={greshka} />
 
             <form onSubmit={izprati} noValidate>
               <Pole
-                etiket="Имейл"
+                etiket="Потребителско име или имейл адрес"
                 stoynost={imeyl}
                 promeni={setImeyl}
-                vid="email"
-                avtomatichno="email"
+                avtomatichno="username"
                 zadalzhitelno
               />
 

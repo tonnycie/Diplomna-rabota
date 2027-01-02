@@ -9,11 +9,17 @@ import { apiDelete, apiGet, apiPost, apiPut } from './client';
 
 export interface Profil {
   email: string;
+  /** Истинското потребителско име (задача „Потребители“, решение 5). */
+  username: string;
   firstName: string | null;
   lastName: string | null;
   phone: string | null;
   emailConfirmed: boolean;
   canResendConfirmation: boolean;
+  /** Null значи „няма запис“ — профил отпреди съгласията. */
+  termsAcceptedAt: string | null;
+  privacyAcceptedAt: string | null;
+  newsletterSubscribed: boolean;
   createdAt: string;
 }
 
@@ -65,6 +71,7 @@ export interface AdresVhod {
 export interface Potrebitel {
   id: string;
   email: string;
+  username: string;
   firstName: string | null;
   lastName: string | null;
   roles: string[];
@@ -76,15 +83,31 @@ export interface VhodOtgovor {
   user: Potrebitel;
 }
 
-export const vhod = (email: string, password: string) =>
-  apiPost<VhodOtgovor>('/api/auth/login', { email, password });
+/**
+ * Вход (решение 5 и 13): полето приема потребителско име ИЛИ имейл — казва
+ * го знакът @; `zapomni` решава дали бисквитката е постоянна, или сесийна.
+ */
+export const vhod = (identifikator: string, password: string, zapomni: boolean) =>
+  apiPost<VhodOtgovor>('/api/auth/login', {
+    email: identifikator,
+    password,
+    rememberMe: zapomni,
+  });
 
-export const registraciya = (
-  email: string,
-  password: string,
-  firstName: string | null,
-  lastName: string | null,
-) => apiPost<VhodOtgovor>('/api/auth/register', { email, password, firstName, lastName });
+/** Регистрацията (решение 10): всичко е задължително освен бюлетина. */
+export interface RegistraciyaVhod {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  username: string;
+  acceptTerms: boolean;
+  acceptPrivacy: boolean;
+  newsletter: boolean;
+}
+
+export const registraciya = (vhodno: RegistraciyaVhod) =>
+  apiPost<VhodOtgovor>('/api/auth/register', vhodno);
 
 export const izhod = () => apiPost<void>('/api/auth/logout');
 
@@ -111,7 +134,21 @@ export const zapishiProfil = (
   firstName: string | null,
   lastName: string | null,
   phone: string | null,
-) => apiPut<Profil>('/api/account/profile', { firstName, lastName, phone });
+  newsletterSubscribed: boolean | null = null,
+) => apiPut<Profil>('/api/account/profile', {
+  firstName,
+  lastName,
+  phone,
+  // Null значи „без промяна“ — сървърът не пипа бюлетина.
+  newsletterSubscribed,
+});
+
+/**
+ * Смяна на потребителското име (решение 5): пътят работи само върху себе си
+ * — ид-то идва от токена. Името не пътува в токена и сесиите остават.
+ */
+export const smeniPotrebitelskoIme = (username: string) =>
+  apiPut<Profil>('/api/account/username', { username });
 
 export const chetiAdresi = () => apiGet<Adres[]>('/api/account/addresses');
 

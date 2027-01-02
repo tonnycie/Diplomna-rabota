@@ -25,7 +25,10 @@ export interface BundleListItem {
   status: string;
   createdAt: string;
 
-  /** „Продукти, съдържащи този бъндъл“ — закачанията. */
+  /** Основният процент — колоната „Намаление“. */
+  primaryDiscountPercent: number;
+
+  /** „Закачен към“ — закачанията. */
   containing: BundleProductRef[];
 
   /** „Бъндълът включва“ — съставът, в реда на състава. */

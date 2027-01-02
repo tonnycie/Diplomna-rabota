@@ -32,8 +32,20 @@ export function imaStranicaVMagazina(sastoyanie: string): boolean {
   return sastoyanie === 'Draft' || sastoyanie === 'Published';
 }
 
+/**
+ * Статията в блога (задача „Блог“). Като при продукта, страница има само
+ * публикуваната и черновата (с `noindex`): `imaStranicaVMagazina` важи и тук.
+ */
+export function kamStatiya(slug: string): string {
+  return `${OSNOVA}/blog/${slug}`;
+}
+
 export function kamKategoriya(slug: string): string {
   return `${OSNOVA}/kategoriya/${slug}`;
+}
+
+export function kamMarka(slug: string): string {
+  return `${OSNOVA}/marka/${slug}`;
 }
 
 /**

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pero.Domain.Audit;
+using Pero.Domain.Blog;
 using Pero.Domain.Email;
 using Pero.Domain.Identity;
 using Pero.Domain.Carts;
@@ -34,11 +35,24 @@ public interface IPeroDbContext
 
     DbSet<RefreshToken> RefreshTokens { get; }
 
+    /// <summary>
+    /// Правата на ролите (задача „Потребители“, решение 8): кой ред роля коя
+    /// политика удовлетворява. Чете се от проверката на политиките (с кеш) и
+    /// от екрана „Роли“.
+    /// </summary>
+    DbSet<RolePolicy> RolePolicies { get; }
+
     DbSet<SiteSetting> SiteSettings { get; }
 
     DbSet<AuditLog> AuditLogs { get; }
 
     DbSet<OutboxEmail> EmailOutbox { get; }
+
+    /// <summary>
+    /// Включено ли е писмо от даден вид (Етап „Поръчки“). Липсващ ред значи
+    /// „включено“; видовете `user.*` не минават оттук.
+    /// </summary>
+    DbSet<EmailSetting> EmailSettings { get; }
 
     DbSet<MediaAsset> MediaAssets { get; }
 
@@ -57,6 +71,9 @@ public interface IPeroDbContext
 
     DbSet<Brand> Brands { get; }
 
+    /// <summary>ЧЗВ редовете на марките, в реда на показване.</summary>
+    DbSet<BrandFaq> BrandFaqs { get; }
+
     DbSet<ProductSeries> ProductSeries { get; }
 
     DbSet<Tag> Tags { get; }
@@ -72,6 +89,9 @@ public interface IPeroDbContext
 
     /// <summary>Кои атрибути са филтри в коя категория и в какъв ред.</summary>
     DbSet<CategoryAttribute> CategoryAttributes { get; }
+
+    /// <summary>ЧЗВ редовете на категориите, в реда на показване.</summary>
+    DbSet<CategoryFaq> CategoryFaqs { get; }
 
     /// <summary>
     /// Пренасочванията. Пълни се от Етап 3, чете се от Етап 7 — всяка
@@ -206,6 +226,21 @@ public interface IPeroDbContext
     DbSet<Feed> Feeds { get; }
 
     DbSet<FeedFetchLog> FeedFetchLogs { get; }
+
+    /// <summary>Публикациите в блога (задача „Блог“).</summary>
+    DbSet<BlogPost> BlogPosts { get; }
+
+    /// <summary>Категориите на блога — отделни от продуктовите (решение 3).</summary>
+    DbSet<BlogCategory> BlogCategories { get; }
+
+    DbSet<BlogTag> BlogTags { get; }
+
+    DbSet<BlogPostCategory> BlogPostCategories { get; }
+
+    DbSet<BlogPostTag> BlogPostTags { get; }
+
+    /// <summary>Коментарите под статиите. Не са в автоматичния дневник (1.1).</summary>
+    DbSet<BlogComment> BlogComments { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

@@ -4,19 +4,42 @@ namespace Pero.Application.Orders;
 /// <param name="Status">Едно от `OrderStatus`; празно значи всички.</param>
 /// <param name="PaymentState">Едно от `PaymentStatus`; празно значи всички.</param>
 /// <param name="ShippingCode">Методът на доставка, по код.</param>
+/// <param name="Email">ТОЧЕН имейл — филтърът „Клиент“ (хваща и гости).</param>
+/// <param name="Trashed">Истина показва САМО кошчето; лъжа го изключва (Р232).</param>
 /// <param name="Ot">Начало на периода по дата на поръчката (включително).</param>
 /// <param name="Do">Край на периода (включително — денят се брои цял).</param>
+/// <param name="Sort">
+/// `createdAt` (подразбиране) или `total`. Невалидна стойност значи
+/// подразбирането, не грешка: подредбата е удобство, а не договор.
+/// </param>
+/// <param name="Desc">Посоката. Подразбирането е най-новите най-отгоре.</param>
 public record OrderAdminFilters(
     string? Tarsene,
     string? Status,
     string? PaymentState,
     string? ShippingCode,
+    string? Email,
+    bool Trashed,
     DateOnly? Ot,
     DateOnly? Do,
+    string? Sort,
+    bool Desc,
     int Page,
     int PageSize);
 
+/// <summary>Полетата, по които списъкът умее да се подрежда.</summary>
+public static class OrderSortFields
+{
+    public const string CreatedAt = "createdAt";
+
+    public const string Total = "total";
+}
+
 /// <param name="Items">Броят РЕДОВЕ, не бройките — колоната в списъка е „позиции“.</param>
+/// <param name="CustomerOrdersCount">
+/// Броят поръчки на СЪЩИЯ имейл, без „Отказана“ и без кошчето (Р234).
+/// Екранът го превръща в категория: „редовен · 7“.
+/// </param>
 public record OrderAdminRow(
     Guid Id,
     string Number,
@@ -30,7 +53,31 @@ public record OrderAdminRow(
     string PaymentName,
     decimal Total,
     int Items,
-    string? TrackingNumber);
+    string? TrackingNumber,
+    string? City,
+    string? Street,
+    string? PostalCode,
+    string? OfficeLabel,
+    int CustomerOrdersCount,
+    bool Trashed);
+
+/// <summary>
+/// Броячите на табовете (Р232). `All` е всичко БЕЗ кошчето — както при
+/// продуктите: „Всички (300)“ трябва да отваря точно триста реда.
+/// </summary>
+public record OrderAdminCounts(
+    int All,
+    int New,
+    int Accepted,
+    int Shipped,
+    int Delivered,
+    int Cancelled,
+    int Returned,
+    int Trashed);
+
+/// <summary>Ред от попъпа „Клиент“: DISTINCT по имейл от самите поръчки.</summary>
+/// <param name="Orders">По правилото на „Купувал“: без „Отказана“, без кошчето.</param>
+public record OrderCustomerRow(string Name, string Email, int Orders);
 
 public record OrderAdminPage(
     IReadOnlyList<OrderAdminRow> Items,
@@ -151,6 +198,30 @@ public record OrderStockEntry(
 /// историята.
 /// </param>
 public record ChangeOrderStatusRequest(string Status, string? Note);
+
+// --- Масовите действия (Етап 2) ----------------------------------------------
+
+/// <param name="Ids">От 1 до 200 ид-та — колкото е и най-дългата страница.</param>
+public record BulkOrderIdsRequest(IReadOnlyList<Guid> Ids);
+
+/// <param name="Note">
+/// ЕДНА причина за всички — масовият отказ я иска веднъж и тя влиза във
+/// всяко писмо и всеки ред от историята.
+/// </param>
+public record BulkOrderStatusRequest(IReadOnlyList<Guid> Ids, string Status, string? Note);
+
+/// <param name="Number">Номерът, за да се изпише „№…, причина“ без второ четене.</param>
+/// <param name="Reason">ЧОВЕШКАТА причина — от `OrderWorkflow`/`Prichina`.</param>
+public record BulkOrderSkipped(Guid Id, string Number, string Reason);
+
+/// <summary>
+/// Частичният резултат на масово действие: винаги 200 при валидна заявка,
+/// а отделните откази са в `Skipped` с причина. Смесен пакет, който пада
+/// целият заради една поръчка, кара човека да отмята наново по една.
+/// </summary>
+public record BulkOrderResult(
+    IReadOnlyList<Guid> Succeeded,
+    IReadOnlyList<BulkOrderSkipped> Skipped);
 
 public record ChangePaymentStateRequest(string PaymentState, string? Note);
 

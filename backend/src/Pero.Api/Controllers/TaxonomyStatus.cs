@@ -14,6 +14,8 @@ internal static class TaxonomyStatus
     public static int Of(string? code) => code switch
     {
         "category.not_found" => StatusCodes.Status404NotFound,
+        "blog_comment.not_found" => StatusCodes.Status404NotFound,
+        "blog_comment.reply_invalid" => StatusCodes.Status409Conflict,
         "brand.not_found" => StatusCodes.Status404NotFound,
         "series.not_found" => StatusCodes.Status404NotFound,
         "tag.not_found" => StatusCodes.Status404NotFound,
@@ -36,6 +38,9 @@ internal static class TaxonomyStatus
         "category.cycle" => StatusCodes.Status409Conflict,
         "brand.has_series" => StatusCodes.Status409Conflict,
         "brand.has_products" => StatusCodes.Status409Conflict,
+        "brand.has_children" => StatusCodes.Status409Conflict,
+        "brand.cycle" => StatusCodes.Status409Conflict,
+        "brand.depth_limit" => StatusCodes.Status409Conflict,
         "series.has_products" => StatusCodes.Status409Conflict,
         "taxonomy.slug_taken" => StatusCodes.Status409Conflict,
         "attribute.has_products" => StatusCodes.Status409Conflict,
@@ -53,6 +58,18 @@ internal static class TaxonomyStatus
         "product.image_in_use" => StatusCodes.Status409Conflict,
         "product.trashed" => StatusCodes.Status409Conflict,
         "product.not_trashed" => StatusCodes.Status409Conflict,
+
+        // Блогът (задача „Блог“, 2.1–2.2). Непозната категория или етикет в
+        // тялото на публикацията са стойности, не ресурсът на адреса — 400.
+        "blog_post.not_found" => StatusCodes.Status404NotFound,
+        "blog_category.not_found" => StatusCodes.Status404NotFound,
+        "blog_tag.not_found" => StatusCodes.Status404NotFound,
+        "blog_post.trashed" => StatusCodes.Status409Conflict,
+        "blog_post.slug_taken" => StatusCodes.Status409Conflict,
+        "blog_category.slug_taken" => StatusCodes.Status409Conflict,
+        "blog_tag.slug_taken" => StatusCodes.Status409Conflict,
+        "blog_category.cycle" => StatusCodes.Status409Conflict,
+        "blog_category.depth_limit" => StatusCodes.Status409Conflict,
 
         // „media.not_found“ нарочно остава 400: не липсва ресурсът на този
         // адрес, а стойност в тялото сочи към снимка, която я няма.

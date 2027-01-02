@@ -58,9 +58,9 @@ public class ReportPeriodTests
     [Theory]
     [InlineData(1, true)]
     [InlineData(30, true)]
-    [InlineData(400, true)]
+    [InlineData(3660, true)]
     [InlineData(0, false)]
-    [InlineData(401, false)]
+    [InlineData(3661, false)]
     public void Poznatiyat_broy_dni_se_kazva(int dni, bool poznat)
     {
         Assert.Equal(poznat, ReportPeriod.PoznatBroyDni(dni));

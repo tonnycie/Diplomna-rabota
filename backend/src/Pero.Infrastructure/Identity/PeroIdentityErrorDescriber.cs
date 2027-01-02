@@ -77,6 +77,18 @@ public class PeroIdentityErrorDescriber : IdentityErrorDescriber
         Description = "Вече има потребител с това име.",
     };
 
+    public override IdentityError DuplicateRoleName(string role) => new()
+    {
+        Code = nameof(DuplicateRoleName),
+        Description = $"Вече има роля „{role}“.",
+    };
+
+    public override IdentityError InvalidRoleName(string? role) => new()
+    {
+        Code = nameof(InvalidRoleName),
+        Description = "Името на ролята не е валидно.",
+    };
+
     public override IdentityError UserAlreadyHasPassword() => new()
     {
         Code = nameof(UserAlreadyHasPassword),

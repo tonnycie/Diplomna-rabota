@@ -42,18 +42,19 @@ public class UserQueryValidatorTests
             Assert.True(_validator.Validate(new UserQuery { Role = rolya }).IsValid));
     }
 
+    /// <summary>
+    /// Ролите са редове в базата (решение 8) и валидаторът не държи списък:
+    /// всяка стойност минава, а непознатата просто дава празен списък.
+    /// Филтърът в панела идва от броячите, които пращат само съществуващи.
+    /// </summary>
     [Theory]
     [InlineData("Boss")]
     [InlineData("администратор")]
-    public void Nepoznata_rolya_vav_filtara_ne_minava(string rolya)
+    public void Vsyaka_rolya_vav_filtara_minava(string rolya)
     {
-        // Непознатата роля би върнала празен списък и това изглежда като
-        // „няма такива потребители“, а не като сгрешен филтър.
-        // Сравнението е по точен низ: „администратор“ с малка буква не е
-        // ролята „Администратор“.
         var rezultat = _validator.Validate(new UserQuery { Role = rolya });
 
-        Assert.Contains(rezultat.Errors, g => g.PropertyName == nameof(UserQuery.Role));
+        Assert.True(rezultat.IsValid);
     }
 
     [Fact]
@@ -107,12 +108,14 @@ public class CreateUserRequestValidatorTests
         Assert.Contains(rezultat.Errors, g => g.PropertyName == nameof(CreateUserRequest.Role));
     }
 
+    /// <summary>
+    /// Дали ролята съществува, казва базата — проверката е в UserService
+    /// (решение 8). Валидаторът пази само празното.
+    /// </summary>
     [Fact]
-    public void Nepoznata_rolya_ne_minava()
+    public void Vsyako_ime_na_rolya_minava_prez_validatora()
     {
-        var rezultat = _validator.Validate(Zayavka(rolya: "Boss"));
-
-        Assert.Contains(rezultat.Errors, g => g.PropertyName == nameof(CreateUserRequest.Role));
+        Assert.True(_validator.Validate(Zayavka(rolya: "Boss")).IsValid);
     }
 
     [Fact]
@@ -152,12 +155,11 @@ public class UpdateUserRequestValidatorTests
         Assert.Contains(rezultat.Errors, g => g.PropertyName == nameof(UpdateUserRequest.Role));
     }
 
+    /// <summary>Като при създаването: съществуването проверява услугата.</summary>
     [Fact]
-    public void Nepoznata_rolya_ne_minava()
+    public void Vsyako_ime_na_rolya_minava_prez_validatora()
     {
-        var rezultat = _validator.Validate(Zayavka("Boss"));
-
-        Assert.Contains(rezultat.Errors, g => g.PropertyName == nameof(UpdateUserRequest.Role));
+        Assert.True(_validator.Validate(Zayavka("Boss")).IsValid);
     }
 
     [Fact]

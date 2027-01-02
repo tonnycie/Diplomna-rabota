@@ -15,7 +15,7 @@ namespace Pero.Application.Imports;
 /// <see cref="ImportProductWriter"/> — паднал продукт се отчита като грешка и
 /// редът продължава; прекъсване никога не оставя половин продукт.
 ///
-/// Викa се от Hangfire задачата; тестовете го викат направо, без Hangfire —
+/// Вика се от Hangfire задачата; тестовете го викат направо, без Hangfire —
 /// моделът на насроченото публикуване.
 /// </summary>
 public class ImportRunner

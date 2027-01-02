@@ -46,6 +46,27 @@ public static class CsvWriter
         CsvDialect.ExcelBg.Red(poleta);
 
     /// <summary>
+    /// Общата таблица на справка (задача „Анализи → Приходи“, 4.3): заглавният
+    /// ред, редовете и „Общо“. Денят е ISO (`2026-12-30`) — нарочно, за да се
+    /// подрежда и като текст, а Excel го чете като дата; седмица, месец и час
+    /// са вече текст, същият като на екрана.
+    /// </summary>
+    public static string Sglobi(ReportTable tablica) =>
+        Sglobi(
+            tablica.Koloni.Select(kolona => kolona.Zaglavie).ToList(),
+            tablica.Redove.Append(tablica.Obshto).Select(red => (IReadOnlyList<string>)red.Select(Kletka).ToList()));
+
+    private static string Kletka(object? stoynost) => stoynost switch
+    {
+        null => string.Empty,
+        decimal pari => Pari(pari),
+        int chislo => chislo.ToString(CultureInfo.InvariantCulture),
+        long chislo => chislo.ToString(CultureInfo.InvariantCulture),
+        DateOnly den => Data(den),
+        _ => stoynost.ToString() ?? string.Empty,
+    };
+
+    /// <summary>
     /// Едно поле, екранирано.
     ///
     /// Водещият знак за равно, плюс, минус или @ се обезврежда с апостроф:

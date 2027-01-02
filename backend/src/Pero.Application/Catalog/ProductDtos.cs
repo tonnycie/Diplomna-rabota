@@ -437,6 +437,12 @@ public class ProductQuery
     /// <summary>Само продуктите с вариант под прага за ниска наличност.</summary>
     public bool? LowStock { get; init; }
 
+    /// <summary>
+    /// Само продуктите, свързани в група вариации (Р221) — попъпът на „Анализи →
+    /// Вариации“. Без него (и с `false`) списъкът е както досега.
+    /// </summary>
+    public bool? HasVariations { get; init; }
+
     public string? Sort { get; init; }
 
     public bool Desc { get; init; }

@@ -1,0 +1,87 @@
+/*
+  „Анализи → Приходи“ (задача „Анализи → Приходи“). Подредбата е по образеца
+  на WooCommerce → Analytics → Revenue; цветовете, шрифтовете и частите са
+  от „Продукти“ (`components/analizi/Analizi.css`).
+
+  Правилата за общите части са с клас-модификатор и с три класа: стиловете
+  на „Продукти“ остават в документа и при преминаване насам, и обратно.
+*/
+
+/* --- Седемте карти: 4 + 3 и празно място до седмата --------------------------- */
+
+.anl-karti.anl-karti--sedem {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.anl-karti.anl-karti--sedem > .anl-karta {
+  border-right: 1px solid var(--line2);
+  border-bottom: 1px solid var(--line2);
+}
+
+.anl-karti.anl-karti--sedem > .anl-karta:nth-child(4n) {
+  border-right: 0;
+}
+
+.anl-karti.anl-karti--sedem > .anl-karta:nth-child(n + 5) {
+  border-bottom: 0;
+}
+
+/* Празното място е по-тъмно от картите, като вдлъбнато — както на образеца. */
+.anl-karti.anl-karti--sedem > .anl-karta--prazna {
+  background: var(--cream);
+}
+
+/* --- Лентата над таблицата: „Изтегляне“ и трите точки вдясно ------------------- */
+
+.anl-prihodi .anl-lenta__razdel {
+  flex: 1;
+}
+
+/* Таблицата има девет колони с пари: числата не се пренасят. */
+.anl-prihodi .tabl__tablica td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Под 1100 px: по две карти в ред ---------------------------------------------- */
+
+@media (max-width: 1100px) {
+  .anl-karti.anl-karti--sedem {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* `:nth-child(n)` изравнява силата с правилата за 4n и n + 5 по-горе. */
+  .anl-karti.anl-karti--sedem > .anl-karta:nth-child(n) {
+    border-right: 1px solid var(--line2);
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .anl-karti.anl-karti--sedem > .anl-karta:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .anl-karti.anl-karti--sedem > .anl-karta:nth-child(n + 7) {
+    border-bottom: 0;
+  }
+}
+
+/* --- Под 560 px: една под друга, без празното място ------------------------------ */
+
+@media (max-width: 560px) {
+  .anl-karti.anl-karti--sedem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .anl-karti.anl-karti--sedem > .anl-karta:nth-child(n) {
+    border-right: 0;
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .anl-karti.anl-karti--sedem > .anl-karta:nth-child(7) {
+    border-bottom: 0;
+  }
+
+  .anl-karti.anl-karti--sedem > .anl-karta--prazna {
+    display: none;
+  }
+}

@@ -133,6 +133,37 @@ public class CheckoutOptionsService : ICheckoutOptionsService
             zayavka = zayavka.Where(ofis => ofis.IsAutomat);
         }
 
+        // Офисите, които методът приема (Р240) — в заявката към базата, ПРЕДИ
+        // `Take(10)`: отрязани след подбора, десетте най-близки биха могли да
+        // са все автомати, а метод „до гише“ да не предложи нито един офис.
+        // Правилото е същото, което поръчката после проверява.
+        if (!string.IsNullOrWhiteSpace(request.Method))
+        {
+            var kod = request.Method.Trim().ToLowerInvariant();
+
+            var metod = await _context.ShippingMethods
+                .AsNoTracking()
+                .Where(red => red.Code == kod)
+                .Select(red => new { red.Code, red.Carrier })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (metod is not null)
+            {
+                if (OfficeRules.IskaAvtomat(metod.Code) is { } avtomat)
+                {
+                    zayavka = zayavka.Where(ofis => ofis.IsAutomat == avtomat);
+                }
+
+                if (!string.IsNullOrWhiteSpace(metod.Carrier))
+                {
+                    // SQL Server сравнява без разлика в регистъра, както
+                    // `OfficeRules.Podhozhda`; краищата се режат и от двете страни.
+                    var prevozvach = metod.Carrier.Trim();
+                    zayavka = zayavka.Where(ofis => ofis.Carrier.Trim() == prevozvach);
+                }
+            }
+        }
+
         var redove = await zayavka
             .OrderBy(ofis => ofis.IsAutomat)
             .ThenBy(ofis => ofis.Carrier)
@@ -171,6 +202,10 @@ public class CheckoutOptionsService : ICheckoutOptionsService
             metod.LeadTimeDaysMax + dopalnitelniDni,
             nastroyki.ChasNaPriklyuchvane);
 
+        // Общото е същото събиране като в `OrderTotals` без купон, а левовете —
+        // от общото, не сбор от закръглени левове (Р246).
+        var obshto = suma + cena.Cena;
+
         return new ShippingOption(
             metod.Id,
             metod.Code,
@@ -184,7 +219,9 @@ public class CheckoutOptionsService : ICheckoutOptionsService
             cena.BezplatnaZaradiPraga,
             prozorec.Ot,
             prozorec.Do,
-            metod.RequiresOffice);
+            metod.RequiresOffice,
+            obshto,
+            Money.Leva(obshto));
     }
 
     private readonly record struct Nastroyki(decimal Prag, decimal StavkaDDS, int ChasNaPriklyuchvane);

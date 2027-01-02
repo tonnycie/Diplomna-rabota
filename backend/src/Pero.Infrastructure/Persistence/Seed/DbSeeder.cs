@@ -34,7 +34,8 @@ public static class DbSeeder
 
         // `Vsichki`, не `All`: вторият е само служебните роли (онези, които
         // администраторът присвоява), а базата трябва да има и клиентската —
-        // регистрацията от витрината я присвоява (Р84).
+        // регистрацията от витрината я присвоява (Р84). Вградените са
+        // системни (решение 8): екранът „Роли“ не ги преименува и не ги трие.
         foreach (var roleName in Roles.Vsichki)
         {
             if (await roleManager.RoleExistsAsync(roleName))
@@ -42,7 +43,7 @@ public static class DbSeeder
                 continue;
             }
 
-            var created = await roleManager.CreateAsync(new AppRole(roleName));
+            var created = await roleManager.CreateAsync(new AppRole(roleName) { IsSystem = true });
             if (!created.Succeeded)
             {
                 throw new InvalidOperationException(
@@ -51,6 +52,27 @@ public static class DbSeeder
 
             logger.LogInformation("Създадена роля {Role}", roleName);
         }
+
+        // Витринна роля като Клиент, но несистемна — показва на екрана
+        // „Роли“, че собствените роли се редактират и трият (решение 8).
+        if (!await roleManager.RoleExistsAsync(AffiliateRole))
+        {
+            var affiliate = await roleManager.CreateAsync(new AppRole(AffiliateRole)
+            {
+                IsSystem = false,
+                Description = "Витринна роля без права в панела.",
+            });
+
+            if (!affiliate.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Ролята {AffiliateRole} не беше създадена: {Describe(affiliate)}");
+            }
+
+            logger.LogInformation("Създадена роля {Role}", AffiliateRole);
+        }
+
+        await SeedRolePoliciesAsync(context, cancellationToken);
 
         await SazdayProfilAsync(
             userManager, logger, adminEmail, adminPassword, Roles.Administrator, "Администратор");
@@ -84,6 +106,54 @@ public static class DbSeeder
         await ShippingSeeder.SeedAsync(context, includeDevProfiles, cancellationToken);
     }
 
+    /// <summary>Несистемната роля от сееда (решение 8).</summary>
+    public const string AffiliateRole = "Афилиейт";
+
+    /// <summary>
+    /// Правата на ролите по статичната карта. Картата остава САМО източник за
+    /// сееда (решение 8): проверката при заявка чете `RolePolicies` с кеш.
+    /// Идемпотентно — добавя само липсващите редове, не пипа чужди: правата
+    /// на несистемна роля са работа на екрана „Роли“, не на сееда.
+    /// </summary>
+    private static async Task SeedRolePoliciesAsync(
+        PeroDbContext context,
+        CancellationToken cancellationToken)
+    {
+        var roli = await context.Roles
+            .Where(rolya => rolya.IsSystem)
+            .ToDictionaryAsync(rolya => rolya.Name!, rolya => rolya.Id, cancellationToken);
+
+        var nalichni = await context.RolePolicies
+            .Select(red => new { red.RoleId, red.Policy })
+            .ToListAsync(cancellationToken);
+
+        var lipsvashti = new List<RolePolicy>();
+
+        foreach (var (politika, imena) in Policies.RolesByPolicy)
+        {
+            foreach (var ime in imena)
+            {
+                if (!roli.TryGetValue(ime, out var roleId))
+                {
+                    continue;
+                }
+
+                if (nalichni.Any(red => red.RoleId == roleId && red.Policy == politika))
+                {
+                    continue;
+                }
+
+                lipsvashti.Add(new RolePolicy { RoleId = roleId, Policy = politika });
+            }
+        }
+
+        if (lipsvashti.Count > 0)
+        {
+            context.RolePolicies.AddRange(lipsvashti);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+    }
+
     /// <summary>
     /// Профилите за проверка на правата. Имейлите са фиксирани, защото
     /// скриптовете в `tools/` ги изписват — за разлика от администратора,
@@ -113,7 +183,9 @@ public static class DbSeeder
 
         var profil = new AppUser
         {
-            UserName = imeyl,
+            // Името се извежда от имейла по същото правило като миграцията:
+            // Identity вече не приема имейл за потребителско име (решение 5).
+            UserName = Usernames.OtImeyl(imeyl),
             Email = imeyl,
             EmailConfirmed = true,
             FirstName = ime,

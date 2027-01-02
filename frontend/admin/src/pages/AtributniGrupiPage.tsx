@@ -11,7 +11,7 @@ import {
 } from '../api/atributi';
 import type { AttributeGroupItem } from '../api/atributi';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
-import { ROLES, useAuth } from '../auth/AuthProvider';
+import { POLICIES, useAuth } from '../auth/AuthProvider';
 import './Atributi.css';
 import './TaksonomiyaForma.css';
 
@@ -25,8 +25,8 @@ import './TaksonomiyaForma.css';
  * Няма таблица с търсене и страници: групите са единици.
  */
 export function AtributniGrupiPage() {
-  const { hasRole } = useAuth();
-  const mozheDaPishe = hasRole(ROLES.administrator) || hasRole(ROLES.manager);
+  const { hasPolicy } = useAuth();
+  const mozheDaPishe = hasPolicy(POLICIES.catalog);
   const kesh = useQueryClient();
 
   const [problem, setProblem] = useState<string | null>(null);

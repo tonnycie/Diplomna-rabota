@@ -23,10 +23,10 @@ import type {
   SpinImageInput,
 } from '../api/produkt-sadarzhanie';
 import { Ikona } from '../components/Ikona';
+import { IzborOtSpisak, PublikuvaneSekciya } from '../components/LentaNaZapisa';
+import type { RedVSpisaka } from '../components/LentaNaZapisa';
 import { ProzorecZaFaylove } from '../components/ProzorecZaFaylove';
 import type { KontekstNaProzoreca, PromyanaNaRed } from '../components/ProzorecZaFaylove';
-import { Vapros } from '../components/Vapros';
-import { NEPALNA_DATA } from '../components/VhodSData';
 import { useMestene } from '../hooks/useMestene';
 import { obnoviProduktite } from '../hooks/useVrashtane';
 import { imaStranicaVMagazina, kamProdukt } from '../vitrina';
@@ -134,74 +134,7 @@ const CELI_NA_MENYUTO: { kod: StatusOtLentata; etiket: string }[] = [
   { kod: 'Draft', etiket: 'Чернова' },
 ];
 
-const IKONA_STATUS = 'M12 14.5V21M8 3.5h8l-1 5.5 3 3.5v2H6v-2L9 9z';
-const IKONA_DATA =
-  'M7 3v3M17 3v3M4 9.5h16M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13'
-  + 'A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5z';
-
-const MINALA_DATA = 'Не може да се избере такава дата.';
-
-/** Месеците за менюто, като на образеца: „10-окт.“. */
-const MESETSI = [
-  'яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек',
-].map((ime, nomer) => ({ nomer: nomer + 1, etiket: `${nomer + 1}-${ime}.` }));
-
-function denIChas(moment: string): string {
-  const data = new Date(moment);
-  const dve = (chislo: number) => String(chislo).padStart(2, '0');
-
-  return `${dve(data.getDate())}.${dve(data.getMonth() + 1)}.${data.getFullYear()}`
-    + ` в ${dve(data.getHours())}:${dve(data.getMinutes())}`;
-}
-
-/** Петте полета на датата, попълнени от момент. */
-interface PoletaNaData {
-  den: string;
-  mesec: number;
-  godina: string;
-  chas: string;
-  minuti: string;
-}
-
-function kamPoleta(moment: Date): PoletaNaData {
-  return {
-    den: String(moment.getDate()),
-    mesec: moment.getMonth() + 1,
-    godina: String(moment.getFullYear()),
-    chas: String(moment.getHours()).padStart(2, '0'),
-    minuti: String(moment.getMinutes()).padStart(2, '0'),
-  };
-}
-
-/** Цяло число от полето, или NaN при празно и нечетимо. */
-function kamChislo(pole: string): number {
-  const tekst = pole.trim();
-
-  return /^\d+$/.test(tekst) ? Number(tekst) : NaN;
-}
-
-/** Сглобеният момент, или null при непълна или несглобима дата. */
-function otPoleta({ den, mesec, godina, chas, minuti }: PoletaNaData): Date | null {
-  const d = kamChislo(den);
-  const g = kamChislo(godina);
-  const ch = kamChislo(chas);
-  const m = kamChislo(minuti);
-
-  if ([d, g, ch, m].some(Number.isNaN)) {
-    return null;
-  }
-
-  const data = new Date(g, mesec - 1, d, ch, m);
-
-  // „31 февруари“ се прелива в март: сглобеното трябва да върне същите числа.
-  return data.getFullYear() === g
-    && data.getMonth() === mesec - 1
-    && data.getDate() === d
-    && data.getHours() === ch
-    && data.getMinutes() === m
-    ? data
-    : null;
-}
+const NYAMA_GO = 'Продуктът го няма — някой го е изтрил междувременно.';
 
 interface PublikuvaneProps {
   update: ReactNode;
@@ -211,373 +144,65 @@ interface PublikuvaneProps {
   canWrite: boolean;
 }
 
+/**
+ * „Публикуване“ на продукта: общата секция (`LentaNaZapisa`) с продуктовото —
+ * пълнотата при публикуване, редът „SEO“ и „Копиране като нова чернова“.
+ */
 function Publikuvane({ update, notes, produkt, clockOffset, canWrite }: PublikuvaneProps) {
   const kesh = useQueryClient();
   const navigirai = useNavigate();
 
-  const [otvoreno, setOtvoreno] = useState<'status' | 'data' | null>(null);
-  const [izbranStatus, setIzbranStatus] = useState<string>('Draft');
-  const [poleta, setPoleta] = useState<PoletaNaData>(() => kamPoleta(new Date()));
-  const [otkaz, setOtkaz] = useState<string | null>(null);
-  const [lipsi, setLipsi] = useState<string[]>([]);
-  const [pitaZaKoshche, setPitaZaKoshche] = useState(false);
-
-  /** Часът на сървъра сега (Р202): миналото се мери по него, не по машината. */
-  const sarvarnoSega = () => new Date(Date.now() + clockOffset);
-
-  const smyana = useMutation({
-    mutationFn: ({ status, scheduledFor }: { status: StatusOtLentata; scheduledFor?: string }) =>
-      zadaiStatus(produkt!.id, status, scheduledFor),
-    networkMode: 'always',
-    onSuccess: async (otgovor) => {
-      setOtvoreno(null);
-      setOtkaz(null);
-      setLipsi([]);
-
-      // Секциите в лентата се записват веднага (като табовете по Р212):
-      // редът, „Преглед“ и броячите на списъка се опресняват без презареждане.
-      kesh.setQueryData(['produkt', otgovor.id], otgovor);
-      await obnoviProduktite(kesh, [otgovor.id]);
-    },
-    onError: (greshka: unknown) => {
-      // Липсите за публикуване идват като `errors` по поле с код
-      // `product.incomplete` — показват се като списък, както ги показва
-      // страницата (Р42).
-      if (greshka instanceof ApiError && greshka.code === 'product.incomplete') {
-        setOtkaz(greshka.message);
-        setLipsi(Object.values(greshka.errors ?? {}).flat());
-
-        return;
-      }
-
-      setOtkaz(opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'));
-      setLipsi([]);
-    },
-  });
-
   const mestene = useMestene({
-    onSuccess: () => {
-      setPitaZaKoshche(false);
-
-      // Към списъка (И7): продуктът вече не е тук, а в „Кошче“.
-      navigirai('/produkti');
-    },
-    onError: (greshka) => {
-      setPitaZaKoshche(false);
-      setOtkaz(opishiGreshka(greshka, 'Продуктът го няма — някой го е изтрил междувременно.'));
-      setLipsi([]);
-    },
+    // Към списъка (И7): продуктът вече не е тук, а в „Кошче“.
+    onSuccess: () => navigirai('/produkti'),
+    onError: () => undefined,
   });
-
-  const status = produkt?.status ?? 'Draft';
-
-  // Менюто предлага трите цели + текущото състояние, когато е друго (И3):
-  // иначе редът би лъгал, че продуктът е в едно от трите.
-  const optsii = CELI_NA_MENYUTO.some((cel) => cel.kod === status)
-    ? CELI_NA_MENYUTO
-    : [{ kod: status as StatusOtLentata, etiket: IME_NA_STATUSA[status] ?? status }, ...CELI_NA_MENYUTO];
-
-  function otvoriStatusa() {
-    setIzbranStatus(status);
-    setOtkaz(null);
-    setLipsi([]);
-    setOtvoreno('status');
-  }
-
-  function zapishiStatusa() {
-    // Повторният идентичен избор не праща нищо: няма какво да се промени.
-    if (izbranStatus === status) {
-      setOtvoreno(null);
-
-      return;
-    }
-
-    smyana.mutate({ status: izbranStatus as StatusOtLentata });
-  }
-
-  function otvoriData() {
-    setPoleta(kamPoleta(
-      produkt?.scheduledFor ? new Date(produkt.scheduledFor) : sarvarnoSega()));
-    setOtkaz(null);
-    setLipsi([]);
-    setOtvoreno('data');
-  }
-
-  function zapishiData() {
-    const moment = otPoleta(poleta);
-
-    if (!moment) {
-      setOtkaz(NEPALNA_DATA);
-      setLipsi([]);
-
-      return;
-    }
-
-    // Минала или сегашна дата: съобщението от заданието и полетата се
-    // връщат на сегашната, по часовника на СЪРВЪРА (И4). Той проверява
-    // винаги — това тук е само удобството да не пътува обречена заявка.
-    if (moment.getTime() <= sarvarnoSega().getTime()) {
-      setOtkaz(MINALA_DATA);
-      setLipsi([]);
-      setPoleta(kamPoleta(sarvarnoSega()));
-
-      return;
-    }
-
-    smyana.mutate({ status: 'Scheduled', scheduledFor: moment.toISOString() });
-  }
-
-  const redNaData = produkt?.status === 'Scheduled' && produkt.scheduledFor
-    ? { nadpis: 'Насрочено за', moment: produkt.scheduledFor, redaktirane: true }
-    : produkt?.status === 'Published' && produkt.publishedAt
-      // Датата на първото публикуване носи смисъл за търсачките и не се
-      // пренаписва: редът е само за четене.
-      ? { nadpis: 'Публикувано на', moment: produkt.publishedAt, redaktirane: false }
-      : produkt?.publishedAt
-        ? { nadpis: 'Публикувано на', moment: produkt.publishedAt, redaktirane: true }
-        : { nadpis: 'Публикувано на', moment: null, redaktirane: true };
 
   const stranica = produkt && imaStranicaVMagazina(produkt.status);
 
   return (
-    <ProduktSekciya title="Публикуване" active>
-      <div className="prod-strana__telo" inert={!produkt}>
-        <div className="prod-strana__s-ikona">
-          <Ikona path={IKONA_STATUS} />
-          <div className="prod-strana__red-sas-stoynost">
-            <p className="prod-strana__red-nadpis">
-              Статус: <strong>{IME_NA_STATUSA[status] ?? status}</strong>{' '}
-              {canWrite && otvoreno !== 'status' && (
-                <button
-                  type="button"
-                  className="prod-strana__vrazka"
-                  onClick={otvoriStatusa}
-                >
-                  Редактиране
-                </button>
-              )}
-            </p>
+    <PublikuvaneSekciya
+      zapis={produkt}
+      imenaNaStatusite={IME_NA_STATUSA}
+      celi={CELI_NA_MENYUTO}
+      clockOffset={clockOffset}
+      canWrite={canWrite}
+      update={update}
+      notes={notes}
+      smeni={async (status, scheduledFor) => {
+        const otgovor = await zadaiStatus(produkt!.id, status as StatusOtLentata, scheduledFor);
 
-            {otvoreno === 'status' && (
-              <div className="prod-strana__redakciya">
-                <select
-                  className="forma__vhod prod-strana__status-izbor"
-                  aria-label="Нов статус"
-                  value={izbranStatus}
-                  onChange={(event) => setIzbranStatus(event.target.value)}
-                >
-                  {optsii.map(({ kod, etiket }) => (
-                    <option key={kod} value={kod}>
-                      {etiket}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="prod-strana__redakciya-butoni">
-                  <button
-                    type="button"
-                    className="forma__but"
-                    disabled={smyana.isPending}
-                    onClick={zapishiStatusa}
-                  >
-                    Добре
-                  </button>
-                  <button
-                    type="button"
-                    className="prod-strana__vrazka"
-                    onClick={() => {
-                      setOtvoreno(null);
-                      setOtkaz(null);
-                      setLipsi([]);
-                    }}
-                  >
-                    Отказ
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="prod-strana__s-ikona">
-          <Ikona path={IKONA_DATA} />
-          <div className="prod-strana__red-sas-stoynost">
-            <p className="prod-strana__red-nadpis">
-              {redNaData.nadpis}:{' '}
-              <strong>{redNaData.moment ? denIChas(redNaData.moment) : '—'}</strong>{' '}
-              {canWrite && redNaData.redaktirane && otvoreno !== 'data' && (
-                <button type="button" className="prod-strana__vrazka" onClick={otvoriData}>
-                  Редактиране
-                </button>
-              )}
-            </p>
-
-            {otvoreno === 'data' && (
-              <div className="prod-strana__redakciya">
-                <div className="prod-strana__data-poleta">
-                  <label>
-                    <span className="sr">Ден</span>
-                    <input
-                      className="forma__vhod prod-strana__pole-den"
-                      inputMode="numeric"
-                      maxLength={2}
-                      value={poleta.den}
-                      onChange={(event) => setPoleta({ ...poleta, den: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    <span className="sr">Месец</span>
-                    <select
-                      className="forma__vhod prod-strana__pole-mesec"
-                      value={poleta.mesec}
-                      onChange={(event) =>
-                        setPoleta({ ...poleta, mesec: Number(event.target.value) })}
-                    >
-                      {MESETSI.map(({ nomer, etiket }) => (
-                        <option key={nomer} value={nomer}>
-                          {etiket}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span className="sr">Година</span>
-                    <input
-                      className="forma__vhod prod-strana__pole-godina"
-                      inputMode="numeric"
-                      maxLength={4}
-                      value={poleta.godina}
-                      onChange={(event) => setPoleta({ ...poleta, godina: event.target.value })}
-                    />
-                  </label>
-                  <span aria-hidden="true">в</span>
-                  <label>
-                    <span className="sr">Час</span>
-                    <input
-                      className="forma__vhod prod-strana__pole-chas"
-                      inputMode="numeric"
-                      maxLength={2}
-                      value={poleta.chas}
-                      onChange={(event) => setPoleta({ ...poleta, chas: event.target.value })}
-                    />
-                  </label>
-                  <span aria-hidden="true">:</span>
-                  <label>
-                    <span className="sr">Минути</span>
-                    <input
-                      className="forma__vhod prod-strana__pole-chas"
-                      inputMode="numeric"
-                      maxLength={2}
-                      value={poleta.minuti}
-                      onChange={(event) => setPoleta({ ...poleta, minuti: event.target.value })}
-                    />
-                  </label>
-                </div>
-
-                <div className="prod-strana__redakciya-butoni">
-                  <button
-                    type="button"
-                    className="forma__but"
-                    disabled={smyana.isPending}
-                    onClick={zapishiData}
-                  >
-                    Добре
-                  </button>
-                  <button
-                    type="button"
-                    className="prod-strana__vrazka"
-                    onClick={() => {
-                      setOtvoreno(null);
-                      setOtkaz(null);
-                      setLipsi([]);
-                    }}
-                  >
-                    Отказ
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {otkaz && (
-          <div role="alert">
-            <p className="forma__greshka">{otkaz}</p>
-
-            {lipsi.length > 0 && (
-              <ul className="prod-strana__lipsi">
-                {lipsi.map((lipsa) => (
-                  <li key={lipsa}>{lipsa}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-
-      <p className="prod-strana__seo" inert>
-        <Ikona path="M4 20v-7M9.5 20V9M15 20v-6M20.5 20V5" />
-        SEO: — / 100
-      </p>
-
-      {/* `inert` вече не е на целия блок: при нов продукт бутонът е
-          „Публикуване“ и трябва да работи (И9); кошчето няма какво да мести
-          и остава спряно само то. */}
-      <div className="prod-strana__deystviya">
-        {canWrite && produkt && (
+        // Секциите в лентата се записват веднага (като табовете по Р212):
+        // редът, „Преглед“ и броячите на списъка се опресняват без презареждане.
+        kesh.setQueryData(['produkt', otgovor.id], otgovor);
+        await obnoviProduktite(kesh, [otgovor.id]);
+      }}
+      opishiOtkaz={(greshka) =>
+        // Липсите за публикуване идват като `errors` по поле с код
+        // `product.incomplete` — показват се като списък, както ги показва
+        // страницата (Р42).
+        greshka instanceof ApiError && greshka.code === 'product.incomplete'
+          ? { otkaz: greshka.message, lipsi: Object.values(greshka.errors ?? {}).flat() }
+          : { otkaz: opishiGreshka(greshka, NYAMA_GO), lipsi: [] }}
+      nyamaGo={NYAMA_GO}
+      seo
+      kopie={
+        canWrite && produkt && (
           <Link className="prod-strana__vrazka" to={`/produkti/nov/kopie/${produkt.id}`}>
             Копиране като нова чернова
           </Link>
-        )}
-
-        {canWrite && (
-          <button
-            type="button"
-            className="prod-strana__vrazka prod-strana__vrazka--opasno"
-            inert={!produkt}
-            onClick={() => setPitaZaKoshche(true)}
-          >
-            Преместване в кошчето
-          </button>
-        )}
-
-        <div className="prod-strana__butoni">
-          {stranica ? (
-            <a
-              className="forma__but"
-              href={kamProdukt(produkt.slug)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Преглед
-            </a>
-          ) : (
-            <button
-              type="button"
-              className="forma__but"
-              aria-disabled="true"
-              title="Няма страница в магазина: продуктът не е публикуван."
-            >
-              Преглед
-            </button>
-          )}
-          {update}
-        </div>
-
-        {notes}
-      </div>
-
-      {pitaZaKoshche && produkt && (
-        <Vapros
-          title={`Преместване на „${produkt.name}“ в кошчето`}
-          text="Спира да се вижда в магазина. Можеш да го върнеш от „Кошче“, като чернова."
-          confirmLabel="Премести"
-          busy={mestene.isPending}
-          onConfirm={() => mestene.mutate([produkt.id])}
-          onClose={() => setPitaZaKoshche(false)}
-        />
-      )}
-    </ProduktSekciya>
+        )
+      }
+      koshche={{
+        zaglavie: `Преместване на „${produkt?.name ?? ''}“ в кошчето`,
+        tekst: 'Спира да се вижда в магазина. Можеш да го върнеш от „Кошче“, като чернова.',
+        premesti: () => mestene.mutateAsync([produkt!.id]),
+      }}
+      pregled={{
+        adres: stranica ? kamProdukt(produkt.slug) : null,
+        podskazka: 'Няма страница в магазина: продуктът не е публикуван.',
+      }}
+    />
   );
 }
 
@@ -981,19 +606,6 @@ function Galeriya360({ produkt, canWrite }: Galeriya360Props) {
 
 // --- Трите таксономични секции (Р229, Р230) -----------------------------------
 
-/** Отстъпът на едно ниво, в пиксели. */
-const OTSTAP_NA_NIVO = 18;
-
-/** Ред от списъка с отметки: термин, с отстъпа и значката си. */
-interface RedVSpisaka {
-  id: string;
-  ime: string;
-  /** Нивото в дървото; най-горното е 0. Марките и таговете са плоски. */
-  otstap: number;
-  /** Скрит/изключен термин: значката „скрита“. Продукт може вече да го носи. */
-  skrit: boolean;
-}
-
 interface TaksonomiiGreshki {
   categoryIds?: string;
   brandIds?: string;
@@ -1157,130 +769,6 @@ function Etiketi({ taksonomii, onTaksonomii, canWrite }: SekciyaProps) {
         }}
       />
     </ProduktSekciya>
-  );
-}
-
-interface IzborOtSpisakProps {
-  /** Заглавието на списъка — някогашният таб. Етикетите нямат такова. */
-  zaglavie?: string;
-
-  /** `undefined`, докато списъкът пътува: тогава секцията не твърди „няма“ (Д14). */
-  redove: RedVSpisaka[] | undefined;
-  neuspeh: boolean;
-  neZaredeni: string;
-  prazno: string;
-
-  izbrani: string[];
-
-  /** Основната (И4); без нея кръгче няма — етикетите. */
-  osnovna?: string;
-
-  /** „Избери поне една…“ от клиентската проверка, под списъка. */
-  greshka?: string;
-
-  /** Името на полето с грешката: по него `pokazhi` намира секцията. */
-  pole?: string;
-
-  canWrite: boolean;
-  onCakni: (id: string, redove: RedVSpisaka[]) => void;
-  onOsnovna?: (id: string) => void;
-}
-
-/**
- * Общото за трите секции: списък с отметки по истинските данни (И1). Нищо не
- * се записва при цъкане — наборът тръгва с единия бутон (И8).
- */
-function IzborOtSpisak({
-  zaglavie,
-  redove,
-  neuspeh,
-  neZaredeni,
-  prazno,
-  izbrani,
-  osnovna,
-  greshka,
-  pole,
-  canWrite,
-  onCakni,
-  onOsnovna,
-}: IzborOtSpisakProps) {
-  return (
-    <div className="prod-strana__telo" data-greshka={greshka ? pole : undefined}>
-      {zaglavie && (
-        // Заглавие, не бутон: един самотен „таб“ не е таб (И5), а махнатият
-        // „Най-използвани“ не бива да остави мъртъв бутон за Tab.
-        <div className="prod-strana__tabove">
-          <span className="prod-strana__tab prod-strana__tab--akt prod-strana__tab--nadpis">
-            {zaglavie}
-          </span>
-        </div>
-      )}
-
-      {neuspeh ? (
-        <p className="forma__greshka" role="alert">
-          {neZaredeni}
-        </p>
-      ) : redove === undefined ? (
-        <p className="prod-strana__podskazka">Зарежда…</p>
-      ) : redove.length === 0 ? (
-        <p className="prod-strana__podskazka">{prazno}</p>
-      ) : (
-        <ul className="prod-strana__spisak">
-          {redove.map((red) => (
-            <li
-              key={red.id}
-              className="prod-strana__red"
-              style={{ paddingLeft: red.otstap * OTSTAP_NA_NIVO }}
-            >
-              <label className="prod-strana__otmetka">
-                <input
-                  type="checkbox"
-                  checked={izbrani.includes(red.id)}
-                  disabled={!canWrite}
-                  onChange={() => onCakni(red.id, redove)}
-                />
-                <span>
-                  {red.ime}
-                  {red.skrit && (
-                    <>
-                      {' '}
-                      <span className="prod-strana__znachka">скрита</span>
-                    </>
-                  )}
-                </span>
-              </label>
-
-              {osnovna !== undefined
-                && izbrani.includes(red.id)
-                && (osnovna === red.id ? (
-                  // Състояние, не действие: основната не се „сваля“ оттук (И4).
-                  <span
-                    className="prod-strana__osnovna prod-strana__osnovna--da"
-                    role="img"
-                    aria-label="Основна"
-                    title="Основна"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="prod-strana__osnovna"
-                    aria-label={`Направи „${red.ime}“ основна`}
-                    title={`Направи „${red.ime}“ основна`}
-                    disabled={!canWrite}
-                    onClick={() => onOsnovna?.(red.id)}
-                  />
-                ))}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {greshka && (
-        <p className="forma__greshka" role="alert">
-          {greshka}
-        </p>
-      )}
-    </div>
   );
 }
 

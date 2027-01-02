@@ -42,16 +42,17 @@ public class OrderWorkflowTests
     }
 
     /// <summary>
-    /// Критерий 7: писмо при приемане, изпращане и отказ — и НЕ при доставка.
-    /// Клиентът знае, че е получил пратката си, по-добре от магазина.
+    /// Писмо при ВСЕКИ разрешен преход (Р233, отменя Р152): изискване на
+    /// собственика — клиентът винаги узнава. „Нова“ не е цел на преход.
     /// </summary>
     [Theory]
     [InlineData(OrderStatus.Prieta, true)]
     [InlineData(OrderStatus.Izpratena, true)]
     [InlineData(OrderStatus.Otkazana, true)]
-    [InlineData(OrderStatus.Dostavena, false)]
-    [InlineData(OrderStatus.Vrasteno, false)]
-    public void Pismo_se_prashta_samo_kadeto_ima_novina(string kam, bool ochakvano) =>
+    [InlineData(OrderStatus.Dostavena, true)]
+    [InlineData(OrderStatus.Vrasteno, true)]
+    [InlineData(OrderStatus.Nova, false)]
+    public void Pismo_ima_pri_vseki_razreshen_prehod(string kam, bool ochakvano) =>
         Assert.Equal(ochakvano, OrderWorkflow.PrashtaLiPismo(kam));
 
     /// <summary>
@@ -160,9 +161,9 @@ public class OrderWorkflowTests
         Assert.True(izhod.Mozhe);
         Assert.True(izhod.VrashtaNalichnost);
 
-        // Връщането НЕ праща писмо: то се случва, след като клиентът вече се е
-        // обадил или е върнал пратката сам.
-        Assert.False(izhod.PrashtaPismo);
+        // И връщането праща писмо (Р233): разписката, че магазинът го е
+        // отбелязал — клиентът чака да узнае, че пратката му е пристигнала.
+        Assert.True(izhod.PrashtaPismo);
     }
 
     /// <summary>

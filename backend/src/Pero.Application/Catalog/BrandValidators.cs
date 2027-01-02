@@ -60,10 +60,62 @@ internal static class TaxonomyRules
             .WithMessage("Този адрес не остава нищо след изчистването.");
 }
 
+/// <summary>
+/// Правилата за новите полета (долно описание, ЧЗВ) са едни и същи при
+/// създаване и при промяна — затова са на едно място, а двата валидатора ги
+/// викат. Огледало на категорийното `KategoriyaSadarzhanie`.
+/// </summary>
+internal static class MarkaSadarzhanie
+{
+    /// <summary>До толкова ЧЗВ реда: блокът е акордеон, не база знания.</summary>
+    public const int NayMnogoChzv = 30;
+
+    public static void Pravila<T>(
+        AbstractValidator<T> validator,
+        Func<T, string?> bottomDescription,
+        Func<T, string?> faqTitle,
+        Func<T, IReadOnlyList<BrandFaqRow>?> faqs)
+    {
+        // Като описанието: колоната е nvarchar(max), таванът е само тук.
+        validator.RuleFor(request => bottomDescription(request))
+            .MaximumLength(8_000).WithMessage("Долното описание е до 8000 знака.")
+            .OverridePropertyName("bottomDescription");
+
+        validator.RuleFor(request => faqTitle(request))
+            .MaximumLength(200).WithMessage("Продължението на заглавието е до 200 знака.")
+            .OverridePropertyName("faqTitle");
+
+        validator.RuleFor(request => faqs(request)!)
+            .Must(spisak => spisak.Count <= NayMnogoChzv)
+            .When(request => faqs(request) is not null)
+            .WithMessage($"Често задаваните въпроси са до {NayMnogoChzv} реда.")
+            .OverridePropertyName("faqs");
+
+        validator.RuleForEach(request => faqs(request))
+            .ChildRules(red =>
+            {
+                red.RuleFor(chzv => chzv.Question)
+                    .NotEmpty().WithMessage("Въпросът е задължителен.")
+                    .MaximumLength(300).WithMessage("Въпросът е до 300 знака.");
+
+                red.RuleFor(chzv => chzv.Answer)
+                    .NotEmpty().WithMessage("Отговорът е задължителен.")
+                    .MaximumLength(4_000).WithMessage("Отговорът е до 4000 знака.");
+            })
+            .OverridePropertyName("faqs");
+    }
+}
+
 public class BrandCreateRequestValidator : AbstractValidator<BrandCreateRequest>
 {
     public BrandCreateRequestValidator()
     {
+        MarkaSadarzhanie.Pravila<BrandCreateRequest>(
+            this,
+            request => request.BottomDescription,
+            request => request.FaqTitle,
+            request => request.Faqs);
+
         TaxonomyRules.Ime(RuleFor(request => request.Name));
 
         RuleFor(request => request.Name)
@@ -90,6 +142,12 @@ public class BrandUpdateRequestValidator : AbstractValidator<BrandUpdateRequest>
 {
     public BrandUpdateRequestValidator()
     {
+        MarkaSadarzhanie.Pravila<BrandUpdateRequest>(
+            this,
+            request => request.BottomDescription,
+            request => request.FaqTitle,
+            request => request.Faqs);
+
         TaxonomyRules.Ime(RuleFor(request => request.Name));
 
         TaxonomyRules.Adres(RuleFor(request => request.Slug!))
@@ -107,6 +165,30 @@ public class BrandUpdateRequestValidator : AbstractValidator<BrandUpdateRequest>
 
         RuleFor(request => request.Description)
             .MaximumLength(8_000).WithMessage("Описанието е до 8000 знака.");
+    }
+}
+
+public class BrandBulkRequestValidator : AbstractValidator<BrandBulkRequest>
+{
+    public BrandBulkRequestValidator()
+    {
+        RuleFor(request => request.Action)
+            .Must(deystvie => BrandBulkActions.All.Contains(deystvie, StringComparer.Ordinal))
+            .WithMessage(
+                "Непознато действие. Позволени: " + string.Join(", ", BrandBulkActions.All) + ".");
+
+        RuleFor(request => request.Ids)
+            .NotEmpty().WithMessage("Избери поне една марка.");
+
+        RuleForEach(request => request.Ids)
+            .NotEqual(Guid.Empty).WithMessage("Празно ид в избора.");
+
+        // Изборът идва от таблицата, а тя показва най-много колкото една
+        // страница в панела — по-дълъг списък не е от нея.
+        RuleFor(request => request.Ids)
+            .Must(idta => idta.Count <= CatalogLimits.RedoveNaStranicaVPanela)
+            .When(request => request.Ids is not null)
+            .WithMessage($"Най-много {CatalogLimits.RedoveNaStranicaVPanela} реда наведнъж.");
     }
 }
 

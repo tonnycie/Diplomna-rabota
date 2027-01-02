@@ -61,6 +61,16 @@
                    броят ги има и без JavaScript (т. 1.5, критерий 7). *@
                 <partial name="_Katalog" model="katalog" />
             }
+            else if (Model.BlogList is { } blog)
+            {
+                @* Блогът (задача „Блог“, 5.2): статиите, лентата и страниците, от
+                   същата услуга, която отговаря и на React. *@
+                <partial name="_Statii" model="blog" />
+            }
+            else if (Model.BlogArticle is { } statiya)
+            {
+                <partial name="_Statiya" model="statiya" />
+            }
             else if (Model.Product is { } produkt)
             {
                 @* Продуктовата страница, рендирана от сървъра (Етап 8.6).
@@ -74,6 +84,11 @@
                 @if (!string.IsNullOrWhiteSpace(Model.Intro))
                 {
                     <p>@Model.Intro</p>
+                }
+
+                @if (Model.ReturnLink is { } vrazka)
+                {
+                    <p><a href="@vrazka.Path">@vrazka.Name</a></p>
                 }
 
                 @* Страницата на 410 (Р79). Статусът казва на търсачката „няма

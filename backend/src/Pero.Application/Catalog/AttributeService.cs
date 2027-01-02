@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pero.Application.Common.Interfaces;
@@ -91,6 +92,9 @@ public class AttributeService : IAttributeService
             })
             .ToListAsync(cancellationToken);
 
+        var pregledi = await PregledNaStoynostiteAsync(
+            stranica.Select(atribut => atribut.Id).ToList(), cancellationToken);
+
         var redove = stranica
             .Select(atribut => new AttributeListItem(
                 atribut.Id,
@@ -103,6 +107,8 @@ public class AttributeService : IAttributeService
                 atribut.IsFilterable,
                 atribut.Unit,
                 atribut.ValueCount,
+                pregledi.GetValueOrDefault(atribut.Id).Tekst,
+                pregledi.GetValueOrDefault(atribut.Id).ImaOshte,
                 atribut.SortOrder,
                 atribut.IsActive,
                 atribut.CreatedAt))
@@ -348,6 +354,102 @@ public class AttributeService : IAttributeService
         return Result<IReadOnlyList<AttributeValueItem>>.Success(stoynosti);
     }
 
+    public async Task<Result<PagedResult<AttributeValueRow>>> GetValuesTableAsync(
+        Guid attributeId,
+        AttributeValueTableQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Attributes.AnyAsync(red => red.Id == attributeId, cancellationToken))
+        {
+            return Result<PagedResult<AttributeValueRow>>.Failure(
+                "attribute.not_found", "Няма такъв атрибут.");
+        }
+
+        // Всички стойности на атрибута наведнъж: речникът е десетки редове, а
+        // търсенето и подредбата по брой искат целия списък — същото решение
+        // като при таблицата на категориите.
+        var stoynosti = await _context.AttributeValues
+            .AsNoTracking()
+            .Where(stoynost => stoynost.AttributeId == attributeId)
+            .OrderBy(stoynost => stoynost.SortOrder)
+            .ThenBy(stoynost => stoynost.Name)
+            .ThenBy(stoynost => stoynost.Id)
+            .ToListAsync(cancellationToken);
+
+        var broyove = await BroyovePoStoynostAsync(attributeId, cancellationToken);
+
+        var tarsene = query.Search?.Trim();
+
+        if (!string.IsNullOrEmpty(tarsene))
+        {
+            // В паметта, не в SQL: редовете са вече тук. ToLowerInvariant
+            // слага и кирилицата под един регистър.
+            var iglichka = tarsene.ToLowerInvariant();
+
+            stoynosti = stoynosti
+                .Where(stoynost =>
+                    stoynost.Name.ToLowerInvariant().Contains(iglichka, StringComparison.Ordinal)
+                    || (stoynost.ShortLabel is not null && stoynost.ShortLabel
+                        .ToLowerInvariant().Contains(iglichka, StringComparison.Ordinal))
+                    || stoynost.Slug.Contains(iglichka, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        stoynosti = PodrediStoynostite(stoynosti, broyove, query);
+
+        var stranica = stoynosti
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(stoynost => new AttributeValueRow(
+                stoynost.Id,
+                stoynost.AttributeId,
+                stoynost.Name,
+                stoynost.ShortLabel,
+                stoynost.Slug,
+                stoynost.SwatchHex,
+                stoynost.SwatchHex2,
+                stoynost.SwatchMediaAssetId,
+                stoynost.Description,
+                stoynost.SortOrder,
+                stoynost.IsActive,
+                broyove.GetValueOrDefault(stoynost.Id)))
+            .ToList();
+
+        return Result<PagedResult<AttributeValueRow>>.Success(
+            new PagedResult<AttributeValueRow>(
+                stranica, query.Page, query.PageSize, stoynosti.Count));
+    }
+
+    public async Task<AttributeValueBulkResult> BulkValuesAsync(
+        AttributeValueBulkRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var iskani = request.Ids.Distinct().ToList();
+
+        var namereni = await _context.AttributeValues
+            .Where(stoynost => iskani.Contains(stoynost.Id))
+            .ToListAsync(cancellationToken);
+
+        var naRazpolozhenie = namereni.Select(stoynost => stoynost.Id).ToHashSet();
+
+        // Липсващо ид значи „някой я изтри, докато таблицата стоеше отворена“
+        // — ред в отчета, не грешка за целия избор. Повторното изтриване
+        // минава оттук и казва какво е станало, вместо да гърми.
+        var propusnati = iskani
+            .Where(id => !naRazpolozhenie.Contains(id))
+            .Select(id => new AttributeValueBulkSkipped(id, string.Empty, "Няма такава стойност."))
+            .ToList();
+
+        // Валидаторът пуска само изтриването; друго масово действие няма.
+        var uspeli = await IztriyStoynostiMasovoAsync(namereni, propusnati, cancellationToken);
+
+        // Един запис за всичко: стойностите са следени ентита, значи одитният
+        // дневник получава по ред за всяка изтрита, както при единичното.
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new AttributeValueBulkResult(uspeli, propusnati);
+    }
+
     public async Task<Result<AttributeValueItem>> CreateValueAsync(
         Guid attributeId,
         AttributeValueCreateRequest request,
@@ -396,6 +498,7 @@ public class AttributeService : IAttributeService
             SwatchHex = Prazno(request.SwatchHex),
             SwatchHex2 = Prazno(request.SwatchHex2),
             SwatchMediaAssetId = request.SwatchMediaAssetId,
+            Description = Prazno(request.Description),
             SortOrder = await SledvashtaStoynostAsync(attributeId, cancellationToken),
             IsActive = request.IsActive,
         };
@@ -462,6 +565,7 @@ public class AttributeService : IAttributeService
         stoynost.SwatchHex = Prazno(request.SwatchHex);
         stoynost.SwatchHex2 = Prazno(request.SwatchHex2);
         stoynost.SwatchMediaAssetId = request.SwatchMediaAssetId;
+        stoynost.Description = Prazno(request.Description);
         stoynost.SortOrder = request.SortOrder ?? stoynost.SortOrder;
         stoynost.IsActive = request.IsActive;
 
@@ -644,9 +748,208 @@ public class AttributeService : IAttributeService
                 stoynost.SwatchHex,
                 stoynost.SwatchHex2,
                 stoynost.SwatchMediaAssetId,
+                stoynost.Description,
                 stoynost.SortOrder,
                 stoynost.IsActive))
             .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Броят продукти на всяка стойност на атрибута, с ЕДНА заявка за всички
+    /// редове. Продуктът се брои ВЕДНЪЖ, както и да носи стойността —
+    /// спецификация (`ProductAttributeValues`), ос на вариант
+    /// (`ProductVariantValues` през варианта) или и двете: двата пътя се
+    /// събират и повторенията падат с `Distinct`.
+    ///
+    /// Кошчето (`ProductStatus.Trashed`, Р173) не се брои: продуктът там не се
+    /// вижда никъде в панела и броят би сочел нещо, което човекът не може да
+    /// отвори. Твърдо изтрит продукт няма редове. Всички останали състояния СЕ
+    /// броят — термин върху чернова пак е в употреба.
+    /// </summary>
+    private async Task<Dictionary<Guid, int>> BroyovePoStoynostAsync(
+        Guid attributeId,
+        CancellationToken cancellationToken)
+    {
+        var specifikacii = _context.ProductAttributeValues
+            .AsNoTracking()
+            .Where(svoystvo => svoystvo.AttributeId == attributeId
+                && svoystvo.AttributeValueId != null
+                && svoystvo.Product!.Status != ProductStatus.Trashed)
+            .Select(svoystvo => new
+            {
+                StoynostId = svoystvo.AttributeValueId!.Value,
+                svoystvo.ProductId,
+            });
+
+        var osi = _context.ProductVariantValues
+            .AsNoTracking()
+            .Where(red => red.AttributeId == attributeId
+                && red.ProductVariant!.Product!.Status != ProductStatus.Trashed)
+            .Select(red => new
+            {
+                StoynostId = red.AttributeValueId,
+                red.ProductVariant!.ProductId,
+            });
+
+        var dvoyki = await specifikacii.Concat(osi).Distinct().ToListAsync(cancellationToken);
+
+        return dvoyki
+            .GroupBy(dvoyka => dvoyka.StoynostId)
+            .ToDictionary(grupa => grupa.Key, grupa => grupa.Count());
+    }
+
+    private static List<AttributeValue> PodrediStoynostite(
+        List<AttributeValue> stoynosti,
+        Dictionary<Guid, int> broyove,
+        AttributeValueTableQuery query) =>
+        query.Sort switch
+        {
+            AttributeValueSortFields.Name => (query.Desc
+                    ? stoynosti.OrderByDescending(red => red.Name, StringComparer.OrdinalIgnoreCase)
+                    : stoynosti.OrderBy(red => red.Name, StringComparer.OrdinalIgnoreCase))
+                .ThenBy(red => red.Id)
+                .ToList(),
+            AttributeValueSortFields.Count => (query.Desc
+                    ? stoynosti.OrderByDescending(red => broyove.GetValueOrDefault(red.Id))
+                    : stoynosti.OrderBy(red => broyove.GetValueOrDefault(red.Id)))
+                .ThenBy(red => red.Id)
+                .ToList(),
+
+            // Празно: редът на речника (`SortOrder`) — както го е наредил
+            // човекът с влаченето в редактора. Непознато поле не стига дотук.
+            _ => stoynosti,
+        };
+
+    /// <summary>
+    /// Масовото изтриване, през СЪЩИТЕ правила като единичното: стойност,
+    /// която продукт носи — като ос или като спецификация, с всеки статус,
+    /// и кошчето — се пропуска, с причина в отчета. Употребата на всички
+    /// избрани се чете с една заявка, не с по две на ред.
+    /// </summary>
+    private async Task<int> IztriyStoynostiMasovoAsync(
+        List<AttributeValue> izbrani,
+        List<AttributeValueBulkSkipped> propusnati,
+        CancellationToken cancellationToken)
+    {
+        if (izbrani.Count == 0)
+        {
+            return 0;
+        }
+
+        var idta = izbrani.Select(stoynost => stoynost.Id).ToList();
+
+        var kakoOs = _context.ProductVariantValues
+            .AsNoTracking()
+            .Where(red => idta.Contains(red.AttributeValueId))
+            .Select(red => new { StoynostId = red.AttributeValueId, Os = true });
+
+        var kakoSpecifikaciya = _context.ProductAttributeValues
+            .AsNoTracking()
+            .Where(red => red.AttributeValueId != null
+                && idta.Contains(red.AttributeValueId.Value))
+            .Select(red => new { StoynostId = red.AttributeValueId!.Value, Os = false });
+
+        var upotrebi = await kakoOs.Concat(kakoSpecifikaciya).ToListAsync(cancellationToken);
+
+        var poStoynost = upotrebi
+            .GroupBy(red => red.StoynostId)
+            .ToDictionary(
+                grupa => grupa.Key,
+                grupa => (Osi: grupa.Count(red => red.Os),
+                    Specifikacii: grupa.Count(red => !red.Os)));
+
+        var uspeli = 0;
+
+        foreach (var stoynost in izbrani)
+        {
+            if (poStoynost.TryGetValue(stoynost.Id, out var upotreba))
+            {
+                // Същото изречение като при единичното изтриване: броят
+                // казва колко място ще се счупи, не само че не може.
+                propusnati.Add(new AttributeValueBulkSkipped(
+                    stoynost.Id,
+                    stoynost.Name,
+                    $"„{stoynost.Name}“ се ползва от продукти: {upotreba.Osi} варианта и"
+                    + $" {upotreba.Specifikacii} спецификации. Махни я от тях или я скрий."));
+
+                continue;
+            }
+
+            _context.AttributeValues.Remove(stoynost);
+            uspeli++;
+        }
+
+        return uspeli;
+    }
+
+    /// <summary>Бюджетът на прегледа в колоната „Термини“, в знаци.</summary>
+    private const int PregledZnaci = 100;
+
+    /// <summary>
+    /// Прегледите на речниците за една страница атрибути, без N+1: ид-тата на
+    /// страницата → всичките им стойности с една заявка, после рязане в
+    /// паметта. Страницата е до 100 реда, а речник е десетки имена — четенето
+    /// е едно и малко.
+    /// </summary>
+    private async Task<Dictionary<Guid, (string? Tekst, bool ImaOshte)>> PregledNaStoynostiteAsync(
+        List<Guid> atributi,
+        CancellationToken cancellationToken)
+    {
+        if (atributi.Count == 0)
+        {
+            return [];
+        }
+
+        var imena = await _context.AttributeValues
+            .AsNoTracking()
+            .Where(stoynost => atributi.Contains(stoynost.AttributeId))
+            .OrderBy(stoynost => stoynost.SortOrder)
+            .ThenBy(stoynost => stoynost.Name)
+            .Select(stoynost => new { stoynost.AttributeId, stoynost.Name })
+            .ToListAsync(cancellationToken);
+
+        return imena
+            .GroupBy(red => red.AttributeId)
+            .ToDictionary(
+                grupa => grupa.Key,
+                grupa => Pregled(grupa.Select(red => red.Name).ToList()));
+    }
+
+    /// <summary>
+    /// Първите имена, съединени с „, “, до <see cref="PregledZnaci"/> знака.
+    /// Реже се на граница на цяло име: „Черен лак и зл…“ не казва нищо. Име,
+    /// което само надхвърля бюджета, все пак се реже грубо — иначе прегледът
+    /// на този атрибут би бил празен при наличен речник.
+    /// </summary>
+    private static (string? Tekst, bool ImaOshte) Pregled(List<string> imena)
+    {
+        if (imena.Count == 0)
+        {
+            return (null, false);
+        }
+
+        var naniz = new StringBuilder();
+        var vzeti = 0;
+
+        foreach (var ime in imena)
+        {
+            var sledvashto = vzeti == 0 ? ime : ", " + ime;
+
+            if (naniz.Length + sledvashto.Length > PregledZnaci)
+            {
+                break;
+            }
+
+            naniz.Append(sledvashto);
+            vzeti++;
+        }
+
+        if (vzeti == 0)
+        {
+            return (imena[0][..PregledZnaci].TrimEnd(), true);
+        }
+
+        return (naniz.ToString(), vzeti < imena.Count);
+    }
 
     private async Task<int> SledvashtaPoziciyaAsync(
         Guid? grupa,
@@ -753,6 +1056,7 @@ public class AttributeService : IAttributeService
         stoynost.SwatchHex,
         stoynost.SwatchHex2,
         stoynost.SwatchMediaAssetId,
+        stoynost.Description,
         stoynost.SortOrder,
         stoynost.IsActive);
 

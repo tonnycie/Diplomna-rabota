@@ -20,6 +20,9 @@ public class AttributeValueConfiguration : IEntityTypeConfiguration<AttributeVal
         builder.Property(stoynost => stoynost.SwatchHex).HasMaxLength(7).IsFixedLength();
         builder.Property(stoynost => stoynost.SwatchHex2).HasMaxLength(7).IsFixedLength();
 
+        builder.Property(stoynost => stoynost.Description)
+            .HasMaxLength(AttributeValue.DescriptionMaxLength);
+
         // Уникален в рамките на атрибута, като серията в марката: „черен“
         // може да е стойност и на „цвят на корпуса“, и на „цвят на мастилото“.
         builder.HasIndex(stoynost => new { stoynost.AttributeId, stoynost.Slug }).IsUnique();

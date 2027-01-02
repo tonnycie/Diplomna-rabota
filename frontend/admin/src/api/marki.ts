@@ -1,15 +1,30 @@
 import { api } from './client';
 import type { PagedResult } from './client';
 
+/**
+ * Ред от таблицата с марки. `depth` е за отстъпа на името (0 или 1 — марките
+ * стигат до две нива); `productCount` брои уникалните продукти на марката И
+ * подмарките ѝ, по двете връзки, без кошчето.
+ */
 export interface BrandListItem {
   id: string;
+  parentId: string | null;
   name: string;
   slug: string;
+  depth: number;
+  shortDescription: string | null;
   logoMediaAssetId: string | null;
   sortOrder: number;
   isActive: boolean;
   seriesCount: number;
+  productCount: number;
   createdAt: string;
+}
+
+/** Ред „въпрос–отговор“ от ЧЗВ блока. Редът в списъка е редът на показване. */
+export interface BrandFaqRow {
+  question: string;
+  answer: string;
 }
 
 export interface SeriesListItem {
@@ -25,6 +40,7 @@ export interface SeriesListItem {
 
 export interface BrandDetail {
   id: string;
+  parentId: string | null;
   name: string;
   slug: string;
   description: string | null;
@@ -36,6 +52,10 @@ export interface BrandDetail {
   createdAt: string;
   updatedAt: string | null;
   series: SeriesListItem[];
+  bottomDescription: string | null;
+  faqTitle: string | null;
+  bannerMediaAssetId: string | null;
+  faqs: BrandFaqRow[];
 }
 
 export interface SeriesDetail {
@@ -58,10 +78,19 @@ export interface SeriesDetail {
 export interface BrandCreate {
   name: string;
   slug: string | null;
+
+  /** Главната марка; null значи „главна“. До 2 нива — само марки без родител. */
+  parentId: string | null;
   description: string | null;
   metaTitle: string | null;
   metaDescription: string | null;
   logoMediaAssetId: string | null;
+  bannerMediaAssetId: string | null;
+  bottomDescription: string | null;
+  faqTitle: string | null;
+
+  /** Целият списък наведнъж; празен списък трие всички. */
+  faqs: BrandFaqRow[];
   isActive: boolean;
 }
 
@@ -94,6 +123,7 @@ export const PODREDBA_MARKI = {
   slug: 'slug',
   sortOrder: 'sortOrder',
   series: 'series',
+  count: 'count',
   createdAt: 'createdAt',
 } as const;
 
@@ -136,6 +166,28 @@ export async function vzemiVsichkiMarki(): Promise<BrandListItem[]> {
   return vsichki;
 }
 
+/**
+ * Всички марки в реда на дървото (главните, подмарките под тях) — за
+ * падащото „Главна марка“. Без подредба по колона: подразбирането на сървъра
+ * е йерархичният ред, а той носи и depth за отстъпа.
+ */
+export async function vzemiMarkiZaIzbor(): Promise<BrandListItem[]> {
+  const parva = await tarsiMarki({
+    search: '', isActive: '', sort: null, desc: false, page: 1, pageSize: 200,
+  });
+  const vsichki = [...parva.items];
+
+  for (let stranica = 2; stranica <= parva.pages; stranica += 1) {
+    const sledvashta = await tarsiMarki({
+      search: '', isActive: '', sort: null, desc: false, page: stranica, pageSize: 200,
+    });
+
+    vsichki.push(...sledvashta.items);
+  }
+
+  return vsichki;
+}
+
 export function tarsiMarki(filtri: BrandFilters): Promise<PagedResult<BrandListItem>> {
   const zapitvane = new URLSearchParams({
     page: String(filtri.page),
@@ -161,6 +213,37 @@ export function tarsiMarki(filtri: BrandFilters): Promise<PagedResult<BrandListI
   }
 
   return api.get<PagedResult<BrandListItem>>(`/api/brands?${zapitvane}`);
+}
+
+/** Трите масови действия — низовете са ключовете на сървъра. */
+export type MarkiMasovoDeystvie = 'iztriy' | 'skriy' | 'pokazhi';
+
+/** Пропуснат ред от масово действие, с причината на български. */
+export interface BrandBulkSkipped {
+  id: string;
+  name: string;
+  reason: string;
+}
+
+export interface BrandBulkResult {
+  succeeded: number;
+  skipped: BrandBulkSkipped[];
+}
+
+/**
+ * Масово действие върху избраните редове. Винаги 200 с отчет: частичният
+ * успех (ред с подмарки, серии или продукти при изтриване) е очакваният изход.
+ */
+export function masovoMarki(
+  action: MarkiMasovoDeystvie,
+  ids: string[],
+): Promise<BrandBulkResult> {
+  return api.post<BrandBulkResult>('/api/brands/bulk', { action, ids });
+}
+
+/** „1 марка“, иначе „N марки“ — броячът над таблицата. */
+export function broyMarki(broy: number): string {
+  return broy === 1 ? '1 марка' : `${broy} марки`;
 }
 
 export function vzemiMarka(id: string): Promise<BrandDetail> {

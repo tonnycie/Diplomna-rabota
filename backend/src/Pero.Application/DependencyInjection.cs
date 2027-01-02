@@ -2,16 +2,20 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Pero.Application.Audit;
 using Pero.Application.Auth;
+using Pero.Application.Blog;
 using Pero.Application.Catalog;
 using Pero.Application.Media;
 using Pero.Application.Seo;
 using Pero.Application.Account;
 using Pero.Application.Carts;
 using Pero.Application.Checkout;
+using Pero.Application.Email;
 using Pero.Application.Exports;
 using Pero.Application.Feeds;
 using Pero.Application.Imports;
 using Pero.Application.Orders;
+using Pero.Application.Reports;
+
 using Pero.Application.Stock;
 using Pero.Application.Users;
 
@@ -25,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IMediaService, MediaService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IBrandService, BrandService>();
@@ -89,7 +94,27 @@ public static class DependencyInjection
         // точка на разширение, и работи вътре в чуждата транзакция (Р206).
         services.AddScoped<StockLedger>();
         services.AddScoped<IOrderAdminService, OrderAdminService>();
+
+        // „Анализи“ (задача „Анализи“): числата от редовете на поръчките.
+        services.AddScoped<IProductReportService, ProductReportService>();
+        services.AddScoped<IRevenueReportService, RevenueReportService>();
+        services.AddScoped<IOrderReportService, OrderReportService>();
+        services.AddScoped<IVariationReportService, VariationReportService>();
+        services.AddScoped<ICategoryReportService, CategoryReportService>();
+        services.AddScoped<ICouponReportService, CouponReportService>();
+        services.AddScoped<IReportExportService, ReportExportService>();
         services.AddScoped<IStockService, StockService>();
+
+        // Писмата от екрана „Маркетинг“ и PDF товарителницата (задача „Поръчки“).
+        services.AddScoped<IMarketingEmailService, MarketingEmailService>();
+        services.AddScoped<IWaybillService, WaybillService>();
+
+        // Блогът (задача „Блог“): панелът, магазинът и коментарите.
+        services.AddScoped<IBlogPostService, BlogPostService>();
+        services.AddScoped<IBlogArticleService, BlogArticleService>();
+        services.AddScoped<IBlogCommentService, BlogCommentService>();
+        services.AddScoped<IBlogCategoryService, BlogCategoryService>();
+        services.AddScoped<IBlogTagService, BlogTagService>();
 
         // Пренасочванията пазят в себе си какво вече са записали в тази
         // заявка, значи животът им е животът на заявката.

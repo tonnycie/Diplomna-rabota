@@ -348,6 +348,10 @@
   .msg--2 { animation-delay: 4s; }
   .msg--3 { animation-delay: 8s; }
 
+  /* Без съобщението за прага (праг нула или докато количката се чете)
+     остават две: същите 4 секунди на съобщение, в кръг от 8. */
+  .topbar--dve .msg { animation-name: rotmsg2; animation-duration: 8s; }
+
   .midrow {
     grid-template-columns: 1fr auto 1fr;
     grid-template-areas: 'burger logo acts';
@@ -426,6 +430,12 @@
   33%, 100% { opacity: 0; }
 }
 
+@keyframes rotmsg2 {
+  0%, 1.5% { opacity: 0; }
+  4.5%, 45% { opacity: 1; }
+  49.5%, 100% { opacity: 0; }
+}
+
 /* ═══ ≤420px — най-тесните телефони ═══ */
 @media (max-width: 420px) {
   .logo { font-size: 21px; }
@@ -437,7 +447,11 @@
 
 /* при намалено движение остава само първото съобщение, без въртене */
 @media (prefers-reduced-motion: reduce) {
-  .msg { animation: none; }
+  /* И при двете съобщения: `.topbar--dve .msg` е по-специфично от `.msg`
+     и иначе пускаше `rotmsg2` веднъж — лентата оставаше празна от 4-тата до
+     8-ата секунда. */
+  .msg,
+  .topbar--dve .msg { animation: none; }
   .msg--1 { opacity: 1; }
   .msg--2,
   .msg--3 { display: none; }

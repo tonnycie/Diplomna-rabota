@@ -14,8 +14,8 @@ namespace Pero.Domain.Shipping;
 public static class BulgarianHolidays
 {
     /// <summary>
-    /// Неработните дни за дадена година: неподвижните по дата плюс
-    /// подвижните около Великден.
+    /// Неработните дни за дадена година: неподвижните по дата, подвижните
+    /// около Великден и ПРЕМЕСТЕНИТЕ (Р243).
     ///
     /// 24 май се чества като Ден на светите братя Кирил и Методий; 6 септември
     /// и 22 септември са двата национални празника на Съединението и
@@ -23,8 +23,8 @@ public static class BulgarianHolidays
     /// </summary>
     public static IReadOnlySet<DateOnly> Za(int godina)
     {
-        var dni = new HashSet<DateOnly>
-        {
+        DateOnly[] nepodvizhni =
+        [
             new(godina, 1, 1),    // Нова година
             new(godina, 3, 3),    // Освобождението на България
             new(godina, 5, 1),    // Ден на труда
@@ -35,7 +35,9 @@ public static class BulgarianHolidays
             new(godina, 12, 24),  // Бъдни вечер
             new(godina, 12, 25),  // Рождество Христово
             new(godina, 12, 26),  // Втори ден на Коледа
-        };
+        ];
+
+        var dni = new HashSet<DateOnly>(nepodvizhni);
 
         var velikden = PravoslavenVelikden(godina);
 
@@ -47,21 +49,47 @@ public static class BulgarianHolidays
         dni.Add(velikden);
         dni.Add(velikden.AddDays(1));
 
+        // Чл. 154, ал. 2 от КТ: празник в събота или неделя прави неработен
+        // първия работен ден след себе си — без Великденските, които са в
+        // събота и неделя по рождение. Пропускът обещаваше доставка в ден,
+        // в който куриерът не работи, тоест грешеше в лошата посока.
+        //
+        // Празниците се обхождат по ред и всеки търси следващия ден, който не
+        // е събота, неделя, празник или вече преместен: 25 и 26 декември в
+        // събота и неделя местят на понеделник И вторник, а 1 май в събота —
+        // на вторник, когато понеделникът е Великденски. Еднократните дни на
+        // Министерския съвет не се предвиждат: те се обявяват всяка година.
+        foreach (var praznik in nepodvizhni)
+        {
+            if (!EPochivenDen(praznik))
+            {
+                continue;
+            }
+
+            var premesten = praznik.AddDays(1);
+
+            while (EPochivenDen(premesten) || dni.Contains(premesten))
+            {
+                premesten = premesten.AddDays(1);
+            }
+
+            dni.Add(premesten);
+        }
+
         return dni;
     }
 
     /// <summary>
-    /// Работен ден ли е: не е събота, не е неделя и не е официален празник.
-    ///
-    /// Законът мести празник, паднал в събота или неделя, на следващия работен
-    /// ден — освен Великден. Това НЕ се прилага тук нарочно: куриерът кара в
-    /// понеделника след преместен празник точно толкова, колкото и инак, а
-    /// грешка в посока „обещаваме по-късно“ е по-безобидна от обратната.
+    /// Работен ден ли е: не е събота, не е неделя и не е неработен ден от
+    /// набора — официален празник или преместен почивен ден.
     /// </summary>
     public static bool ERabotenDen(DateOnly den, IReadOnlySet<DateOnly> praznici) =>
         den.DayOfWeek != DayOfWeek.Saturday
         && den.DayOfWeek != DayOfWeek.Sunday
         && !praznici.Contains(den);
+
+    private static bool EPochivenDen(DateOnly den) =>
+        den.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
 
     /// <summary>
     /// Православният Великден по григорианския календар.

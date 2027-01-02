@@ -8,9 +8,7 @@ import {
   iztriyStoynost,
   podrediStoynostite,
   redaktirayAtribut,
-  redaktirayStoynost,
   sazdayAtribut,
-  sazdayStoynost,
   vzemiAtribut,
   vzemiGrupi,
   VIDOVE,
@@ -19,9 +17,9 @@ import {
 import type { AttributeDetail, AttributeValueItem } from '../api/atributi';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { Pole } from '../components/Pole';
-import { PoleSnimka } from '../components/PoleSnimka';
 import { FormPage } from '../components/templates/FormPage';
 import type { FormTab } from '../components/templates/FormPage';
+import { StoynostProzorec } from './StoynostProzorec';
 import './Atributi.css';
 import './TaksonomiyaForma.css';
 
@@ -215,6 +213,7 @@ export function AtributForm() {
     onSuccess: async () => {
       setProblem(null);
       await kesh.invalidateQueries({ queryKey: ['atribut', id] });
+      await kesh.invalidateQueries({ queryKey: ['atribut-termini', id] });
       await kesh.invalidateQueries({ queryKey: ['atributi'] });
     },
     onError: (greshka) => setProblem(opishiGreshka(greshka, 'Стойността вече я няма.')),
@@ -225,6 +224,9 @@ export function AtributForm() {
     onSuccess: async () => {
       setProblem(null);
       await kesh.invalidateQueries({ queryKey: ['atribut', id] });
+
+      // Страницата с термините показва реда на речника — да го види веднага.
+      await kesh.invalidateQueries({ queryKey: ['atribut-termini', id] });
     },
     onError: (greshka) => setProblem(opishiGreshka(greshka)),
   });
@@ -638,18 +640,15 @@ export function AtributForm() {
         onCancel={() => navigirai('/atributi')}
       />
 
-      <StoynostDialog
+      <StoynostProzorec
         atributId={id ?? ''}
         stoynostId={vDialog.id}
         mostra={stoynosti.inputKind === 'Swatch'}
         otvoren={vDialog.otvoren}
-        nalichni={stoynostite}
+        nachalna={stoynostite.find((stoynost) => stoynost.id === vDialog.id) ?? null}
         onZatvori={() => setVDialog({ otvoren: false, id: null })}
-        onZapisana={async () => {
-          setVDialog({ otvoren: false, id: null });
-          await kesh.invalidateQueries({ queryKey: ['atribut', id] });
-          await kesh.invalidateQueries({ queryKey: ['atributi'] });
-        }}
+        // Списъците ги опреснява самият диалог; тук остава само затварянето.
+        onZapisana={() => setVDialog({ otvoren: false, id: null })}
       />
 
       <PotvardiIztrivane
@@ -661,301 +660,6 @@ export function AtributForm() {
         onPotvardi={() => iztrivane.mutate()}
       />
     </>
-  );
-}
-
-interface StoynostStoynosti {
-  name: string;
-  shortLabel: string;
-  slug: string;
-  swatchHex: string;
-  swatchHex2: string;
-  swatchMediaAssetId: string | null;
-  sortOrder: string;
-  isActive: boolean;
-}
-
-const PRAZNA_STOYNOST: StoynostStoynosti = {
-  name: '',
-  shortLabel: '',
-  slug: '',
-  swatchHex: '',
-  swatchHex2: '',
-  swatchMediaAssetId: null,
-  sortOrder: '',
-  isActive: true,
-};
-
-interface StoynostDialogProps {
-  atributId: string;
-  stoynostId: string | null;
-  mostra: boolean;
-  otvoren: boolean;
-  nalichni: AttributeValueItem[];
-  onZatvori: () => void;
-  onZapisana: () => void;
-}
-
-/**
- * Стойността се редактира в диалог, не на свой екран: тя е речник вътре в
- * атрибута и има шест полета. Отделен адрес би значел връщане през списъка
- * при всяка трета стойност — а речниците се пълнят по пет наведнъж.
- *
- * Данните идват от вече прочетения атрибут, не от своя заявка: стойността
- * няма крайна точка за четене по едно ид, защото списъкът ѝ винаги е наблизо.
- */
-function StoynostDialog({
-  atributId,
-  stoynostId,
-  mostra,
-  otvoren,
-  nalichni,
-  onZatvori,
-  onZapisana,
-}: StoynostDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const [stoynosti, setStoynosti] = useState<StoynostStoynosti>(PRAZNA_STOYNOST);
-  const [poPoleta, setPoPoleta] = useState<Record<string, string>>({});
-  const [problem, setProblem] = useState<string | null>(null);
-
-  // Списъкът се чете през ref, не направо в зависимостите на долния useEffect:
-  // всяко опресняване на атрибута (а то става и при връщане в раздела) го
-  // сменя и формата би се върнала към записаното, точно докато човекът пише.
-  const nalichniRef = useRef(nalichni);
-
-  nalichniRef.current = nalichni;
-
-  useEffect(() => {
-    const node = dialogRef.current;
-
-    if (!node) {
-      return;
-    }
-
-    if (otvoren && !node.open) {
-      node.showModal();
-    }
-
-    if (!otvoren && node.open) {
-      node.close();
-    }
-  }, [otvoren]);
-
-  useEffect(() => {
-    if (!otvoren) {
-      return;
-    }
-
-    setPoPoleta({});
-    setProblem(null);
-
-    if (stoynostId === null) {
-      // Чист лист при всяко отваряне, иначе последната стойност остава в
-      // полетата и изглежда, че диалогът предлага да я създаде пак.
-      setStoynosti(PRAZNA_STOYNOST);
-
-      return;
-    }
-
-    const tazi = nalichniRef.current.find((stoynost) => stoynost.id === stoynostId);
-
-    if (tazi) {
-      setStoynosti({
-        name: tazi.name,
-        shortLabel: tazi.shortLabel ?? '',
-        slug: tazi.slug,
-        swatchHex: tazi.swatchHex ?? '',
-        swatchHex2: tazi.swatchHex2 ?? '',
-        swatchMediaAssetId: tazi.swatchMediaAssetId,
-        sortOrder: String(tazi.sortOrder),
-        isActive: tazi.isActive,
-      });
-    }
-  }, [otvoren, stoynostId]);
-
-  function postavi(promyana: Partial<StoynostStoynosti>) {
-    setStoynosti((predishni) => ({ ...predishni, ...promyana }));
-  }
-
-  const zapazi = useMutation({
-    mutationFn: () => {
-      const telo = {
-        name: stoynosti.name,
-        shortLabel: prazno(stoynosti.shortLabel),
-        slug: prazno(stoynosti.slug),
-        swatchHex: prazno(stoynosti.swatchHex),
-        swatchHex2: prazno(stoynosti.swatchHex2),
-        swatchMediaAssetId: stoynosti.swatchMediaAssetId,
-        isActive: stoynosti.isActive,
-      };
-
-      return stoynostId === null
-        ? sazdayStoynost(atributId, telo)
-        : redaktirayStoynost(stoynostId, { ...telo, sortOrder: chislo(stoynosti.sortOrder) });
-    },
-    onSuccess: () => {
-      setProblem(null);
-      setPoPoleta({});
-      onZapisana();
-    },
-    onError: (greshka) => {
-      setPoPoleta(greshkiPoPoleta(greshka));
-      setProblem(opishiGreshka(greshka, 'Стойността я няма — някой я е изтрил междувременно.'));
-    },
-  });
-
-  return (
-    <dialog
-      className="taks-forma__dialog"
-      ref={dialogRef}
-      onCancel={onZatvori}
-      aria-label={stoynostId === null ? 'Нова стойност' : 'Промяна на стойност'}
-    >
-      <h2>{stoynostId === null ? 'Нова стойност' : stoynosti.name || 'Стойност'}</h2>
-
-      {problem && (
-        <p className="taks-forma__problem" role="alert">
-          {problem}
-        </p>
-      )}
-
-      <Pole id="stoynost-ime" label="Име" required error={poPoleta.name}>
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.name}
-            onChange={(event) => postavi({ name: event.target.value })}
-            maxLength={200}
-          />
-        )}
-      </Pole>
-
-      <Pole
-        id="stoynost-kratko"
-        label="Кратък етикет"
-        hint="Онова, което се изписва върху бутона: „F“. Пълното име остава в етикета — „F — средно-тънко“."
-        error={poPoleta.shortLabel}
-      >
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.shortLabel}
-            onChange={(event) => postavi({ shortLabel: event.target.value })}
-            maxLength={20}
-          />
-        )}
-      </Pole>
-
-      <Pole
-        id="stoynost-slug"
-        label="Адрес"
-        hint="Уникален в рамките на атрибута: „черен“ може да е и в друг атрибут."
-        error={poPoleta.slug}
-      >
-        {(rekviziti) => (
-          <input
-            {...rekviziti}
-            className="forma__vhod"
-            type="text"
-            value={stoynosti.slug}
-            onChange={(event) => postavi({ slug: event.target.value })}
-            maxLength={200}
-            placeholder="по избор"
-          />
-        )}
-      </Pole>
-
-      {mostra && (
-        <>
-          <div className="forma__pole">
-            <span className="forma__etiket">Мостра</span>
-
-            <div className="atr-mostra-red">
-              <span
-                className="atr-mostra atr-mostra--golyama"
-                aria-hidden="true"
-                style={
-                  stoynosti.swatchHex
-                    ? {
-                        background: stoynosti.swatchHex2
-                          ? `linear-gradient(135deg, ${stoynosti.swatchHex} 50%, ${stoynosti.swatchHex2} 50%)`
-                          : stoynosti.swatchHex,
-                      }
-                    : undefined
-                }
-              />
-
-              <input
-                className="forma__vhod"
-                type="text"
-                value={stoynosti.swatchHex}
-                aria-label="Основен цвят"
-                placeholder="#17181A"
-                maxLength={7}
-                onChange={(event) => postavi({ swatchHex: event.target.value })}
-              />
-
-              <input
-                className="forma__vhod"
-                type="text"
-                value={stoynosti.swatchHex2}
-                aria-label="Втори цвят"
-                placeholder="#C3A049"
-                maxLength={7}
-                onChange={(event) => postavi({ swatchHex2: event.target.value })}
-              />
-            </div>
-
-            <p className="forma__podskazka">
-              Шест знака след решетка: #17181A. Вторият цвят е за двуцветните —
-              лак и обков. Сам, без първия, не се приема.
-            </p>
-
-            {poPoleta.swatchHex && <p className="forma__greshka">{poPoleta.swatchHex}</p>}
-
-            {poPoleta.swatchHex2 && <p className="forma__greshka">{poPoleta.swatchHex2}</p>}
-          </div>
-
-          <PoleSnimka
-            label="Снимка на мострата"
-            izbrano={stoynosti.swatchMediaAssetId}
-            hint="За покрития, които цвят не описва: карбон, дърво, гравиран метал."
-            error={poPoleta.swatchMediaAssetId}
-            onSmyana={(izbrano) => postavi({ swatchMediaAssetId: izbrano })}
-          />
-        </>
-      )}
-
-      <div className="forma__pole">
-        <label className="taks-forma__kutiyka">
-          <input
-            type="checkbox"
-            checked={stoynosti.isActive}
-            onChange={(event) => postavi({ isActive: event.target.checked })}
-          />
-          Активна
-        </label>
-      </div>
-
-      <div className="taks-forma__dialog-butoni">
-        <button type="button" className="forma__but forma__but--tih" onClick={onZatvori}>
-          Откажи
-        </button>
-
-        <button
-          type="button"
-          className="forma__but forma__but--glaven"
-          disabled={zapazi.isPending}
-          onClick={() => zapazi.mutate()}
-        >
-          {zapazi.isPending ? 'Записване…' : 'Запази'}
-        </button>
-      </div>
-    </dialog>
   );
 }
 

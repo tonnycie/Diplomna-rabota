@@ -69,10 +69,33 @@ public class AuthController : ApiControllerBase
 
         if (!result.Succeeded)
         {
-            return Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
+            // Заетото потребителско име е ПОЛЕВА грешка (решение 10): без
+            // нея формата е неизползваема. Останалите откази са неутрални.
+            return result.Code == "auth.username_taken"
+                ? FailPoPole(nameof(RegisterRequest.Username), result.Code, result.Error)
+                : Fail(StatusCodes.Status400BadRequest, result.Code, result.Error);
         }
 
         return Ok(Issue(result.Value!));
+    }
+
+    /// <summary>
+    /// Отказ с грешка ПО ПОЛЕ — същата форма като валидационните, за да я
+    /// показва витрината под самото поле, а не като общо съобщение.
+    /// </summary>
+    private ObjectResult FailPoPole(string pole, string? code, string? message)
+    {
+        var otkaz = Fail(StatusCodes.Status400BadRequest, code, message);
+
+        if (otkaz.Value is ProblemDetails problem)
+        {
+            problem.Extensions["errors"] = new Dictionary<string, string[]>
+            {
+                [pole] = [message ?? "Стойността не е валидна."],
+            };
+        }
+
+        return otkaz;
     }
 
     /// <summary>
@@ -267,10 +290,13 @@ public class AuthController : ApiControllerBase
 
     private object Issue(AuthResult result)
     {
+        // Без „Запомни ме“ бисквитката е сесийна — без Expires (решение 13).
+        // Токенът в базата пак изтича по срока си; сесийността само казва на
+        // браузъра да не я пази след затварянето.
         Response.Cookies.Append(
             RefreshCookieName,
             result.RefreshToken,
-            CookieSettings(result.RefreshTokenExpiresAt));
+            CookieSettings(result.PersistentRefreshToken ? result.RefreshTokenExpiresAt : null));
 
         // Refresh токенът не влиза в тялото на отговора — само в бисквитката.
         // JavaScript не трябва да може да го прочете.

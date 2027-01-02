@@ -3,6 +3,7 @@ import Document from '@tiptap/extension-document';
 import Link from '@tiptap/extension-link';
 import OrderedList from '@tiptap/extension-ordered-list';
 import StarterKit from '@tiptap/starter-kit';
+import type { StarterKitOptions } from '@tiptap/starter-kit';
 import Strike from '@tiptap/extension-strike';
 import TextAlign from '@tiptap/extension-text-align';
 import { Color, TextStyle } from '@tiptap/extension-text-style';
@@ -49,7 +50,7 @@ declare module '@tiptap/core' {
   }
 }
 
-const Cvyat = Color.extend({
+export const Cvyat = Color.extend({
   addGlobalAttributes() {
     return [
       {
@@ -68,7 +69,7 @@ const Cvyat = Color.extend({
 });
 
 /** Без годен цвят `span` не влиза: сървърът го маха, а празният би останал в текста. */
-const SamoSCvyat = TextStyle.extend({
+export const SamoSCvyat = TextStyle.extend({
   parseHTML: () => [
     {
       tag: 'span',
@@ -88,7 +89,7 @@ function samoVSpisak({ doc, selection }: Transaction): boolean {
  * Отстъпът на абзац и заглавие е 40 px на ниво. В списък бутоните влагат и вадят
  * точката, но останал отстъп се маха пръв: иначе няма с какво да се махне.
  */
-const Otstap = Extension.create({
+export const Otstap = Extension.create({
   name: 'otstap',
 
   addGlobalAttributes() {
@@ -206,7 +207,7 @@ function slepiDoprenite(tr: Transaction, vid: string) {
  * Вградените команди гледат само началото на избора. При избор през абзац и списък те
  * подминават списъка или го влагат в първата точка, а от цитат вадят и самия цитат.
  */
-const Vidove = Extension.create({
+export const Vidove = Extension.create({
   name: 'vidove',
 
   addCommands: () => ({
@@ -324,10 +325,12 @@ const Vidove = Extension.create({
           return true;
         }
 
+        // Колоната на статията е като документа: цитатът се прави вътре в нея.
+        // В схемата на продукта колона няма и условието е същото.
         const obhvat = tr.doc
           .resolve(parvi + 1)
           .blockRange(tr.doc.resolve(posleden + 1), ({ type }) =>
-            type === schema.topNodeType || type === blockquote);
+            type === schema.topNodeType || type === blockquote || type.name === 'kolona');
 
         for (const [ot, dokade] of obhvat ? bezTsitati(obhvat).reverse() : []) {
           tr.wrap(obhvatNa(tr.doc, ot, dokade), [{ type: blockquote }]);
@@ -384,12 +387,28 @@ function bezTsitati({ parent, start, startIndex, endIndex }: NodeRange): [number
 }
 
 /** Краят на най-външния блок с курсора: между два блока, никога вътре в списък или цитат. */
-function sledBloka({ selection: { $to, to } }: EditorState): number {
+export function sledGornoto({ selection: { $to, to } }: EditorState): number {
   return $to.depth === 0 ? to : $to.after(1);
 }
 
+/**
+ * Краят на блока с курсора, в който се вмъква нов: най-външният, а в колона на
+ * статията — блокът в колоната. Снимка и линия, вмъкнати в колона, остават в
+ * нея. В схемата на продукта колона няма и това е `sledGornoto`.
+ */
+export function sledBloka(state: EditorState): number {
+  const { $to } = state.selection;
+  const kolona = nayBlizak($to, 'kolona');
+
+  if (kolona === 0) {
+    return sledGornoto(state);
+  }
+
+  return $to.depth > kolona ? $to.after(kolona + 1) : state.selection.to;
+}
+
 /** Маркерът е само на най-горното ниво (`gorno` не е `block`) и е най-много един (Р197). */
-const Poveche = Node.create({
+export const Poveche = Node.create({
   name: 'poveche',
   group: 'gorno',
   atom: true,
@@ -406,7 +425,8 @@ const Poveche = Node.create({
             return true;
           }
 
-          const novo = sledBloka(state);
+          // От колона маркерът отива след целия ред: той е само горе.
+          const novo = sledGornoto(state);
           const stari: number[] = [];
 
           state.doc.forEach((vazel, poziciya) => {
@@ -457,7 +477,7 @@ const Poveche = Node.create({
 });
 
 /** Адресите, които пуска проверката за снимка на сървъра: наш път или сайт. */
-function dobarAdresNaSnimka(adres: string | null): boolean {
+export function dobarAdresNaSnimka(adres: string | null): boolean {
   return /^(https?:\/\/|\/)/i.test(adres ?? '');
 }
 
@@ -467,7 +487,7 @@ function dobarAdresNaSnimka(adres: string | null): boolean {
  * влиза, както не би излязъл от записа. Вмъква се като блок след текущия,
  * като линията: снимка насред изречение не е изгледът на магазина.
  */
-const Snimka = Node.create({
+export const Snimka = Node.create({
   name: 'snimka',
   group: 'block',
   atom: true,
@@ -506,7 +526,7 @@ const Snimka = Node.create({
 });
 
 /** Вградената команда за линия изтрива избрания текст и реже абзаца под курсора. */
-const Liniya = Extension.create({
+export const Liniya = Extension.create({
   name: 'liniya',
 
   addCommands: () => ({
@@ -517,49 +537,62 @@ const Liniya = Extension.create({
   }),
 });
 
+/**
+ * Настройките на StarterKit за описанията. Статията ги взима същите и сменя само
+ * нивата на заглавията (`statiya.ts`): едно място, за да не се разминат.
+ */
+export const NASTROYKI_NA_STARTER_KIT: Partial<StarterKitOptions> = {
+  document: false,
+  strike: false,
+  orderedList: false,
+  link: false,
+  code: false,
+  codeBlock: false,
+  underline: false,
+
+  // Празният абзац накрая е нужен само след линия и маркера, за да има къде да се пише.
+  // След списък Ctrl+A го хваща и прави от него празна точка.
+  trailingNode: { notAfter: ['heading', 'bulletList', 'orderedList', 'blockquote'] },
+};
+
+export const Zachertan = Strike.extend({ renderHTML: ({ HTMLAttributes }) => ['del', HTMLAttributes, 0] });
+
+// Без `start` и `type`: сървърът ги маха. Затова и списък се започва само с „1. “:
+// от „2019. “ в началото на реда годината би изчезнала.
+export const NomeriranSpisak = OrderedList.extend({
+  addAttributes: () => ({}),
+  addInputRules() {
+    return [wrappingInputRule({ find: /^1\.\s$/, type: this.type })];
+  },
+  addProseMirrorPlugins: () => [],
+});
+
+// Само `href`: `rel` слага сървърът, а с `target` записаното би било друг документ.
+export const Vrazka = Link.extend({
+  addAttributes: () => ({
+    href: { default: null, parseHTML: (element: HTMLElement) => element.getAttribute('href') },
+  }),
+}).configure({
+  openOnClick: false,
+  autolink: false,
+  linkOnPaste: false,
+  HTMLAttributes: { target: null, rel: null, class: null },
+  isAllowedUri: (adres) => dobarAdres(adres),
+});
+
+export const Podravnyavane = TextAlign.configure({
+  types: ['heading', 'paragraph'],
+  alignments: ['left', 'center', 'right'],
+});
+
+/** Редакторът на двете описания на продукта (Р196). Статията има свой списък. */
 export const RAZSHIRENIYA = [
-  StarterKit.configure({
-    document: false,
-    strike: false,
-    orderedList: false,
-    link: false,
-    code: false,
-    codeBlock: false,
-    underline: false,
-
-    // Празният абзац накрая е нужен само след линия и маркера, за да има къде да се пише.
-    // След списък Ctrl+A го хваща и прави от него празна точка.
-    trailingNode: { notAfter: ['heading', 'bulletList', 'orderedList', 'blockquote'] },
-  }),
+  StarterKit.configure(NASTROYKI_NA_STARTER_KIT),
   Document.extend({ content: '(block | gorno)+' }),
-  Strike.extend({ renderHTML: ({ HTMLAttributes }) => ['del', HTMLAttributes, 0] }),
-
-  // Без `start` и `type`: сървърът ги маха. Затова и списък се започва само с „1. “:
-  // от „2019. “ в началото на реда годината би изчезнала.
-  OrderedList.extend({
-    addAttributes: () => ({}),
-    addInputRules() {
-      return [wrappingInputRule({ find: /^1\.\s$/, type: this.type })];
-    },
-    addProseMirrorPlugins: () => [],
-  }),
-
-  // Само `href`: `rel` слага сървърът, а с `target` записаното би било друг документ.
-  Link.extend({
-    addAttributes: () => ({
-      href: { default: null, parseHTML: (element: HTMLElement) => element.getAttribute('href') },
-    }),
-  }).configure({
-    openOnClick: false,
-    autolink: false,
-    linkOnPaste: false,
-    HTMLAttributes: { target: null, rel: null, class: null },
-    isAllowedUri: (adres) => dobarAdres(adres),
-  }),
-  TextAlign.configure({
-    types: ['heading', 'paragraph'],
-    alignments: ['left', 'center', 'right'],
-  }),
+  Zachertan,
+  NomeriranSpisak,
+  Vrazka,
+  Podravnyavane,
   SamoSCvyat,
   Cvyat,
   Otstap,

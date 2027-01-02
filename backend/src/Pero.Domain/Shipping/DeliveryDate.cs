@@ -1,4 +1,6 @@
-﻿namespace Pero.Domain.Shipping;
+﻿using Pero.Domain.Common;
+
+namespace Pero.Domain.Shipping;
 
 /// <summary>
 /// Кога клиентът получава пратката.
@@ -30,12 +32,17 @@ public static class DeliveryDate
     /// <summary>
     /// Прозорецът на доставка.
     /// </summary>
-    /// <param name="sega">Моментът на поръчката, в местно време.</param>
+    /// <param name="sega">
+    /// Моментът на поръчката, с какъвто и да е offset (часовникът на сървъра
+    /// дава UTC). Денят и часът се четат по българско време ТУК, а не от
+    /// повикващия (Р242): превръщане, оставено на всеки повикващ, рано или
+    /// късно се забравя — и магазинът обещава „днес“ два часа след склада.
+    /// </param>
     /// <param name="minimumDni">Срок в РАБОТНИ дни, най-малко.</param>
     /// <param name="maksimumDni">Срок в работни дни, най-много; равен на минимума за точен срок.</param>
     /// <param name="chasNaPriklyuchvane">
-    /// След кой час поръчката тръгва на следващия работен ден. 16 значи
-    /// „до 15:59 включително тръгва днес“.
+    /// След кой час поръчката тръгва на следващия работен ден, по българско
+    /// време. 16 значи „до 15:59 включително тръгва днес“.
     /// </param>
     public static DeliveryWindow Prozorec(
         DateTimeOffset sega,
@@ -43,14 +50,17 @@ public static class DeliveryDate
         int maksimumDni,
         int chasNaPriklyuchvane)
     {
-        var den = DateOnly.FromDateTime(sega.DateTime);
-        var praznici = PrazniciZa(den.Year, den.Year + 1);
+        var den = ShopTime.DateOf(sega);
+
+        // Празниците за толкова години, колкото покрива срокът: около 250
+        // работни дни в година, плюс една за прехода през Нова година.
+        var praznici = PrazniciZa(den.Year, den.Year + 1 + (Math.Max(minimumDni, maksimumDni) / 250));
 
         // Денят, в който пратката ТРЪГВА. Поръчка след часа, в почивен ден или
         // на празник тръгва на следващия работен ден.
         var tragva = den;
 
-        if (sega.Hour >= chasNaPriklyuchvane || !BulgarianHolidays.ERabotenDen(tragva, praznici))
+        if (ShopTime.HourOf(sega) >= chasNaPriklyuchvane || !BulgarianHolidays.ERabotenDen(tragva, praznici))
         {
             tragva = SledvashtRabotenDen(tragva, praznici);
         }
