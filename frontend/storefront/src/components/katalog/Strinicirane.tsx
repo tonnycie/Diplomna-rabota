@@ -1,3 +1,5 @@
+import { SpisakNaStranici } from './SpisakNaStranici';
+
 interface StriniciraneProps {
   stranica: number;
   stranici: number;
@@ -49,35 +51,12 @@ export function Strinicirane({
       )}
 
       {stranici > 1 && (
-        <ol className="strinicirane__stranici">
-          {stranica > 1 && (
-            <li>
-              <a href={adresNaStranica(stranica - 1)} rel="prev" aria-label="Предишна страница">
-                ‹
-              </a>
-            </li>
-          )}
-
-          {Array.from({ length: stranici }, (_, nomer) => nomer + 1).map((nomer) => (
-            <li key={nomer}>
-              {nomer === stranica ? (
-                <span aria-current="page">{nomer}</span>
-              ) : (
-                <a href={adresNaStranica(nomer)} aria-label={`Страница ${nomer}`}>
-                  {nomer}
-                </a>
-              )}
-            </li>
-          ))}
-
-          {stranica < stranici && (
-            <li>
-              <a href={adresNaStranica(stranica + 1)} rel="next" aria-label="Следваща страница">
-                ›
-              </a>
-            </li>
-          )}
-        </ol>
+        <SpisakNaStranici
+          className="strinicirane__stranici"
+          stranica={stranica}
+          stranici={stranici}
+          adresNaStranica={adresNaStranica}
+        />
       )}
     </nav>
   );
