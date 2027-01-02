@@ -80,6 +80,15 @@ const ETIKETI: Record<string, string> = {
   produkt: 'DIV',
   video: 'FIGURE',
   buton: 'P',
+
+  // Таблицата и „Въпрос с отговор“ (довършване, Етап 5).
+  table: 'TABLE',
+  tableRow: 'TR',
+  tableCell: 'TD',
+  tableHeader: 'TH',
+  razgavane: 'DETAILS',
+  vapros: 'SUMMARY',
+  otgovor: 'DIV',
 };
 
 function etiketNa(vazel: Vazel): string {

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { evro } from '@shared/pari';
 
 import { vzemiKartichki } from '../../api/blog';
+import { klasoveNaSnimka } from './statiya';
 import type { BlokoveStorage, SnimkaVGaleriyata } from './statiya';
 import { imeNaSayta } from './videoAdres';
 
@@ -41,9 +42,11 @@ function PoleZaNadpis({ node, updateAttributes, editor }: NodeViewProps) {
 
 export function SnimkaIzgled(props: NodeViewProps) {
   const { node, selected } = props;
+  // Размерът и мястото се виждат и тук (4.3): същите класове като в магазина.
+  const klas = klasoveNaSnimka(String(node.attrs['shirina'] ?? ''), String(node.attrs['myasto'] ?? ''));
 
   return (
-    <NodeViewWrapper as="figure" className={selected ? 'snimka blok blok--izbran' : 'snimka blok'}>
+    <NodeViewWrapper as="figure" className={selected ? `${klas} blok blok--izbran` : `${klas} blok`}>
       <img src={String(node.attrs['src'] ?? '')} alt={String(node.attrs['alt'] ?? '')} draggable={false} />
       <PoleZaNadpis {...props} />
     </NodeViewWrapper>

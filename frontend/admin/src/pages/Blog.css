@@ -7,6 +7,21 @@
   font-size: 12px;
 }
 
+/* „Всички“ (довършване, 2.1): клетките на таблиците са на един ред
+   (`DataTablePage.css`) и тази ставаше над 1300 px при 972 px място. Тук се
+   пренасят заглавието, категориите и етикетите; „Коментари“ и „Дата“ остават на
+   един ред. Само за тази таблица — другите екрани не се пипат. */
+.blog-kol-zaglavie {
+  min-width: 230px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.blog-prenos {
+  display: block;
+  white-space: normal;
+}
+
 /* Картинката на публикацията в страничната колона: цялата е бутон „смени“. */
 .blog-kartinka {
   display: block;

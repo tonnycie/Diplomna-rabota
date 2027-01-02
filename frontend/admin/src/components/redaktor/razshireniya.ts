@@ -253,6 +253,23 @@ export const Vidove = Extension.create({
           return false;
         }
 
+        // Списък може само там, където схемата го пуска: в клетка на таблица и във
+        // въпроса на статията не може и иначе командата хвърля. При продукта
+        // такива места няма и нищо не се сменя.
+        const mozhe = redove.every((red) => {
+          if (spisakOkolo(red)) {
+            return true;
+          }
+
+          const $red = tr.doc.resolve(red);
+
+          return $red.parent.canReplaceWith($red.index(), $red.index() + 1, spisak);
+        });
+
+        if (!mozhe) {
+          return false;
+        }
+
         if (!dispatch) {
           return true;
         }

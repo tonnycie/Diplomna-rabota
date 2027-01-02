@@ -120,6 +120,43 @@ export function chistoPostavyane(html: string): string {
 export function chistoPostavyaneZaStatiya(html: string): string {
   const { body } = new DOMParser().parseFromString(html, 'text/html');
 
+  // Таблицата се пази (5.2), но без сливане на клетки: клетка с `colspan` става
+  // толкова клетки, текстът е в първата. Иначе проверката на таблицата слага
+  // липсващата клетка отпред и текстът се мести (капан 6).
+  for (const kletka of body.querySelectorAll('td[colspan], th[colspan]')) {
+    const broy = Math.min(Math.max(parseInt(kletka.getAttribute('colspan') ?? '1', 10) || 1, 1), 50);
+
+    kletka.removeAttribute('colspan');
+
+    for (let i = 1; i < broy; i++) {
+      kletka.after(body.ownerDocument.createElement(kletka.tagName.toLowerCase()));
+    }
+  }
+
+  // Слятата по вертикала клетка (`rowspan`) — по същия начин: празна клетка на
+  // същото място в следващите редове. Иначе те са с клетка по-малко, проверката
+  // я слага накрая и текстът се мести наляво (прегледът). Редовете се минават
+  // отгоре надолу: вмъкнатото по-горе вече е на мястото си.
+  for (const tablitsa of body.querySelectorAll('table')) {
+    const redove = [...tablitsa.rows];
+
+    redove.forEach((red, nomer) => {
+      for (const kletka of [...red.cells]) {
+        const broy = Math.min(Math.max(parseInt(kletka.getAttribute('rowspan') ?? '1', 10) || 1, 1), 50);
+        const myasto = [...red.cells].indexOf(kletka);
+
+        kletka.removeAttribute('rowspan');
+
+        for (let i = 1; i < broy && nomer + i < redove.length; i++) {
+          const sledvasht = redove[nomer + i]!;
+          const prazna = body.ownerDocument.createElement(kletka.tagName.toLowerCase());
+
+          sledvasht.insertBefore(prazna, sledvasht.cells[myasto] ?? null);
+        }
+      }
+    });
+  }
+
   for (const zaglavie of body.querySelectorAll('h1')) {
     const h2 = body.ownerDocument.createElement('h2');
 
@@ -133,7 +170,7 @@ export function chistoPostavyaneZaStatiya(html: string): string {
   }
 
   if (!html.includes('data-pm-slice')) {
-    chistiStilovete(body);
+    chistiStilovete(body, true);
 
     for (const element of body.querySelectorAll('*')) {
       for (const { name } of [...element.attributes]) {
@@ -147,10 +184,13 @@ export function chistoPostavyaneZaStatiya(html: string): string {
   return body.innerHTML;
 }
 
-function chistiStilovete(body: HTMLElement) {
-  // Таблицата не се пази. Без интервала „Тегло“ и „20 г“ от съседни клетки се слепват.
-  for (const kletka of body.querySelectorAll('td, th')) {
-    kletka.append(' ');
+function chistiStilovete(body: HTMLElement, statiya = false) {
+  // В описанието таблицата не се пази: без интервала „Тегло“ и „20 г“ от съседни
+  // клетки се слепват. В статията клетките остават клетки (5.2).
+  if (!statiya) {
+    for (const kletka of body.querySelectorAll('td, th')) {
+      kletka.append(' ');
+    }
   }
 
   for (const element of body.querySelectorAll<HTMLElement>('[style]')) {
@@ -181,9 +221,13 @@ export function naRedove(html: string): string {
   return html
     .replace(/<li><p>((?:(?!<\/?p[ >]).)*)<\/p><\/li>/g, '<li>$1</li>')
     .replace(
-      /(<\/(?:p|h[1-6]|ul|ol|li|blockquote)>|<hr ?\/?>|<img[^>]*>|<!--more-->|<(?:ul|ol|blockquote)>)(?!\n|<\/li>)/g,
+      /(<\/(?:p|h[1-6]|ul|ol|li|blockquote|summary|details)>|<hr ?\/?>|<img[^>]*>|<!--more-->|<(?:ul|ol|blockquote)>)(?!\n|<\/li>)/g,
       '$1\n',
     )
     .replace(/(<div[^>]*>(?!<\/div>)|<\/div>|<\/figure>)(?!\n)/g, '$1\n')
+    // Всеки ред на таблицата е на един ред (5.2, капан 8): без новите редове след
+    // `</p>` в клетките.
+    .replace(/<table[^>]*>[\s\S]*?<\/table>\n?/g, (tablitsa) =>
+      `${tablitsa.replace(/\n/g, '').replace(/(<tbody>|<\/tr>)/g, '$1\n')}\n`)
     .trim();
 }

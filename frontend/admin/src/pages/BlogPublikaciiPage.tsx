@@ -11,6 +11,7 @@ import {
   tarsiPublikacii,
   vKoshcheto,
   vzemiBroyachite,
+  zashtoBezPregled,
 } from '../api/blog';
 import type { BlogPostCounts, BlogPostRow, BulkResult } from '../api/blog';
 import { opishiGreshka } from '../api/greshki';
@@ -28,14 +29,16 @@ import './Blog.css';
 
 const NA_STRANICA = 20;
 
-type Tab = '' | 'Published' | 'Draft' | 'PendingReview' | 'Scheduled' | 'Trashed';
+type Tab = '' | 'Published' | 'Draft' | 'PendingReview' | 'Scheduled' | 'Private' | 'Trashed';
 
+// „Лични“ е между „Чернови“ и „Кошче“ и винаги се вижда (довършване, 2.2).
 const TABOVE: { status: Tab; ime: string; broyach: keyof BlogPostCounts; samoAkoIma?: boolean }[] = [
   { status: '', ime: 'Всички', broyach: 'all' },
   { status: 'Published', ime: 'Публикувани', broyach: 'published' },
   { status: 'Draft', ime: 'Чернови', broyach: 'drafts' },
   { status: 'PendingReview', ime: 'Очакващи преглед', broyach: 'pendingReview', samoAkoIma: true },
   { status: 'Scheduled', ime: 'Насрочени', broyach: 'scheduled', samoAkoIma: true },
+  { status: 'Private', ime: 'Лични', broyach: 'private' },
   { status: 'Trashed', ime: 'Кошче', broyach: 'trashed' },
 ];
 
@@ -158,7 +161,7 @@ export function BlogPublikaciiPage() {
       key: 'zaglavie',
       header: 'Заглавие',
       render: (red) => (
-        <div className="prod-ime">
+        <div className="prod-ime blog-kol-zaglavie">
           <span>
             {vKosh ? (
               red.title
@@ -179,12 +182,12 @@ export function BlogPublikaciiPage() {
     {
       key: 'kategorii',
       header: 'Категории',
-      render: (red) => (red.categories.length > 0 ? red.categories.join(', ') : '—'),
+      render: (red) => <span className="blog-prenos">{red.categories.length > 0 ? red.categories.join(', ') : '—'}</span>,
     },
     {
       key: 'etiketi',
       header: 'Етикети',
-      render: (red) => (red.tags.length > 0 ? red.tags.join(', ') : '—'),
+      render: (red) => <span className="blog-prenos">{red.tags.length > 0 ? red.tags.join(', ') : '—'}</span>,
     },
     {
       key: 'komentari',
@@ -384,7 +387,7 @@ function Deystviya({ red, onDeystvie }: { red: BlogPostRow; onDeystvie: (vid: Ma
         <button
           type="button"
           aria-disabled="true"
-          title="Няма страница в блога: публикацията не е публикувана."
+          title={zashtoBezPregled(red.status)}
           aria-label={`Преглед: ${red.title}`}
         >
           Преглед

@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { LOSH_ADRES, opraviAdres } from './html';
-import { BROY_KOLONI, RAZPREDELENIYA } from './statiya';
-import type { Razpredelenie } from './statiya';
+import { BROY_KOLONI, MESTA_NA_SNIMKA, RAZPREDELENIYA, SHIRINI_NA_SNIMKA } from './statiya';
+import type { MyastoNaSnimka, Razpredelenie, ShirinaNaSnimka } from './statiya';
 import { LOSHO_VIDEO, videoOtAdres } from './videoAdres';
 
 /*
@@ -242,6 +242,100 @@ export function KutiyaButon({ tekst: nachalenTekst = '', adres: nachalenAdres = 
             {LOSH_ADRES}
           </p>
         )}
+
+        <div className="forma__dialog-butoni">
+          <button type="submit" className="forma__but forma__but--glaven">
+            Запази
+          </button>
+          <button type="button" className="forma__but" onClick={() => ref.current?.close()}>
+            Отказ
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+const IMENA_NA_SHIRINITE: Record<ShirinaNaSnimka, string> = { '': 'Цяла', '75': '75%', '50': '50%', '33': '33%' };
+
+const IMENA_NA_MESTATA: Record<MyastoNaSnimka, string> = { '': 'Вляво', sreda: 'В средата', dyasno: 'Вдясно' };
+
+interface SnimkaProps {
+  shirina: ShirinaNaSnimka;
+  myasto: MyastoNaSnimka;
+  alt: string;
+  onSave: (shirina: ShirinaNaSnimka, myasto: MyastoNaSnimka, alt: string) => void;
+  onClose: () => void;
+}
+
+/**
+ * „Настройки на снимката“ (4.3): ширината, мястото и алтернативният текст.
+ * Обтичане от текст няма (решение 8): текст до снимка се прави с колони.
+ */
+export function KutiyaSnimka({ shirina: nachalnaShirina, myasto: nachalnoMyasto, alt: nachalenAlt, onSave, onClose }: SnimkaProps) {
+  const ref = useDialog();
+  const id = useId();
+  const [shirina, setShirina] = useState(nachalnaShirina);
+  const [myasto, setMyasto] = useState(nachalnoMyasto);
+  const [alt, setAlt] = useState(nachalenAlt);
+
+  function zapazi(event: FormEvent) {
+    event.preventDefault();
+    onSave(shirina, myasto, alt.trim());
+  }
+
+  return (
+    <dialog ref={ref} className="forma__dialog viz-redaktor__dialog" aria-label="Настройки на снимката" onClose={onClose}>
+      <h2>Настройки на снимката</h2>
+
+      <form className="viz-redaktor__forma" onSubmit={zapazi} noValidate>
+        <fieldset className="blok-snimka__grupa">
+          <legend className="forma__etiket">Ширина</legend>
+          {SHIRINI_NA_SNIMKA.map((stoynost) => (
+            <label key={stoynost || 'tsyala'} className="blok-snimka__izbor">
+              <input
+                type="radio"
+                name={`${id}-shirina`}
+                value={stoynost}
+                checked={shirina === stoynost}
+                onChange={() => setShirina(stoynost)}
+              />
+              {IMENA_NA_SHIRINITE[stoynost]}
+            </label>
+          ))}
+        </fieldset>
+
+        <fieldset className="blok-snimka__grupa">
+          <legend className="forma__etiket">Място</legend>
+          {MESTA_NA_SNIMKA.map((stoynost) => (
+            <label key={stoynost || 'lyavo'} className="blok-snimka__izbor">
+              <input
+                type="radio"
+                name={`${id}-myasto`}
+                value={stoynost}
+                checked={myasto === stoynost}
+                onChange={() => setMyasto(stoynost)}
+              />
+              {IMENA_NA_MESTATA[stoynost]}
+            </label>
+          ))}
+        </fieldset>
+
+        <label className="forma__etiket" htmlFor={`${id}-alt`}>
+          Алтернативен текст
+        </label>
+        <input
+          id={`${id}-alt`}
+          className="forma__vhod"
+          type="text"
+          maxLength={300}
+          value={alt}
+          aria-describedby={`${id}-alt-podskazka`}
+          onChange={(event) => setAlt(event.target.value)}
+        />
+        <p className="forma__podskazka" id={`${id}-alt-podskazka`}>
+          Какво има на снимката — за хората, които не я виждат.
+        </p>
 
         <div className="forma__dialog-butoni">
           <button type="submit" className="forma__but forma__but--glaven">

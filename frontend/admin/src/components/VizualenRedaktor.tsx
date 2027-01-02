@@ -34,6 +34,7 @@ import { Palitra } from './redaktor/Palitra';
 import { ProzorcheVrazka, useVrazkaPodMishkata } from './redaktor/ProzorcheVrazka';
 import { RAZSHIRENIYA } from './redaktor/razshireniya';
 import { RAZSHIRENIYA_STATIYA } from './redaktor/statiya';
+import { kontejnerNaKursora } from './redaktor/tablitsa';
 import '@shared/styles/statiya.css';
 import './templates/FormPage.css';
 import './VizualenRedaktor.css';
@@ -187,12 +188,27 @@ const VIDOVE = ['Параграф', ...[1, 2, 3, 4, 5, 6].map((nivo) => `Заг�
 /** В статията „Заглавие 1“ го няма: заглавие 1 е заглавието на самата статия. */
 const VIDOVE_NA_STATIYATA = VIDOVE.map((ime, nivo) => ({ ime, nivo })).filter(({ nivo }) => nivo !== 1);
 
+/**
+ * Бутоните, които в клетка, във въпрос и в отговор на статията нямат смисъл
+ * (довършване, 5.2): там те са неактивни. Извън статията — никои.
+ */
+function bezSmisal(editor: Editor, statiya: boolean): Record<string, boolean> {
+  const kade = statiya ? kontejnerNaKursora(editor.state) : null;
+
+  if (kade === 'kletka' || kade === 'vapros') {
+    return { bulletList: true, orderedList: true, blockquote: true, stil: true, indent: true, outdent: true };
+  }
+
+  return kade === 'otgovor' ? { blockquote: true, stil: true } : {};
+}
+
 /** Какво показват лентата и редовете под полето за сегашния избор. */
-function sastoyanieNa(editor: Editor) {
+function sastoyanieNa(editor: Editor, statiya: boolean) {
   const { state } = editor;
   const spisak = spisakNaIzbranoto(state);
   const podravnyavane = podravnyavaneNaIzbranoto(state);
   const mozhe = editor.can();
+  const bez = bezSmisal(editor, statiya);
 
   return {
     vid: vidNaIzbranoto(state),
@@ -212,8 +228,9 @@ function sastoyanieNa(editor: Editor) {
       link: editor.isActive('link'),
     } as Record<string, boolean>,
     idle: {
-      outdent: !mozhe.otstapNavan(),
-      indent: !mozhe.otstapNavatre(),
+      ...bez,
+      outdent: Boolean(bez['outdent']) || !mozhe.otstapNavan(),
+      indent: Boolean(bez['indent']) || !mozhe.otstapNavatre(),
       undo: !mozhe.undo(),
       redo: !mozhe.redo(),
     } as Record<string, boolean>,
@@ -310,7 +327,7 @@ export function VizualenRedaktor({
   const zapisan = useMemo(() => razcheti(saved, editor.schema, statiya), [saved, editor, statiya]);
   const { vid, cvyat, pat, dumi, pressed, idle } = useEditorState({
     editor,
-    selector: ({ editor: sega }) => sastoyanieNa(sega),
+    selector: ({ editor: sega }) => sastoyanieNa(sega, statiya),
   });
 
   useLayoutEffect(() => {
@@ -525,7 +542,7 @@ export function VizualenRedaktor({
               <select
                 className="viz-redaktor__stil"
                 aria-label="Стил на текста"
-                disabled={!editable}
+                disabled={!editable || idle['stil']}
                 value={vid ?? ''}
                 onChange={(event) => komanda().smeniVida(Number(event.target.value)).run()}
               >

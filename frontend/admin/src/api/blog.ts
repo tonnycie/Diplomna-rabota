@@ -5,17 +5,33 @@ import type { PagedResult } from './client';
 
 /* Блогът в панела (задача „Блог“, Етап 2). Имената на полетата са тези на сървъра. */
 
-export type StatusNaPublikaciya = 'Draft' | 'Published' | 'Trashed' | 'PendingReview' | 'Scheduled';
+export type StatusNaPublikaciya = 'Draft' | 'Published' | 'Trashed' | 'PendingReview' | 'Scheduled' | 'Private';
 
 /** Целите на менюто „Статус“ (без кошчето: то има свой път). */
-export type StatusOtLentata = 'Draft' | 'PendingReview' | 'Published' | 'Scheduled';
+export type StatusOtLentata = 'Draft' | 'PendingReview' | 'Published' | 'Scheduled' | 'Private';
 
 export const IME_NA_STATUSA: Record<StatusNaPublikaciya, string> = {
   Draft: 'Чернова',
   PendingReview: 'Очакваща преглед',
   Published: 'Публична',
   Scheduled: 'Насрочена',
+  Private: 'Лична',
   Trashed: 'В кошчето',
+};
+
+/** Защо „Преглед“ е неактивен: личната не е в магазина по решение, не защото не е готова. */
+export function zashtoBezPregled(status: StatusNaPublikaciya): string {
+  return status === 'Private'
+    ? 'Личната публикация се вижда само в панела.'
+    : 'Няма страница в блога: публикацията не е публикувана.';
+}
+
+/** Шаблонът на статията в магазина (довършване, Етап 3). */
+export type ShablonNaStatiya = 'Standard' | 'Wide';
+
+export const IME_NA_SHABLONA: Record<ShablonNaStatiya, string> = {
+  Standard: 'Стандартен',
+  Wide: 'Широк, без странична лента',
 };
 
 export interface BlogPostRow {
@@ -42,6 +58,8 @@ export interface BlogPostCounts {
   pendingReview: number;
   scheduled: number;
   trashed: number;
+  /** „Лични“ (довършване, 2.2): влизат и във „Всички“. */
+  private: number;
 }
 
 export interface BlogPostDetail {
@@ -61,6 +79,7 @@ export interface BlogPostDetail {
   createdAt: string;
   updatedAt: string | null;
   serverNow: string;
+  template: ShablonNaStatiya;
 }
 
 export interface BlogPostWrite {
@@ -72,6 +91,7 @@ export interface BlogPostWrite {
   featuredImageMediaAssetId: string | null;
   authorId: string | null;
   commentsEnabled: boolean;
+  template: ShablonNaStatiya;
 }
 
 export interface BulkResult {

@@ -29,10 +29,55 @@
   background: var(--card2);
 }
 
+/* Подсказката в празната статия (1.4): украса, не текст — не влиза в изхода. */
+.viz-redaktor--statiya .viz-redaktor__pole .prazna-statiya::before {
+  content: attr(data-podskazka);
+  float: left;
+  height: 0;
+  color: var(--placeholder);
+  pointer-events: none;
+}
+
 .viz-redaktor--statiya .viz-redaktor__pole .blok--izbran,
 .viz-redaktor--statiya .viz-redaktor__pole .ProseMirror-selectednode {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
+}
+
+/* Обвивката на възела е на цялата ширина, а оразмерената снимка (4.3) — не:
+   рамката е само около самия блок. */
+.viz-redaktor--statiya .viz-redaktor__pole .ProseMirror-selectednode:has(> .blok--izbran) {
+  outline: none;
+}
+
+/* Таблицата в редактора е на цялата ширина (5.2, капан 7); избраните с мишка
+   клетки се виждат (`selectedCell` от `tableEditing`). */
+.viz-redaktor--statiya .viz-redaktor__pole table.tablitsa {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.viz-redaktor--statiya .viz-redaktor__pole table.tablitsa :is(th, td) {
+  min-width: 0;
+}
+
+.viz-redaktor--statiya .viz-redaktor__pole .selectedCell {
+  background: var(--cream);
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+
+/* Въпросът без текст: подсказка, която не влиза в записа. */
+.viz-redaktor--statiya .viz-redaktor__pole .razgavane__vapros[data-podskazka]::before {
+  content: attr(data-podskazka);
+  float: left;
+  height: 0;
+  color: var(--placeholder);
+  font-weight: 400;
+  pointer-events: none;
+}
+
+.viz-redaktor--statiya .viz-redaktor__pole .razgavane__vapros {
+  cursor: text;
 }
 
 /* --- Слоят с лентичките --- */
@@ -79,10 +124,19 @@
   background: var(--cream);
 }
 
-.blokove__but:focus-visible,
-.blokove__tochka:focus-visible {
+.blokove__but:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 1px;
+}
+
+/* Дръжката „Хвани и премести“ (4.2): мишката я хваща, Tab я подминава. */
+.blokove__drazhka {
+  color: var(--ink2);
+  cursor: grab;
+}
+
+.blokove__drazhka:active {
+  cursor: grabbing;
 }
 
 .blokove__but:disabled {
@@ -92,6 +146,18 @@
 
 .blokove__but--shirok {
   padding: 0 6px;
+}
+
+.blokove__but[aria-pressed='true'] {
+  background: var(--cream);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+/* Разделителят пред и след бутоните на таблицата. */
+.blokove__razdelitel {
+  width: 1px;
+  margin: 4px 2px;
+  background: var(--line2);
 }
 
 .blokove__belezhka {
@@ -148,8 +214,71 @@
 }
 
 .blokove__tochka:hover,
-.blokove__tochka:focus {
+.blokove__tochka--aktivna {
   background: var(--cream);
+}
+
+/* Полето „Търси блок“ (4.1) и списъкът под него. */
+.blokove__tarsene {
+  flex: none;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.blokove__tarsene:focus {
+  border-color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.blokove__tarsene::placeholder {
+  color: var(--placeholder);
+}
+
+.blokove__spisak {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blokove__nyama {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--ink2);
+  font-size: 14px;
+}
+
+/* --- Настройките на снимката (4.3) --- */
+
+.blok-snimka__grupa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.blok-snimka__grupa legend {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.blok-snimka__izbor {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+  cursor: pointer;
 }
 
 /* --- Блоковете в полето --- */

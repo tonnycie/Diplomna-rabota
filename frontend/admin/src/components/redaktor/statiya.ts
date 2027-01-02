@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import { Fragment } from '@tiptap/pm/model';
 import type { Node as Vazel } from '@tiptap/pm/model';
-import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { ReactNodeViewRenderer } from '@tiptap/react';
@@ -11,6 +11,8 @@ import { ReactNodeViewRenderer } from '@tiptap/react';
 import { ButonIzgled, GaleriyaIzgled, ProduktIzgled, SnimkaIzgled, VideoIzgled } from './BlokoveIzgled';
 import { nayBlizak } from './dokument';
 import { dobarAdres } from './html';
+import { PisaneSledBloka, Podskazka } from './pisane';
+import { Kletka, Otgovor, Razgavane, RedNaTablitsa, Tablitsa, Vapros, ZaglavnaKletka } from './tablitsa';
 import {
   Cvyat,
   dobarAdresNaSnimka,
@@ -72,6 +74,42 @@ export interface ZayavkaOtBlok {
 export interface BlokoveStorage {
   /** Слага го слоят с блоковете (`BlokoveVStatiyata`). */
   poiskay: ((zayavka: ZayavkaOtBlok) => void) | null;
+  /** Alt+F10 (4.1): фокусът в лентичката на блока; `false`, когато лентичка няма. */
+  kamLentata: (() => boolean) | null;
+  /** „/“ в празен абзац (4.1): менюто „+“ до реда; `pos` е мястото на знака. */
+  naSlash: ((pos: number) => void) | null;
+}
+
+/** Размерът на снимката (4.3): празно е „Цяла“. */
+export const SHIRINI_NA_SNIMKA = ['', '75', '50', '33'] as const;
+
+/** Мястото на снимката (4.3): празно е „Вляво“. */
+export const MESTA_NA_SNIMKA = ['', 'sreda', 'dyasno'] as const;
+
+export type ShirinaNaSnimka = (typeof SHIRINI_NA_SNIMKA)[number];
+export type MyastoNaSnimka = (typeof MESTA_NA_SNIMKA)[number];
+
+/** Класовете на фигурата по договора (5.1): първо ширината, после мястото. */
+export function klasoveNaSnimka(shirina: string, myasto: string): string {
+  return ['snimka', shirina && `snimka--${shirina}`, myasto && `snimka--${myasto}`].filter(Boolean).join(' ');
+}
+
+/**
+ * Може ли „/“ да отвори менюто (4.1): празен абзац направо в статията или в
+ * колона. В клетка, във въпрос и в отговор, в списък и в цитат — не: там „/“ е знак.
+ */
+export function mozheSlash({ selection }: EditorState): boolean {
+  const { $from, empty } = selection;
+
+  if (!empty || !(selection instanceof TextSelection) || $from.depth < 1) {
+    return false;
+  }
+
+  const roditel = $from.node($from.depth - 1).type.name;
+
+  return $from.parent.type.name === 'paragraph'
+    && $from.parent.content.size === 0
+    && ($from.depth === 1 || roditel === 'kolona');
 }
 
 declare module '@tiptap/core' {
@@ -129,6 +167,28 @@ const Koloni = Node.create({
 });
 
 /**
+ * Класовете на `figure.snimka` по договора (5.1): `snimka`, после ширината, после
+ * мястото — в този ред. Всичко друго е `null`: такава фигура пада и на сървъра.
+ */
+function razberiKlasovete(element: HTMLElement): { shirina: ShirinaNaSnimka; myasto: MyastoNaSnimka } | null {
+  if (element.tagName !== 'FIGURE') {
+    return { shirina: '', myasto: '' };
+  }
+
+  const klas = (element.getAttribute('class') ?? '').split(/\s+/).filter(Boolean).join(' ');
+
+  for (const shirina of SHIRINI_NA_SNIMKA) {
+    for (const myasto of MESTA_NA_SNIMKA) {
+      if (klasoveNaSnimka(shirina, myasto) === klas) {
+        return { shirina, myasto };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
  * Снимката на статията: старата, с надпис по избор. С надпис е
  * `figure.snimka`, без него — `img`, както в описанието на продукта.
  */
@@ -150,14 +210,28 @@ const SnimkaSNadpis = Snimka.extend({
         element.tagName === 'FIGURE' ? element.querySelector('figcaption')?.textContent ?? '' : '',
       renderHTML: () => ({}),
     },
+    // Размерът и мястото (4.3) — от класовете на фигурата; без тях е „Цяла, Вляво“.
+    shirina: {
+      default: '',
+      parseHTML: (element: HTMLElement) => razberiKlasovete(element)?.shirina ?? '',
+      renderHTML: () => ({}),
+    },
+    myasto: {
+      default: '',
+      parseHTML: (element: HTMLElement) => razberiKlasovete(element)?.myasto ?? '',
+      renderHTML: () => ({}),
+    },
   }),
 
   parseHTML: () => [
     {
+      // Непозната комбинация от класове пада и на сървъра: там остава само снимката.
       tag: 'figure.snimka',
       priority: 60,
       getAttrs: (element) =>
-        dobarAdresNaSnimka(element.querySelector('img')?.getAttribute('src') ?? null) ? null : false,
+        dobarAdresNaSnimka(element.querySelector('img')?.getAttribute('src') ?? null) && razberiKlasovete(element)
+          ? null
+          : false,
     },
     {
       tag: 'img[src]',
@@ -168,11 +242,74 @@ const SnimkaSNadpis = Snimka.extend({
   renderHTML: ({ node }) => {
     const snimka = ['img', { src: node.attrs['src'], alt: node.attrs['alt'] }] as const;
     const nadpis = String(node.attrs['nadpis'] ?? '');
+    const shirina = String(node.attrs['shirina'] ?? '');
+    const myasto = String(node.attrs['myasto'] ?? '');
 
-    return nadpis ? ['figure', { class: 'snimka' }, snimka, ['figcaption', {}, nadpis]] : snimka;
+    // „Цяла, Вляво“ без надпис е само `img`, както досега.
+    if (!nadpis && !shirina && !myasto) {
+      return snimka;
+    }
+
+    const klas = { class: klasoveNaSnimka(shirina, myasto) };
+
+    return nadpis ? ['figure', klas, snimka, ['figcaption', {}, nadpis]] : ['figure', klas, snimka];
+  },
+
+  // „Снимка“ от „+“ и „Добавяне на файл“ (1.3): през `vmakniBlok` — празният
+  // абзац, от който е поискана, е нейното място, вместо да остане над нея.
+  addCommands() {
+    return {
+      vmakniSnimka:
+        (src, alt) =>
+        ({ commands }) =>
+          commands.vmakniBlok({ type: this.name, attrs: { src, alt } }),
+    };
   },
 
   addNodeView: () => ReactNodeViewRenderer(SnimkaIzgled),
+});
+
+/** Линията на статията (1.3): като всеки блок — на мястото на празния абзац. */
+const LiniyaVStatiyata = Liniya.extend({
+  addCommands: () => ({
+    slozhiLiniya:
+      () =>
+      ({ commands }) =>
+        commands.vmakniBlok({ type: 'horizontalRule' }),
+  }),
+});
+
+/**
+ * „Прочети повече“ на статията (1.3): старите маркери падат, новият застава на
+ * мястото на празния абзац горе, иначе след целия ред — както при колоните.
+ * Правилото „най-много един маркер“ (Р197) остава.
+ */
+const PovecheVStatiyata = Poveche.extend({
+  addCommands() {
+    return {
+      slozhiPoveche:
+        () =>
+        ({ chain }) =>
+          chain()
+            .command(({ tr }) => {
+              const stari: number[] = [];
+
+              tr.doc.forEach((vazel, poziciya) => {
+                if (vazel.type === this.type) {
+                  stari.push(poziciya);
+                }
+              });
+
+              for (const star of stari.reverse()) {
+                tr.delete(star, star + 1);
+              }
+
+              return true;
+            })
+            .vmakniBlok({ type: this.name })
+            .run(),
+    };
+  },
 });
 
 const Video = Node.create({
@@ -365,7 +502,39 @@ function prazenAbzats(vazel: Vazel): boolean {
 const Blokove = Extension.create<Record<string, never>, BlokoveStorage>({
   name: 'blokove',
 
-  addStorage: () => ({ poiskay: null }),
+  addStorage: () => ({ poiskay: null, kamLentata: null, naSlash: null }),
+
+  /**
+   * „/“ и Alt+F10 (4.1). „/“ се хваща по знака, не по клавиша: на българската
+   * подредба той е другаде. Знакът остава в текста — Esc затваря менюто и той е
+   * написан; изборът на блок го маха.
+   */
+  addProseMirrorPlugins() {
+    const storage = this.storage;
+
+    return [
+      new Plugin({
+        key: new PluginKey('blokoveKlaviatura'),
+        props: {
+          handleTextInput: (view, ot, _do, tekst) => {
+            if (tekst !== '/' || !storage.naSlash || !mozheSlash(view.state)) {
+              return false;
+            }
+
+            view.dispatch(view.state.tr.insertText('/'));
+            storage.naSlash(ot);
+
+            return true;
+          },
+
+          handleKeyDown: (_view, event) =>
+            event.altKey && event.key === 'F10' && !event.ctrlKey && !event.metaKey
+              ? (storage.kamLentata?.() ?? false)
+              : false,
+        },
+      }),
+    ];
+  },
 
   addCommands: () => ({
     vmakniBlok:
@@ -537,8 +706,8 @@ export const RAZSHIRENIYA_STATIYA = [
   Cvyat,
   Otstap,
   Vidove,
-  Poveche,
-  Liniya,
+  PovecheVStatiyata,
+  LiniyaVStatiyata,
   SnimkaSNadpis,
   Kolona,
   Koloni,
@@ -546,5 +715,14 @@ export const RAZSHIRENIYA_STATIYA = [
   Buton,
   Galeriya,
   Produkt,
+  Tablitsa,
+  RedNaTablitsa,
+  Kletka,
+  ZaglavnaKletka,
+  Razgavane,
+  Vapros,
+  Otgovor,
   Blokove,
+  PisaneSledBloka,
+  Podskazka,
 ];

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { otmestvane } from '@shared/ostavashto';
 
 import {
+  IME_NA_SHABLONA,
   IME_NA_STATUSA,
   redaktirayPublikaciya,
   sazdayEtiket,
@@ -15,8 +16,9 @@ import {
   vzemiPublikaciya,
   vzemiVsichkiEtiketi,
   zadaiStatus,
+  zashtoBezPregled,
 } from '../api/blog';
-import type { BlogPostDetail, BlogPostWrite, StatusOtLentata } from '../api/blog';
+import type { BlogPostDetail, BlogPostWrite, ShablonNaStatiya, StatusOtLentata } from '../api/blog';
 import { ApiError } from '../api/client';
 import { greshkiPoPoleta, opishiGreshka } from '../api/greshki';
 import { useAuth } from '../auth/AuthProvider';
@@ -43,6 +45,7 @@ interface Stoynosti {
   featuredImage: string;
   authorId: string;
   commentsEnabled: boolean;
+  template: ShablonNaStatiya;
 }
 
 function otZapisa(zapis: BlogPostDetail | null, avtor: string): Stoynosti {
@@ -55,6 +58,7 @@ function otZapisa(zapis: BlogPostDetail | null, avtor: string): Stoynosti {
     featuredImage: zapis?.featuredImage?.id ?? '',
     authorId: zapis?.authorId ?? avtor,
     commentsEnabled: zapis?.commentsEnabled ?? true,
+    template: zapis?.template ?? 'Standard',
   };
 }
 
@@ -68,6 +72,7 @@ function kamZayavka(stoynosti: Stoynosti): BlogPostWrite {
     featuredImageMediaAssetId: stoynosti.featuredImage || null,
     authorId: stoynosti.authorId || null,
     commentsEnabled: stoynosti.commentsEnabled,
+    template: stoynosti.template,
   };
 }
 
@@ -86,6 +91,7 @@ const CELI: { kod: StatusOtLentata; etiket: string }[] = [
   { kod: 'Published', etiket: 'Публична' },
   { kod: 'PendingReview', etiket: 'Очакваща преглед' },
   { kod: 'Draft', etiket: 'Чернова' },
+  { kod: 'Private', etiket: 'Лична' },
 ];
 
 /** „Добавяне на публикация“ и „Редактиране на публикация“ (4.2). */
@@ -330,7 +336,7 @@ function Stranica({ zapis, clockOffset }: StranicaProps) {
             }}
             pregled={{
               adres: stranica ? adres : null,
-              podskazka: 'Няма страница в блога: публикацията не е публикувана.',
+              podskazka: zashtoBezPregled(zapis?.status ?? 'Draft'),
             }}
             update={
               zapis ? (
@@ -455,17 +461,29 @@ function Stranica({ zapis, clockOffset }: StranicaProps) {
             </div>
           </ProduktSekciya>
 
-          <Kategorii
-            izbrani={stoynosti.categoryIds}
-            greshka={poPoleta['categoryIds']}
-            onSmyana={(categoryIds) => postavi({ categoryIds })}
-          />
-
-          <Etiketi
-            izbrani={stoynosti.tagIds}
-            greshka={poPoleta['tagIds']}
-            onSmyana={(tagIds) => postavi({ tagIds })}
-          />
+          {/* Редът е Публикуване, Картинка, Кратко име, Автор, Шаблон, Дискусия,
+              Категории, Етикети (довършване, Етап 3). */}
+          <ProduktSekciya title="Шаблон" active>
+            <div className="prod-strana__telo" data-greshka={poPoleta['template']}>
+              <label className="sr" htmlFor="shablon">
+                Шаблон
+              </label>
+              <select
+                id="shablon"
+                className="forma__vhod"
+                value={stoynosti.template}
+                aria-invalid={poPoleta['template'] ? true : undefined}
+                onChange={(event) => postavi({ template: event.target.value as ShablonNaStatiya })}
+              >
+                {(Object.keys(IME_NA_SHABLONA) as ShablonNaStatiya[]).map((kod) => (
+                  <option key={kod} value={kod}>
+                    {IME_NA_SHABLONA[kod]}
+                  </option>
+                ))}
+              </select>
+              <Greshka text={poPoleta['template']} />
+            </div>
+          </ProduktSekciya>
 
           <ProduktSekciya title="Дискусия" active>
             <div className="prod-strana__telo">
@@ -482,6 +500,18 @@ function Stranica({ zapis, clockOffset }: StranicaProps) {
               </p>
             </div>
           </ProduktSekciya>
+
+          <Kategorii
+            izbrani={stoynosti.categoryIds}
+            greshka={poPoleta['categoryIds']}
+            onSmyana={(categoryIds) => postavi({ categoryIds })}
+          />
+
+          <Etiketi
+            izbrani={stoynosti.tagIds}
+            greshka={poPoleta['tagIds']}
+            onSmyana={(tagIds) => postavi({ tagIds })}
+          />
         </aside>
       </div>
 
