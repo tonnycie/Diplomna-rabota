@@ -45,6 +45,9 @@ public class BlogPost : BaseEntity, IAuditable
     /// <summary>„Разреши коментари“. Изключено: старите остават, нови не се приемат.</summary>
     public bool CommentsEnabled { get; set; } = true;
 
+    /// <summary>Шаблонът в магазина (решение 2). Старите статии са „Стандартен“ (M0038).</summary>
+    public BlogTemplate Template { get; set; } = BlogTemplate.Standard;
+
     public ICollection<BlogPostCategory> Categories { get; set; } = [];
 
     public ICollection<BlogPostTag> Tags { get; set; } = [];

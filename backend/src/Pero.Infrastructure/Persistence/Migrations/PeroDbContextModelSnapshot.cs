@@ -308,6 +308,13 @@ namespace Pero.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("Template")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Standard");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)

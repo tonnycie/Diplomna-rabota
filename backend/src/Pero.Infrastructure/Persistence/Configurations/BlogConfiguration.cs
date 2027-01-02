@@ -25,6 +25,14 @@ public class BlogPostConfiguration : IEntityTypeConfiguration<BlogPost>
             .HasMaxLength(16)
             .IsRequired();
 
+        // Подразбирането е за редовете отпреди M0038, както `StockStatus` в M0021:
+        // с празен низ старата статия не би се прочела като шаблон.
+        builder.Property(publikaciya => publikaciya.Template)
+            .HasConversion<string>()
+            .HasMaxLength(16)
+            .IsRequired()
+            .HasDefaultValue(BlogTemplate.Standard);
+
         // Уникалността е в базата (Р26): два едновременни записа с един адрес
         // минават проверката и двата, а индексът пуска само първия.
         builder.HasIndex(publikaciya => publikaciya.Slug).IsUnique();

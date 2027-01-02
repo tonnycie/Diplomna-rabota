@@ -35,9 +35,30 @@ public class BlogPostStatusRulesTests
     public void Sastoyaniyata_sa_v_reda_si()
     {
         Assert.Equal(
-            [0, 1, 2, 3, 4],
+            [0, 1, 2, 3, 4, 5],
             Enum.GetValues<BlogPostStatus>().Select(sastoyanie => (int)sastoyanie));
         Assert.Equal(2, (int)BlogPostStatus.Trashed);
         Assert.Equal(4, (int)BlogPostStatus.Scheduled);
+        Assert.Equal(5, (int)BlogPostStatus.Private);
+    }
+
+    /// <summary>
+    /// „Лична“ (довършване, 2.2): за адреса е като очакващата преглед — 410, ако
+    /// някога е била публикувана, иначе 404.
+    /// </summary>
+    [Fact]
+    public void Lichnata_e_svalena_samo_ako_e_bila_publikuvana()
+    {
+        Assert.True(BlogPostStatusRules.IsWithdrawn(BlogPostStatus.Private, Publikuvana));
+        Assert.False(BlogPostStatusRules.IsWithdrawn(BlogPostStatus.Private, null));
+    }
+
+    /// <summary>Личната не се отваря в магазина (решение 1), за разлика от черновата.</summary>
+    [Fact]
+    public void Lichnata_ne_se_otvarya_v_magazina()
+    {
+        Assert.False(BlogPostStatusRules.VMagazina(BlogPostStatus.Private));
+        Assert.True(BlogPostStatusRules.VMagazina(BlogPostStatus.Draft));
+        Assert.True(BlogPostStatusRules.VMagazina(BlogPostStatus.Published));
     }
 }

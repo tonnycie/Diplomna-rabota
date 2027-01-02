@@ -40,6 +40,10 @@ public static partial class BlogContent
 {
     private static readonly CultureInfo Bg = CultureInfo.GetCultureInfo("bg-BG");
 
+    /// <summary>Обвивката на таблицата в магазина: област с име, до която се стига с Tab.</summary>
+    private const string ObvivkaNaTablitsa =
+        "<div class=\"tablitsa-obvivka\" role=\"region\" aria-label=\"Таблица\" tabindex=\"0\">";
+
     /// <summary>Ид-тата от блоковете „Продукт“, в реда си, всяко веднъж.</summary>
     public static IReadOnlyList<Guid> Produkti(string? html)
     {
@@ -100,6 +104,13 @@ public static partial class BlogContent
                 + WebUtility.HtmlEncode(sayt)
                 + "</a>";
         });
+
+        // Таблицата (5.3) се плъзга настрани в своя обвивка, а страницата не става
+        // по-широка. В базата обвивка няма. Чистенето пише отварящия етикет винаги
+        // в този вид и затваря всеки отворен — двойките са цели, и вложени.
+        tekst = tekst
+            .Replace("<table class=\"tablitsa\">", ObvivkaNaTablitsa + "<table class=\"tablitsa\">", StringComparison.Ordinal)
+            .Replace("</table>", "</table></div>", StringComparison.Ordinal);
 
         var sadarzhanie = new List<BlogHeading>();
         var zaeti = new HashSet<string>(StringComparer.Ordinal);

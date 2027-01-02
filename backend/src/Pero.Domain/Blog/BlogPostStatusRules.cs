@@ -19,12 +19,14 @@ public static class BlogPostStatusRules
     public static bool VMagazina(BlogPostStatus status) =>
         status is BlogPostStatus.Published or BlogPostStatus.Draft;
 
+    /// <remarks>„Лична“ (решение 1) е като очакващата преглед: 410 само ако някога е била публикувана.</remarks>
     public static bool IsWithdrawn(BlogPostStatus status, DateTimeOffset? publishedAt) =>
         status switch
         {
             BlogPostStatus.Trashed
                 or BlogPostStatus.PendingReview
-                or BlogPostStatus.Scheduled => publishedAt is not null,
+                or BlogPostStatus.Scheduled
+                or BlogPostStatus.Private => publishedAt is not null,
             _ => false,
         };
 }

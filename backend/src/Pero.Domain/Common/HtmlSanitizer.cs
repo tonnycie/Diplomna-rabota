@@ -68,7 +68,47 @@ public static class HtmlSanitizer
         new(Obshti, StringComparer.OrdinalIgnoreCase)
         {
             "h2", "h5", "h6", "blockquote", "del", "hr", Span, Snimka, Div, Figura, "figcaption",
+
+            // Таблицата и „Въпрос с отговор“ (довършване, 5.1) — само в блога.
+            Tablitsa, "tbody", "tr", "th", "td", Razgavane, Vapros,
         };
+
+    /// <summary>
+    /// Блоковете на статията, чийто паднал над тавана на влагането етикет се помни
+    /// като паднал: иначе затварящият му етикет затваря външния блок (1.3, 5.1).
+    /// </summary>
+    private static readonly HashSet<string> BlokoveSPametNadTavana = new(StringComparer.Ordinal)
+    {
+        Div, Figura, Tablitsa, "tbody", "tr", "th", "td", Razgavane, Vapros,
+    };
+
+    /// <summary>
+    /// Класовете на снимка с размер и място (5.1): `snimka`, после ширината
+    /// (`--75`, `--50`, `--33`), после мястото (`--sreda`, `--dyasno`) — в този
+    /// ред. Друга комбинация не е снимка и фигурата пада; `img` вътре остава.
+    /// </summary>
+    private static readonly HashSet<string> KlasoveNaSnimka = NapraviKlasoveNaSnimka();
+
+    private static HashSet<string> NapraviKlasoveNaSnimka()
+    {
+        var klasove = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var shirina in new[] { string.Empty, " snimka--75", " snimka--50", " snimka--33" })
+        {
+            foreach (var myasto in new[] { string.Empty, " snimka--sreda", " snimka--dyasno" })
+            {
+                klasove.Add("snimka" + shirina + myasto);
+            }
+        }
+
+        return klasove;
+    }
+
+    private const string Tablitsa = "table";
+
+    private const string Razgavane = "details";
+
+    private const string Vapros = "summary";
 
     /// <summary>Петте разпределения на колоните (1.3).</summary>
     private static readonly HashSet<string> Razpredeleniya = new(StringComparer.Ordinal)
@@ -116,6 +156,39 @@ public static class HtmlSanitizer
     /// <summary>Отворен етикет. Падналият не е в изхода, но си чака затварящия.</summary>
     private readonly record struct Otvoren(string Ime, bool Padnal);
 
+    /// <summary>
+    /// Стекът на отворените етикети, който брои и отворените въпроси (`summary`).
+    /// Проверката „вътре ли сме във въпрос“ е при всеки отварящ етикет на статията;
+    /// обхождане на стека там би правило записа квадратичен спрямо падналите
+    /// етикети, които се помнят и над тавана (прегледът).
+    /// </summary>
+    private sealed class OtvoreniEtiketi : Stack<Otvoren>
+    {
+        public int Vaprosi { get; private set; }
+
+        public new void Push(Otvoren etiket)
+        {
+            if (etiket.Ime == Vapros && !etiket.Padnal)
+            {
+                Vaprosi++;
+            }
+
+            base.Push(etiket);
+        }
+
+        public new Otvoren Pop()
+        {
+            var etiket = base.Pop();
+
+            if (etiket.Ime == Vapros && !etiket.Padnal)
+            {
+                Vaprosi--;
+            }
+
+            return etiket;
+        }
+    }
+
     /// <summary>Описанието и краткото описание на продукта (Р46, Р196, Р198).</summary>
     public static string Clean(string? vhod) =>
         Clean(vhod, RazresheniZaProdukt, zaProdukt: true, zaBlog: false);
@@ -146,7 +219,7 @@ public static class HtmlSanitizer
         }
 
         var izhod = new StringBuilder(vhod.Length);
-        var otvoreni = new Stack<Otvoren>();
+        var otvoreni = new OtvoreniEtiketi();
         var imaMarker = false;
         var nomer = 0;
 
@@ -203,7 +276,9 @@ public static class HtmlSanitizer
 
             if (nomer + 1 < vhod.Length && char.IsAsciiLetter(vhod[nomer + 1]))
             {
-                nomer = OtvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni, zaProdukt, zaBlog);
+                nomer = zaBlog && VVapros(otvoreni)
+                    ? EtiketVVapros(vhod, nomer, otvoreni)
+                    : OtvaryashtEtiket(vhod, nomer, izhod, otvoreni, razresheni, zaProdukt, zaBlog);
 
                 continue;
             }
@@ -221,6 +296,34 @@ public static class HtmlSanitizer
         }
 
         return izhod.ToString().Trim();
+    }
+
+    /// <summary>Вътре ли сме в `summary` на „Въпрос с отговор“ (и той не е паднал).</summary>
+    private static bool VVapros(OtvoreniEtiketi otvoreni) => otvoreni.Vaprosi > 0;
+
+    /// <summary>
+    /// В `summary` няма форматиране (5.1): всеки етикет вътре пада, текстът остава.
+    /// Помни се като паднал — иначе затварящият му би затворил външен блок със
+    /// същото име (`div` в `summary` би затворил колоната). Съдържанието на
+    /// `script` и подобните пада цяло, както навсякъде.
+    /// </summary>
+    private static int EtiketVVapros(string vhod, int nachalo, OtvoreniEtiketi otvoreni)
+    {
+        var sled = ImeNaEtiket(vhod, nachalo + 1, out var ime);
+
+        if (SPadashtoSadarzhanie.Contains(ime))
+        {
+            return SledPadashtoSadarzhanie(vhod, sled, ime);
+        }
+
+        RazboriAtributi(vhod, sled, out var prodalzhava, out var razvalen);
+
+        if (!razvalen && !Prazni.Contains(ime) && !Sashtiyat(ime, Snimka))
+        {
+            otvoreni.Push(new Otvoren(ime.ToLowerInvariant(), Padnal: true));
+        }
+
+        return prodalzhava;
     }
 
     private static void Zatvori(Otvoren etiket, StringBuilder izhod)
@@ -255,7 +358,7 @@ public static class HtmlSanitizer
         string vhod,
         int nachalo,
         StringBuilder izhod,
-        Stack<Otvoren> otvoreni,
+        OtvoreniEtiketi otvoreni,
         HashSet<string> razresheni)
     {
         var sled = ImeNaEtiket(vhod, nachalo + 2, out var ime);
@@ -295,7 +398,7 @@ public static class HtmlSanitizer
         string vhod,
         int nachalo,
         StringBuilder izhod,
-        Stack<Otvoren> otvoreni,
+        OtvoreniEtiketi otvoreni,
         HashSet<string> razresheni,
         bool zaProdukt,
         bool zaBlog)
@@ -340,10 +443,11 @@ public static class HtmlSanitizer
 
         if (otvoreni.Count >= MaxVlozhenost)
         {
-            // Блогът: паднал над тавана `div` или `figure` се помни като паднал —
-            // иначе затварящият му етикет затваря колоната отвън (1.3). Другите
-            // етикети (и описанията на продукта) — както досега.
-            if (zaBlog && ime.ToLowerInvariant() is Div or Figura)
+            // Блогът: паднал над тавана блок (`div`, `figure`, таблицата,
+            // „Въпрос с отговор“) се помни като паднал — иначе затварящият му етикет
+            // затваря външния блок (1.3, 5.1). Другите етикети (и описанията на
+            // продукта) — както досега.
+            if (zaBlog && BlokoveSPametNadTavana.Contains(ime.ToLowerInvariant()))
             {
                 otvoreni.Push(new Otvoren(ime.ToLowerInvariant(), Padnal: true));
             }
@@ -366,6 +470,16 @@ public static class HtmlSanitizer
             }
 
             otvoreni.Push(new Otvoren(ime, Padnal: blok is null));
+
+            return prodalzhava;
+        }
+
+        // Таблицата и „Въпрос с отговор“ (5.1): класът се пише винаги наново, а
+        // всеки друг атрибут пада — `colspan`, `width`, `open`, `style`, `on…`.
+        if (zaBlog && ime is Tablitsa or Razgavane)
+        {
+            izhod.Append(ime == Tablitsa ? "<table class=\"tablitsa\">" : "<details class=\"razgavane\">");
+            otvoreni.Push(new Otvoren(ime, Padnal: false));
 
             return prodalzhava;
         }
@@ -436,9 +550,10 @@ public static class HtmlSanitizer
 
         if (ime == Figura)
         {
-            if (klas == "snimka")
+            // Снимка, с размер и място или без тях (5.1): пише се познатият низ.
+            if (KlasoveNaSnimka.Contains(klas))
             {
-                return "<figure class=\"snimka\">";
+                return $"<figure class=\"{klas}\">";
             }
 
             return klas == "video"
@@ -454,6 +569,9 @@ public static class HtmlSanitizer
 
             case "galeriya":
                 return "<div class=\"galeriya\">";
+
+            case "razgavane__tyalo":
+                return "<div class=\"razgavane__tyalo\">";
 
             case "produkt-blok":
                 return Guid.TryParse(Izravneno(atributi.GetValueOrDefault("data-produkt")), out var produkt)

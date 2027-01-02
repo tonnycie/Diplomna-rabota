@@ -1,3 +1,4 @@
+using Pero.Domain.Blog;
 using Pero.Domain.Common;
 
 namespace Pero.UnitTests.Common;
@@ -527,4 +528,325 @@ public class HtmlSanitizerBlogDogovorTests
     [InlineData("<p class=\"buton\"><a href=\"/x\">а</a></p>", "<p><a href=\"/x\">а</a></p>")]
     public void Blogat_ne_vazhi_za_fayla(string vhod, string ochakvano) =>
         Assert.Equal(ochakvano, HtmlSanitizer.CleanFileDescription(vhod));
+
+    // --- Довършването (5.1, 5.3): снимка с размер и място, таблица, „Въпрос с отговор“ ---
+    //
+    // Новите редове в договора, всеки сам и в колона; второто чистене не променя
+    // нищо. Изходите на редактора за новите блокове и статията с всеки блок, стар и
+    // нов, са от пробата в браузъра (редактор → запис → редактор, същият документ).
+
+    private const string Tablitsa =
+        "<table class=\"tablitsa\"><tbody>"
+        + "<tr><th><p>Перо</p></th><th><p>Ширина</p></th></tr>"
+        + "<tr><td><p>EF</p></td><td><p>0,3 мм</p></td></tr>"
+        + "<tr><td><p><strong>M</strong></p></td><td><p></p></td></tr>"
+        + "</tbody></table>";
+
+    private const string Vapros =
+        "<details class=\"razgavane\"><summary>Колко трае патрончето?</summary>"
+        + "<div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong>, <a href=\"/blog\">виж още</a>.</p>"
+        + "<ul><li><p>при всекидневно писане</p></li></ul><ol><li><p>едно</p></li></ol></div></details>";
+
+    private static string VKolona(string blok) =>
+        $"<div class=\"koloni koloni--50-50\"><div class=\"kolona\">{blok}</div><div class=\"kolona\"><p>Дясно</p></div></div>";
+
+    public static TheoryData<string, string> NoviteRedove()
+    {
+        var redove = new TheoryData<string, string>();
+        var sami = new List<(string Ot, string V)>
+        {
+            // Снимката: всяка позволена комбинация, с и без надпис.
+            ($"<figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"{Snimka}\" alt=\"Писалка\" /></figure>",
+                $"<figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"{Snimka}\" alt=\"Писалка\" /></figure>"),
+            ($"<figure class=\"snimka snimka--75\"><img src=\"{Snimka}\" alt=\"а\" /><figcaption>Надпис</figcaption></figure>",
+                $"<figure class=\"snimka snimka--75\"><img src=\"{Snimka}\" alt=\"а\" /><figcaption>Надпис</figcaption></figure>"),
+            ($"<figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"{Snimka}\" alt=\"\" /></figure>",
+                $"<figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"{Snimka}\" alt=\"\" /></figure>"),
+            ($"<figure class=\"snimka snimka--sreda\"><img src=\"{Snimka}\" alt=\"\" /></figure>",
+                $"<figure class=\"snimka snimka--sreda\"><img src=\"{Snimka}\" alt=\"\" /></figure>"),
+            ($"<figure class=\"snimka snimka--dyasno\"><img src=\"{Snimka}\" alt=\"\" /><figcaption>б</figcaption></figure>",
+                $"<figure class=\"snimka snimka--dyasno\"><img src=\"{Snimka}\" alt=\"\" /><figcaption>б</figcaption></figure>"),
+            (Tablitsa, Tablitsa),
+            (Vapros, Vapros),
+        };
+
+        foreach (var (ot, v) in sami)
+        {
+            redove.Add(ot, v);
+            redove.Add(VKolona(ot), VKolona(v));
+        }
+
+        return redove;
+    }
+
+    [Theory]
+    [MemberData(nameof(NoviteRedove))]
+    public void Noviyat_blok_ostava(string otRedaktora, string vBazata) =>
+        Assert.Equal(vBazata, HtmlSanitizer.CleanBlog(otRedaktora));
+
+    [Theory]
+    [MemberData(nameof(NoviteRedove))]
+    public void Vtoroto_chistene_ne_promenya_nishto(string otRedaktora, string vBazata) =>
+        Assert.Equal(vBazata, HtmlSanitizer.CleanBlog(HtmlSanitizer.CleanBlog(otRedaktora)));
+
+    /// <summary>
+    /// Изходът на редактора на статията за новите блокове, какъвто го праща
+    /// страницата (5.3): записан от пробата в браузъра (всеки нов блок сам и в
+    /// колона), дясната страна е отговорът на сървъра. Разликите с лявата са само
+    /// тези от продукта: празните елементи с `/>`.
+    /// </summary>
+    public static TheoryData<string, string> IzhodatNaRedaktoraNoviBlokove => new()
+    {
+        // snimka50Sreda
+        {
+            "<figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"></figure>",
+            "<figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /></figure>"
+        },
+        // snimka75Nadpis
+        {
+            "<figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\"><figcaption>Три четвърти</figcaption></figure>",
+            "<figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\" /><figcaption>Три четвърти</figcaption></figure>"
+        },
+        // snimka33Dyasno
+        {
+            "<figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\"></figure>",
+            "<figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\" /></figure>"
+        },
+        // snimkaSreda
+        {
+            "<figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\"></figure>",
+            "<figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\" /></figure>"
+        },
+        // snimkaDyasnoNadpis
+        {
+            "<figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\"><figcaption>Вдясно</figcaption></figure>",
+            "<figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\" /><figcaption>Вдясно</figcaption></figure>"
+        },
+        // tablitsa
+        {
+            "<table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table>",
+            "<table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table>"
+        },
+        // tablitsaBezZaglaven
+        {
+            "<table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table>",
+            "<table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table>"
+        },
+        // vapros
+        {
+            "<details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details>",
+            "<details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details>"
+        },
+        // vaprosPrazen
+        {
+            "<details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details>",
+            "<details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details>"
+        },
+        // snimka50Sreda в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // snimka75Nadpis в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\"><figcaption>Три четвърти</figcaption></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\" /><figcaption>Три четвърти</figcaption></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // snimka33Dyasno в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\"></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\" /></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // snimkaSreda в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\"></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\" /></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // snimkaDyasnoNadpis в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\"><figcaption>Вдясно</figcaption></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\" /><figcaption>Вдясно</figcaption></figure></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // tablitsa в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // tablitsaBezZaglaven в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // vapros в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // vaprosPrazen в колона
+        {
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details></div><div class=\"kolona\"><p>Дясно</p></div></div>",
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\"><details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details></div><div class=\"kolona\"><p>Дясно</p></div></div>"
+        },
+        // всичко наведнъж: всеки блок, стар и нов, извън и в колона
+        {
+            "<p>Абзац с <strong>удебелено</strong>, <em>курсив</em> и <a href=\"/kategoriya/pisalki\">връзка</a>.</p><h2>Заглавие две</h2><h3>Заглавие три</h3><h4>Заглавие четири</h4><h5>Заглавие пет</h5><h6>Заглавие шест</h6><ul><li><p>Едно</p></li><li><p>Две</p></li></ul><ol><li><p>Едно</p></li><li><p>Две</p></li></ol><blockquote><p>Цитат</p></blockquote><hr><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"><figure class=\"snimka\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"><figcaption>Надпис под снимката</figcaption></figure><div class=\"galeriya\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Едно\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"Три\"></div><figure class=\"video\" data-video=\"youtube:dQw4w9WgXcQ\"><figcaption>Видео с надпис</figcaption></figure><figure class=\"video\" data-video=\"vimeo:76979871\"></figure><p class=\"buton\"><a href=\"/kategoriya/pisalki\">Виж писалките</a></p><p class=\"buton\"><a href=\"https://example.com/x\">Чужд сайт</a></p><div class=\"produkt-blok\" data-produkt=\"01a2d627-b089-7b03-bc02-3cceefbccaed\"></div><figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"></figure><figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\"><figcaption>Три четвърти</figcaption></figure><figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\"></figure><figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\"></figure><figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\"><figcaption>Вдясно</figcaption></figure><table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table><table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table><details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details><details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details><p>Преди</p><!--more--><p>След</p><div class=\"koloni koloni--33-33-33\"><div class=\"kolona\"><p>Абзац с <strong>удебелено</strong>, <em>курсив</em> и <a href=\"/kategoriya/pisalki\">връзка</a>.</p><h2>Заглавие две</h2><h3>Заглавие три</h3><h4>Заглавие четири</h4><h5>Заглавие пет</h5><h6>Заглавие шест</h6><ul><li><p>Едно</p></li><li><p>Две</p></li></ul><ol><li><p>Едно</p></li><li><p>Две</p></li></ol><blockquote><p>Цитат</p></blockquote><hr><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"><figure class=\"snimka\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"><figcaption>Надпис под снимката</figcaption></figure><div class=\"galeriya\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Едно\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"Три\"></div><figure class=\"video\" data-video=\"youtube:dQw4w9WgXcQ\"><figcaption>Видео с надпис</figcaption></figure><figure class=\"video\" data-video=\"vimeo:76979871\"></figure><p class=\"buton\"><a href=\"/kategoriya/pisalki\">Виж писалките</a></p><p class=\"buton\"><a href=\"https://example.com/x\">Чужд сайт</a></p><div class=\"produkt-blok\" data-produkt=\"01a2d627-b089-7b03-bc02-3cceefbccaed\"></div></div><div class=\"kolona\"><figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\"></figure><figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\"><figcaption>Три четвърти</figcaption></figure><figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\"></figure><figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\"></figure><figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\"><figcaption>Вдясно</figcaption></figure><table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table><table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table><details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details><details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details></div><div class=\"kolona\"><p>Три</p></div></div>",
+            "<p>Абзац с <strong>удебелено</strong>, <em>курсив</em> и <a href=\"/kategoriya/pisalki\">връзка</a>.</p><h2>Заглавие две</h2><h3>Заглавие три</h3><h4>Заглавие четири</h4><h5>Заглавие пет</h5><h6>Заглавие шест</h6><ul><li><p>Едно</p></li><li><p>Две</p></li></ul><ol><li><p>Едно</p></li><li><p>Две</p></li></ol><blockquote><p>Цитат</p></blockquote><hr /><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /><figure class=\"snimka\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /><figcaption>Надпис под снимката</figcaption></figure><div class=\"galeriya\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Едно\" /><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\" /><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"Три\" /></div><figure class=\"video\" data-video=\"youtube:dQw4w9WgXcQ\"><figcaption>Видео с надпис</figcaption></figure><figure class=\"video\" data-video=\"vimeo:76979871\"></figure><p class=\"buton\"><a href=\"/kategoriya/pisalki\">Виж писалките</a></p><p class=\"buton\"><a href=\"https://example.com/x\" rel=\"nofollow noopener\">Чужд сайт</a></p><div class=\"produkt-blok\" data-produkt=\"01a2d627-b089-7b03-bc02-3cceefbccaed\"></div><figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /></figure><figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\" /><figcaption>Три четвърти</figcaption></figure><figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\" /></figure><figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\" /></figure><figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\" /><figcaption>Вдясно</figcaption></figure><table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table><table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table><details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details><details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details><p>Преди</p><!--more--><p>След</p><div class=\"koloni koloni--33-33-33\"><div class=\"kolona\"><p>Абзац с <strong>удебелено</strong>, <em>курсив</em> и <a href=\"/kategoriya/pisalki\">връзка</a>.</p><h2>Заглавие две</h2><h3>Заглавие три</h3><h4>Заглавие четири</h4><h5>Заглавие пет</h5><h6>Заглавие шест</h6><ul><li><p>Едно</p></li><li><p>Две</p></li></ul><ol><li><p>Едно</p></li><li><p>Две</p></li></ol><blockquote><p>Цитат</p></blockquote><hr /><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /><figure class=\"snimka\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /><figcaption>Надпис под снимката</figcaption></figure><div class=\"galeriya\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Едно\" /><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\" /><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"Три\" /></div><figure class=\"video\" data-video=\"youtube:dQw4w9WgXcQ\"><figcaption>Видео с надпис</figcaption></figure><figure class=\"video\" data-video=\"vimeo:76979871\"></figure><p class=\"buton\"><a href=\"/kategoriya/pisalki\">Виж писалките</a></p><p class=\"buton\"><a href=\"https://example.com/x\" rel=\"nofollow noopener\">Чужд сайт</a></p><div class=\"produkt-blok\" data-produkt=\"01a2d627-b089-7b03-bc02-3cceefbccaed\"></div></div><div class=\"kolona\"><figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Писалка\" /></figure><figure class=\"snimka snimka--75\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"Мастило\" /><figcaption>Три четвърти</figcaption></figure><figure class=\"snimka snimka--33 snimka--dyasno\"><img src=\"/media/01a2d628-f9e2-7ec9-9122-0a8493d6488b/gallery\" alt=\"\" /></figure><figure class=\"snimka snimka--sreda\"><img src=\"/media/01a2d628-fad6-75b0-a31e-ac56443a8d1c/gallery\" alt=\"Цяла в средата\" /></figure><figure class=\"snimka snimka--dyasno\"><img src=\"/media/01a2d628-fa65-7340-8304-1fbfe1ccfbfa/gallery\" alt=\"\" /><figcaption>Вдясно</figcaption></figure><table class=\"tablitsa\"><tbody><tr><th><p>Перо</p></th><th><p>Ширина</p></th><th><p>За кого</p></th></tr><tr><td><p>EF</p></td><td><p>0,3 мм</p></td><td><p>Дребен <strong>почерк</strong></p></td></tr><tr><td><p>M</p></td><td><p></p></td><td><p>Всеки ден</p><p>И втори абзац</p></td></tr></tbody></table><table class=\"tablitsa\"><tbody><tr><td><p>а</p></td><td><p>б</p></td></tr><tr><td><p>в</p></td><td><p>г</p></td></tr></tbody></table><details class=\"razgavane\"><summary>Колко трае патрончето?</summary><div class=\"razgavane__tyalo\"><p>Около <strong>две седмици</strong> при <a href=\"/blog\">всекидневно</a> писане.</p><ul><li><p>зависи от перото</p></li></ul><ol><li><p>първо</p></li><li><p>второ</p></li></ol></div></details><details class=\"razgavane\"><summary></summary><div class=\"razgavane__tyalo\"><p></p></div></details></div><div class=\"kolona\"><p>Три</p></div></div>"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(IzhodatNaRedaktoraNoviBlokove))]
+    public void Izhodat_na_redaktora_za_novite_blokove_se_zapisva_po_dogovora(string otRedaktora, string vBazata) =>
+        Assert.Equal(vBazata, HtmlSanitizer.CleanBlog(otRedaktora));
+
+    [Theory]
+    [MemberData(nameof(IzhodatNaRedaktoraNoviBlokove))]
+    public void Zapisanoto_za_novite_blokove_ne_se_promenya_pri_vtoro_chistene(string otRedaktora, string vBazata)
+    {
+        _ = otRedaktora;
+        Assert.Equal(vBazata, HtmlSanitizer.CleanBlog(vBazata));
+    }
+
+    // --- Снимката: друга комбинация пада, снимката остава ---------------------------
+
+    [Theory]
+    [InlineData("snimka snimka--sreda snimka--50")]
+    [InlineData("snimka snimka--40")]
+    [InlineData("snimka snimka--50 snimka--75")]
+    [InlineData("snimka snimka--sreda snimka--dyasno")]
+    [InlineData("snimka snimka--50 evil")]
+    [InlineData("snimka--50 snimka")]
+    [InlineData("SNIMKA snimka--50")]
+    public void Drugi_klasove_na_snimkata_padat_a_snimkata_ostava(string klas) =>
+        Assert.Equal(
+            $"<img src=\"{Snimka}\" alt=\"а\" />",
+            HtmlSanitizer.CleanBlog($"<figure class=\"{klas}\"><img src=\"{Snimka}\" alt=\"а\" /></figure>"));
+
+    [Fact]
+    public void Klasat_na_snimkata_se_izravnyava() =>
+        Assert.Equal(
+            $"<figure class=\"snimka snimka--50 snimka--sreda\"><img src=\"{Snimka}\" alt=\"а\" /></figure>",
+            HtmlSanitizer.CleanBlog($"<figure class=\"  snimka   snimka--50&#32;snimka--sreda \" style=\"width: 10px\"><img src=\"{Snimka}\" alt=\"а\" width=\"20\" /></figure>"));
+
+    // --- Таблицата -------------------------------------------------------------------
+
+    [Fact]
+    public void Klasat_na_tablitsata_se_pishe_nanovo_a_drugoto_pada() =>
+        Assert.Equal(
+            "<table class=\"tablitsa\"><tbody><tr><th><p>а</p></th><td><p>б</p></td></tr></tbody></table>",
+            HtmlSanitizer.CleanBlog(
+                "<table class=\"evil\" style=\"width: 900px\" border=\"1\" onclick=\"alert(1)\"><tbody class=\"x\">"
+                + "<tr style=\"color: red\"><th colspan=\"2\" rowspan=\"3\" width=\"100\"><p>а</p></th>"
+                + "<td style=\"background: red\" onclick=\"x\"><p>б</p></td></tr></tbody></table>"));
+
+    [Fact]
+    public void Tablitsa_bez_klas_poluchava_klasa() =>
+        Assert.Equal(
+            "<table class=\"tablitsa\"><tbody><tr><td><p>а</p></td></tr></tbody></table>",
+            HtmlSanitizer.CleanBlog("<table><tbody><tr><td><p>а</p></td></tr></tbody></table>"));
+
+    // --- „Въпрос с отговор“ -----------------------------------------------------------
+
+    [Fact]
+    public void Klasat_na_razgavaneto_se_pishe_nanovo_a_open_pada() =>
+        Assert.Equal(
+            "<details class=\"razgavane\"><summary>В</summary><div class=\"razgavane__tyalo\"><p>О</p></div></details>",
+            HtmlSanitizer.CleanBlog(
+                "<details open class=\"x\" style=\"color: red\" ontoggle=\"alert(1)\"><summary class=\"y\" onclick=\"x\">В</summary>"
+                + "<div class=\"razgavane__tyalo\" style=\"x\"><p>О</p></div></details>"));
+
+    [Fact]
+    public void V_summary_formatirane_nyama_tekstat_ostava() =>
+        Assert.Equal(
+            "<details class=\"razgavane\"><summary>Колко трае патрончето и кое?</summary><div class=\"razgavane__tyalo\"><p>О</p></div></details>",
+            HtmlSanitizer.CleanBlog(
+                "<details class=\"razgavane\"><summary><strong>Колко</strong> трае <a href=\"/x\">патрончето</a> и <span style=\"color: #6b2f38;\">кое</span>?"
+                + $"<img src=\"{Snimka}\" alt=\"\" /><br></summary><div class=\"razgavane__tyalo\"><p>О</p></div></details>"));
+
+    [Fact]
+    public void Div_v_summary_ne_zatvarya_kolonata() =>
+        Assert.Equal(
+            "<div class=\"kolona\"><details class=\"razgavane\"><summary>ВЪ</summary><div class=\"razgavane__tyalo\"><p>О</p></div></details><p>след</p></div>",
+            HtmlSanitizer.CleanBlog(
+                "<div class=\"kolona\"><details class=\"razgavane\"><summary>В<div class=\"kolona\">Ъ</div></summary>"
+                + "<div class=\"razgavane__tyalo\"><p>О</p></div></details><p>след</p></div>"));
+
+    [Theory]
+    [InlineData("razgavane__tyalo evil")]
+    [InlineData("razgavane")]
+    public void Nepoznat_klas_na_tyaloto_pada(string klas) =>
+        Assert.Equal("<p>О</p>", HtmlSanitizer.CleanBlog($"<div class=\"{klas}\"><p>О</p></div>"));
+
+    // --- Таванът на влагането ------------------------------------------------------------
+
+    /// <summary>
+    /// Отварящ етикет над тавана (20) пада; ако не се помни като паднал, затварящият
+    /// му затваря външния етикет със същото име — клетка би затворила клетката
+    /// отвън, а след нея и колоната.
+    /// </summary>
+    [Theory]
+    [InlineData("<table><tbody><tr><td>", "</td></tr></tbody></table>", "td", "<table class=\"tablitsa\"><tbody><tr><td>", "</td></tr></tbody></table>")]
+    [InlineData("<table><tbody><tr><th>", "</th></tr></tbody></table>", "th", "<table class=\"tablitsa\"><tbody><tr><th>", "</th></tr></tbody></table>")]
+    [InlineData("<table><tbody><tr>", "</tr></tbody></table>", "tr", "<table class=\"tablitsa\"><tbody><tr>", "</tr></tbody></table>")]
+    [InlineData("<table><tbody>", "</tbody></table>", "tbody", "<table class=\"tablitsa\"><tbody>", "</tbody></table>")]
+    [InlineData("<table>", "</table>", "table", "<table class=\"tablitsa\">", "</table>")]
+    [InlineData("<details>", "</details>", "details", "<details class=\"razgavane\">", "</details>")]
+    public void Padnal_nad_tavana_ne_zatvarya_vanshniya(string otvori, string zatvori, string etiket, string otvoriIzhod, string zatvoriIzhod)
+    {
+        var otvoreni = 2 + otvori.Count(znak => znak == '<');
+        var divove = 20 - otvoreni;
+        var vhod = "<div class=\"koloni koloni--50-50\"><div class=\"kolona\">" + otvori
+            + string.Concat(Enumerable.Repeat("<div>", divove))
+            + $"<{etiket}>а</{etiket}>"
+            + string.Concat(Enumerable.Repeat("</div>", divove))
+            + "<p>б</p>" + zatvori + "</div><div class=\"kolona\"><p>в</p></div></div>";
+
+        Assert.Equal(
+            "<div class=\"koloni koloni--50-50\"><div class=\"kolona\">" + otvoriIzhod + "а<p>б</p>" + zatvoriIzhod
+            + "</div><div class=\"kolona\"><p>в</p></div></div>",
+            HtmlSanitizer.CleanBlog(vhod));
+    }
+
+    // --- Продуктът и файлът не се променят ------------------------------------------------
+
+    [Theory]
+    [InlineData(Tablitsa, "<p>Перо</p><p>Ширина</p><p>EF</p><p>0,3 мм</p><p><strong>M</strong></p><p></p>")]
+    [InlineData("<details class=\"razgavane\"><summary>В</summary><div class=\"razgavane__tyalo\"><p>О</p></div></details>", "В<p>О</p>")]
+    [InlineData("<figure class=\"snimka snimka--50\"><img src=\"/m/1\" alt=\"\" /></figure>", "<img src=\"/m/1\" alt=\"\" />")]
+    public void Za_produkta_novite_padat_kakto_dosega(string vhod, string ochakvano) =>
+        Assert.Equal(ochakvano, HtmlSanitizer.Clean(vhod));
+
+    [Theory]
+    [InlineData(Tablitsa, "<p>Перо</p><p>Ширина</p><p>EF</p><p>0,3 мм</p><p><strong>M</strong></p><p></p>")]
+    [InlineData("<details><summary>В</summary><p>О</p></details>", "В<p>О</p>")]
+    public void Za_fayla_novite_padat_kakto_dosega(string vhod, string ochakvano) =>
+        Assert.Equal(ochakvano, HtmlSanitizer.CleanFileDescription(vhod));
+
+    // --- В магазина (5.3) -----------------------------------------------------------------
+
+    [Fact]
+    public void V_magazina_tablitsata_e_v_obvivka_a_v_bazata_nyama()
+    {
+        var zapis = HtmlSanitizer.CleanBlog(Tablitsa + "<p>след</p>" + VKolona(Tablitsa));
+
+        Assert.DoesNotContain("tablitsa-obvivka", zapis, StringComparison.Ordinal);
+
+        var magazin = BlogContent.ZaMagazina(zapis, new Dictionary<Guid, BlogProductCard>()).Html;
+        const string Obvivka = "<div class=\"tablitsa-obvivka\" role=\"region\" aria-label=\"Таблица\" tabindex=\"0\">";
+
+        Assert.Equal(
+            Obvivka + Tablitsa + "</div><p>след</p>" + VKolona(Obvivka + Tablitsa + "</div>"),
+            magazin);
+    }
+
+    [Fact]
+    public void Minutite_i_otkasat_broyat_kletkite_bez_da_slepvat_dumite()
+    {
+        var zapis = HtmlSanitizer.CleanBlog(Tablitsa + Vapros);
+
+        Assert.Equal(
+            "Перо Ширина EF 0,3 мм M Колко трае патрончето? Около две седмици, виж още. при всекидневно писане едно",
+            BlogExcerpt.Ot(zapis));
+        Assert.Equal(18, BlogReading.Dumi(zapis));
+    }
 }
