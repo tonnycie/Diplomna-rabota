@@ -383,7 +383,7 @@ public class BlogPanelTests
             .OkAsync<BroyachiNaBlogaTyalo>();
 
         Assert.Equal(
-            broyachi.Published + broyachi.Drafts + broyachi.PendingReview + broyachi.Scheduled,
+            broyachi.Published + broyachi.Drafts + broyachi.PendingReview + broyachi.Scheduled + broyachi.Private,
             broyachi.All);
         Assert.True(broyachi.Trashed >= 1);
     }

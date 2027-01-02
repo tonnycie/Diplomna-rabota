@@ -8,8 +8,9 @@ public static class BlogPostStatuses
     public const string Trashed = "Trashed";
     public const string PendingReview = "PendingReview";
     public const string Scheduled = "Scheduled";
+    public const string Private = "Private";
 
-    public static readonly string[] All = [Draft, Published, Trashed, PendingReview, Scheduled];
+    public static readonly string[] All = [Draft, Published, Trashed, PendingReview, Scheduled, Private];
 }
 
 /// <summary>`GET /api/blog/posts` (2.1). Без статус: всички без кошчето.</summary>
@@ -43,14 +44,15 @@ public record BlogPostRow(
     DateTimeOffset? ScheduledFor,
     DateTimeOffset UpdatedAt);
 
-/// <summary>Броячите над таблицата. „Всички“ е без кошчето.</summary>
+/// <summary>Броячите над таблицата. „Всички“ е без кошчето — личните са в него.</summary>
 public record BlogPostCounts(
     int All,
     int Published,
     int Drafts,
     int PendingReview,
     int Scheduled,
-    int Trashed);
+    int Trashed,
+    int Private);
 
 /// <summary>Картинката: ид и алтернативният текст от библиотеката.</summary>
 public record BlogImageRef(Guid Id, string? Alt);
@@ -73,7 +75,10 @@ public record BlogPostDetail(
     DateTimeOffset? UpdatedAt,
 
     // Часът на сървъра: панелът мери по него насрочването (Р202).
-    DateTimeOffset ServerNow);
+    DateTimeOffset ServerNow,
+
+    // „Standard“ или „Wide“ (довършване, Етап 3).
+    string Template);
 
 public record BlogPostCreateRequest(
     string Title,
@@ -84,7 +89,10 @@ public record BlogPostCreateRequest(
     Guid? FeaturedImageMediaAssetId,
     Guid? AuthorId,
     bool CommentsEnabled = true,
-    bool Publish = false);
+    bool Publish = false,
+
+    // Липсващ е „Standard“ (Етап 3); непознат — 400 по поле „template“.
+    string? Template = null);
 
 public record BlogPostUpdateRequest(
     string Title,
@@ -94,7 +102,10 @@ public record BlogPostUpdateRequest(
     IReadOnlyList<Guid>? TagIds,
     Guid? FeaturedImageMediaAssetId,
     Guid? AuthorId,
-    bool CommentsEnabled = true);
+    bool CommentsEnabled = true,
+
+    // Липсващ не сменя шаблона (Етап 3); непознат — 400 по поле „template“.
+    string? Template = null);
 
 /// <summary>Смяната на статус от лентата: четирите цели на менюто.</summary>
 public record BlogPostStatusRequest(string Status, DateTimeOffset? ScheduledFor);

@@ -79,4 +79,7 @@ public record BlogArticlePage(
     IReadOnlyList<BlogTermLink> Tags,
     bool CommentsEnabled,
     int CommentsCount,
-    IReadOnlyList<BlogArticleCard> Related);
+    IReadOnlyList<BlogArticleCard> Related,
+
+    // „Standard“ — с лентата на блога; „Wide“ — без нея (довършване, Етап 3).
+    string Template);

@@ -42,7 +42,7 @@ public sealed record PublikaciyaRedTyalo(
 
 public sealed record PublikaciiStranitsa(PublikaciyaRedTyalo[] Items, int Page, int PageSize, int Total);
 
-public sealed record BroyachiNaBlogaTyalo(int All, int Published, int Drafts, int PendingReview, int Scheduled, int Trashed);
+public sealed record BroyachiNaBlogaTyalo(int All, int Published, int Drafts, int PendingReview, int Scheduled, int Trashed, int Private);
 
 public sealed record OtchetTyalo(int Succeeded, PropusnatTyalo[] Skipped);
 

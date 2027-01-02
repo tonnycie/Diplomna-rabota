@@ -146,6 +146,7 @@ public class BlogArticleService : IBlogArticleService
                 red.PublishedAt,
                 red.CreatedAt,
                 red.UpdatedAt,
+                red.Template,
                 red.FeaturedImageMediaAssetId,
                 Alt = _context.MediaAssets
                     .Where(fayl => fayl.Id == red.FeaturedImageMediaAssetId)
@@ -228,7 +229,8 @@ public class BlogArticleService : IBlogArticleService
                 .ToList(),
             statiya.CommentsEnabled,
             statiya.Komentari,
-            svarzani));
+            svarzani,
+            statiya.Template.ToString()));
     }
 
     // --- Помощници --------------------------------------------------------

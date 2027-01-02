@@ -186,5 +186,9 @@
     </section>
 }
 
-<partial name="_LentaNaBloga" model="@((Model.Sidebar, (BlogArticleQuery?)null, true))" />
-<partial name="_LentaNaBloga" model="@((Model.Sidebar, (BlogArticleQuery?)null, false))" />
+@* „Широк“ шаблон (довършване, Етап 3): лентата не е прочетена и не се рисува. *@
+@if (Model.Sidebar is { } lenta)
+{
+<partial name="_LentaNaBloga" model="@((lenta, (BlogArticleQuery?)null, true))" />
+<partial name="_LentaNaBloga" model="@((lenta, (BlogArticleQuery?)null, false))" />
+}

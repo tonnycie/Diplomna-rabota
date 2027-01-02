@@ -21,10 +21,11 @@ public sealed record BlogListView(
 /// <summary>
 /// `/blog/{slug}`, рендиран от сървъра: статията, лентата, адресът за споделяне и
 /// първите 20 коментара (6.2). `ShopName` е знакът на коментара от магазина.
+/// `Sidebar` е `null` при „Широк“ шаблон: лентата не се чете и не се рисува.
 /// </summary>
 public sealed record BlogArticleView(
     BlogArticlePage Article,
-    BlogSidebar Sidebar,
+    BlogSidebar? Sidebar,
     string ShareUrl,
     PagedResult<BlogCommentView> Comments,
     string ShopName);

@@ -44,6 +44,7 @@ public class BlogPostCreateRequestValidator : AbstractValidator<BlogPostCreateRe
     {
         BlogPostPravila.Obshti(this, request => request.Title, request => request.Slug,
             request => request.ContentHtml, request => request.CategoryIds, request => request.TagIds);
+        BlogPostPravila.Shablon(RuleFor(request => request.Template));
     }
 }
 
@@ -53,12 +54,22 @@ public class BlogPostUpdateRequestValidator : AbstractValidator<BlogPostUpdateRe
     {
         BlogPostPravila.Obshti(this, request => request.Title, request => request.Slug,
             request => request.ContentHtml, request => request.CategoryIds, request => request.TagIds);
+        BlogPostPravila.Shablon(RuleFor(request => request.Template));
     }
 }
 
 /// <summary>Общото на създаването и промяната: едно място за таваните.</summary>
 internal static class BlogPostPravila
 {
+    /// <summary>
+    /// Шаблонът (Етап 3): липсващ е позволен — при създаване е „Стандартен“, при
+    /// промяна не се сменя; непознат (и число) — 400 по поле `template`.
+    /// </summary>
+    public static void Shablon<T>(IRuleBuilder<T, string?> pravilo) =>
+        pravilo
+            .Must(ime => ime is null || BlogTemplates.Razberi(ime) is not null)
+            .WithMessage("Непознат шаблон: избери „Стандартен“ или „Широк“.");
+
     public static void Obshti<T>(
         AbstractValidator<T> validator,
         System.Linq.Expressions.Expression<Func<T, string>> zaglavie,

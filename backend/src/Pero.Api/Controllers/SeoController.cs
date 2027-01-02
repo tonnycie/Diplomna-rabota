@@ -247,7 +247,10 @@ public class SeoController : Controller
             return NotFound();
         }
 
-        var lenta = await _blog.SidebarAsync(cancellationToken);
+        // „Широк“ шаблон (довършване, Етап 3): без лента — и без заявката за нея.
+        var lenta = BlogTemplates.Razberi(statiya.Template) is { } shablon && !BlogTemplates.SLenta(shablon)
+            ? null
+            : await _blog.SidebarAsync(cancellationToken);
         var nastroyki = await _seo.GetAsync(cancellationToken);
 
         // Адресът за споделяне — от каноничния произход, не от заглавката `Host`:

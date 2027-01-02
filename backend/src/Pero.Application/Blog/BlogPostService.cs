@@ -143,7 +143,8 @@ public class BlogPostService : IBlogPostService
             Drafts: poStatus.GetValueOrDefault(BlogPostStatus.Draft),
             PendingReview: poStatus.GetValueOrDefault(BlogPostStatus.PendingReview),
             Scheduled: poStatus.GetValueOrDefault(BlogPostStatus.Scheduled),
-            Trashed: koshche);
+            Trashed: koshche,
+            Private: poStatus.GetValueOrDefault(BlogPostStatus.Private));
     }
 
     public async Task<Result<BlogPostDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -189,7 +190,8 @@ public class BlogPostService : IBlogPostService
             zapis.ScheduledFor,
             zapis.CreatedAt,
             zapis.UpdatedAt,
-            _chasovnik.Now));
+            _chasovnik.Now,
+            zapis.Template.ToString()));
     }
 
     public async Task<Result<BlogPostDetail>> CreateAsync(
@@ -225,6 +227,9 @@ public class BlogPostService : IBlogPostService
             AuthorId = idNaAvtora,
             FeaturedImageMediaAssetId = request.FeaturedImageMediaAssetId,
             CommentsEnabled = request.CommentsEnabled,
+
+            // Липсващият е „Стандартен“; непознатият е спрян от валидатора.
+            Template = BlogTemplates.Razberi(request.Template) ?? BlogTemplate.Standard,
             Status = request.Publish ? BlogPostStatus.Published : BlogPostStatus.Draft,
             PublishedAt = request.Publish ? sega : null,
         };
@@ -288,6 +293,12 @@ public class BlogPostService : IBlogPostService
         publikaciya.FeaturedImageMediaAssetId = request.FeaturedImageMediaAssetId;
         publikaciya.CommentsEnabled = request.CommentsEnabled;
 
+        // Липсващ шаблон не сменя записания (Етап 3).
+        if (BlogTemplates.Razberi(request.Template) is { } shablon)
+        {
+            publikaciya.Template = shablon;
+        }
+
         await ZameniVrazkiteAsync(id, request.CategoryIds ?? [], request.TagIds ?? [], cancellationToken);
 
         var zapis = await ZapishiSAdresAsync(
@@ -319,11 +330,12 @@ public class BlogPostService : IBlogPostService
             || cel is not (BlogPostStatus.Draft
                 or BlogPostStatus.PendingReview
                 or BlogPostStatus.Published
-                or BlogPostStatus.Scheduled))
+                or BlogPostStatus.Scheduled
+                or BlogPostStatus.Private))
         {
             return Result<BlogPostDetail>.Failure(
                 "blog_post.status_invalid",
-                "Статусът е „Чернова“, „Очакваща преглед“, „Публична“ или „Насрочена“.");
+                "Статусът е „Чернова“, „Очакваща преглед“, „Публична“, „Насрочена“ или „Лична“.");
         }
 
         // Същият избор втори път не променя нищо: няма нов ред в дневника.
